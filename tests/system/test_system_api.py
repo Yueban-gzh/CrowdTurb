@@ -91,6 +91,8 @@ class BuildingWorkbenchTests(unittest.TestCase):
                 self.assertEqual(status, 200, updated)
                 self.assertEqual(updated["frame"], advanced["frame"])
                 self.assertEqual(updated["layout"]["building"]["stair"]["width_m"], 2.5)
+                self.assertEqual(updated["layout"]["scene_revision"], updated["layout_version"])
+                self.assertGreater(updated["layout_version"], session["layout_version"])
                 scene["stair"]["width_m"] = 99
                 status, invalid = api.request("POST", path + "/layout", {"version": updated["version"], "scene": scene})
                 self.assertEqual(status, 422, invalid)

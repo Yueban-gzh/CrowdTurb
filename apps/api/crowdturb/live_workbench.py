@@ -34,7 +34,8 @@ class LiveSession:
                    "rates": self.crowd.rates, "frame": self.crowd.frame()}
         if include_layout:
             layout = self.crowd.layout
-            payload.update(layout=layout.bundle, scene=layout.definition["scene"], threshold=layout.definition["threshold"])
+            bundle = {**layout.bundle, "scene_revision": self.layout_version}
+            payload.update(layout=bundle, scene=layout.definition["scene"], threshold=layout.definition["threshold"])
         return payload
 
 
