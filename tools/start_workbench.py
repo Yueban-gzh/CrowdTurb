@@ -51,7 +51,7 @@ def prepare_viewer(source_root):
     main = viewer_script((source / "main.js").read_text(encoding="utf-8"))
     html = viewer_page((source / "index.html").read_text(encoding="utf-8"))
     target.mkdir(parents=True, exist_ok=True)
-    bridge_modules = {"workbench-api.js", "workbench-building.js"}
+    bridge_modules = {"workbench-api.js", "workbench-building.js", "workbench-live.js"}
     for name in B_FILES.keys() - {"main.js", "index.html"} - bridge_modules:
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)

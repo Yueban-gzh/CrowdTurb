@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流构 · 人流仿真与建筑布局优化</title>
   <link rel="stylesheet" href="/workbench.css">
-  <script src="/workbench.js" defer></script>
+  <script type="module" src="/workbench.js"></script>
 </head>
 <body class="workbench">
   <header class="top">
@@ -22,6 +22,7 @@
       <div class="heading-action">
         <p id="scene-facts" class="subtitle"></p>
         <label id="layout-mode-control" hidden>场景 <select id="layout-mode"><option value="single">单层</option><option value="double">双层楼梯</option></select></label>
+        <button id="live-start" class="primary" disabled hidden>开始实时仿真</button>
         <button id="run" class="primary" disabled>评估当前布局 <span aria-hidden="true">↗</span></button>
       </div>
     </section>
@@ -39,15 +40,21 @@
             <label>一楼楼梯纵坐标 (m) <input id="stair-lower_y_m" type="number" min="0" step="0.5"></label>
             <label>二楼楼梯纵坐标 (m) <input id="stair-upper_y_m" type="number" min="0" step="0.5"></label>
             <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
-            <p>二楼人员经楼梯到一楼离场。双层评估使用一楼的步行速度、时长和密度阈值。</p>
+            <p>实时仿真中，两层行人经楼梯向对侧楼层通行。方案评估使用固定初始人群，从一楼离场。</p>
           </div>
+          <button id="live-apply" disabled hidden>应用布局到当前仿真</button>
           <iframe id="editor" title="A 场景编辑器"></iframe>
           <iframe id="editor-upper" title="二楼场景编辑器" hidden></iframe>
         </div>
         <div id="view" hidden>
           <div class="view-bar">
-            <label class="select-view">回放方案 <select id="view-choice"></select></label>
+            <label class="select-view" id="replay-choice">回放方案 <select id="view-choice"></select></label>
             <span id="replay-source">密度热力</span>
+          </div>
+          <div id="live-controls" class="building-controls" hidden>
+            <label><span id="rate-name-0">一楼入场</span> <input id="live-rate-0" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-0"></output></label>
+            <label id="live-rate-upper">二楼入场 <input id="live-rate-1" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-1"></output></label>
+            <button id="live-reset" disabled>重置人流</button>
           </div>
           <iframe id="viewer" title="B 三维回放与热力"></iframe>
         </div>
@@ -74,6 +81,16 @@
           <section id="metric-panel" class="metric-panel" hidden>
             <h3>基准指标</h3>
             <div id="metrics" class="metrics"></div>
+          </section>
+          <section id="live-metrics" class="metric-panel" hidden>
+            <h3>实时人流</h3>
+            <div class="metrics">
+              <div class="metric">仿真时间<strong id="live-time">0.00 s</strong></div>
+              <div class="metric">在场人数<strong id="live-present">0 人</strong></div>
+              <div class="metric" id="live-stair-metric">楼梯在场<strong id="live-stair">0 人</strong></div>
+              <div class="metric">累计离场<strong id="live-exited">0 人</strong></div>
+              <div class="metric" id="live-crossings-metric">跨层完成<strong id="live-crossings">上行 0 · 下行 0</strong></div>
+            </div>
           </section>
           <p id="revision" class="revision" hidden></p>
         </section>
