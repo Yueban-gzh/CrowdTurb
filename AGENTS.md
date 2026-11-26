@@ -21,7 +21,7 @@ This file applies to the whole repository unless a deeper `AGENTS.md` overrides 
 
 - A owns scene geometry, exits, adjustable parameters, and geometry validation.
 - B owns 3D / top-down rendering, particles, heatmaps, and playback.
-- C owns PDE/FNO execution, numerical checks, and experiment records.
+- C owns STDDN inference, floor routing, stair transfers, and numerical checks.
 - D owns metrics, hotspots, candidate generation, ranking, and fair comparison.
 - E owns the service shell, persistence, task orchestration, API, integration, deployment, and acceptance coordination.
 
@@ -49,5 +49,5 @@ For the W1 system shell, also start `python -m apps.api.crowdturb` and verify th
 
 - Use `Issue → short branch → focused PR → review → checks → merge` when the user or team requests Git actions.
 - Do not commit unless asked. Do not rewrite history or discard unrelated work.
-- Keep Mock, PDE, and FNO provenance distinct in code, UI, tests, and reports.
+- Keep STDDN and historical Mock provenance distinct in code, UI, tests, and reports.
 - Prefer Chinese product documentation and English identifiers, matching the existing repository style.

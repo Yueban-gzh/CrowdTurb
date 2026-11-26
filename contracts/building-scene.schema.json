@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CrowdTurb two-floor live scene 1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["floors", "stair"],
+  "properties": {
+    "floors": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {"$ref": "#/$defs/floor"}
+    },
+    "stair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lower", "upper", "width", "up_speed", "down_speed"],
+      "properties": {
+        "lower": {"$ref": "#/$defs/point"},
+        "upper": {"$ref": "#/$defs/point"},
+        "width": {"type": "number", "minimum": 1.2, "maximum": 4},
+        "up_speed": {"type": "number", "minimum": 0.25, "maximum": 2},
+        "down_speed": {"type": "number", "minimum": 0.25, "maximum": 2}
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "array",
+      "prefixItems": [{"type": "number"}, {"type": "number"}],
+      "minItems": 2,
+      "items": false
+    },
+    "floor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entrance", "exit", "objects"],
+      "properties": {
+        "entrance": {"$ref": "#/$defs/point"},
+        "exit": {"$ref": "#/$defs/point"},
+        "objects": {"type": "array", "maxItems": 24, "items": {"$ref": "#/$defs/object"}}
+      }
+    },
+    "dimension": {"type": "number", "minimum": 0.35, "maximum": 12},
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "x", "z", "w", "d", "h", "yaw"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "kind": {"enum": ["block", "column", "planter", "bench", "model"]},
+        "x": {"type": "number"},
+        "z": {"type": "number"},
+        "w": {"$ref": "#/$defs/dimension"},
+        "d": {"$ref": "#/$defs/dimension"},
+        "h": {"$ref": "#/$defs/dimension"},
+        "yaw": {"type": "number", "minimum": -360, "maximum": 360},
+        "footprint": {
+          "type": "array",
+          "prefixItems": [{"$ref": "#/$defs/dimension"}, {"$ref": "#/$defs/dimension"}],
+          "minItems": 2,
+          "items": false
+        },
+        "asset": {"type": "string", "minLength": 1, "maxLength": 80}
+      },
+      "if": {"properties": {"kind": {"const": "model"}}},
+      "then": {"required": ["asset"]}
+    }
+  }
+}
