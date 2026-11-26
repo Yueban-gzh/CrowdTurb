@@ -63,6 +63,8 @@ class ApiServerHarness:
 @unittest.skipUnless(os.environ.get("CROWDTURB_STDDN_MODEL"), "requires an external STDDN model")
 class LiveSimulationTests(unittest.TestCase):
     def test_live_frames_are_versioned_and_sessions_are_isolated(self) -> None:
+        from jsonschema import Draft202012Validator
+
         from packages.solver.stddn import StddnModel
 
         model = StddnModel(Path(os.environ["CROWDTURB_STDDN_MODEL"]))
@@ -73,6 +75,7 @@ class LiveSimulationTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(meta["schema_version"], "1.0.0")
                 self.assertEqual(meta["model_sha256"], model.model_sha256)
+                Draft202012Validator(load_json(ROOT / "contracts/building-scene.schema.json")).validate(meta["scene"])
                 status, first = api.request("POST", "/api/simulation/frame", {"running": True})
                 self.assertEqual(status, 200)
                 self.assertEqual(first["source"], "stddn")

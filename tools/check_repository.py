@@ -187,6 +187,8 @@ def main() -> int:
     validate_result(result, scene)
     validate_task(task, scene, result)
     print("PASS: 3 draft schemas and linked mock fixtures")
+    Draft202012Validator.check_schema(load_json(ROOT / "contracts/building-scene.schema.json"))
+    print("PASS: two-floor live scene schema")
     print(f"PASS: {check_document_links()} local document links")
     print(f"PASS: {check_traceability()} requirement trace entries (not product acceptance)")
     print(f"PASS: {check_sources()} original document checksums")
