@@ -87,10 +87,12 @@ def viewer_live_script(source):
          """  const liveId = params.get('live');
   const live = liveId ? await requestLiveWorkbench(liveId) : null;
   const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field} = live
-    ? {scene: live.layout, trajectory: {source: live.source, scene_id: live.layout.scene_id, frames: [live.frame]}}
+    ? {scene: live.layout, trajectory: {source: live.source, scene_id: live.layout.scene_id,
+      scene_revision: live.layout.scene_revision, frames: [live.frame]}}
     : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');"""),
         ("`${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`",
          "live ? 'STDDN · 实时仿真' : `${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`"),
+        ("label: 'CrowdTurb 预演'", "label: live ? 'CrowdTurb 实时仿真' : 'CrowdTurb 预演'"),
         ("  const fieldForHeat = adaptDerivedField(field);",
          "  const fieldForHeat = live ? trajectoryToField(playback, scene) : adaptDerivedField(field);"),
         ("const dMax = robustDensityMax(scaleSource.frames);",

@@ -170,6 +170,7 @@ function showCandidates(run) {
 
 function showRun(run) {
   viewTab.textContent = "人流与热点";
+  viewer.title = "B 三维回放与热力";
   byId("replay-choice").hidden = false;
   currentRun = run;
   showScene(currentScene);
@@ -329,6 +330,7 @@ function openLive(session) {
   applyButton.hidden = false;
   liveButton.textContent = "新建实时仿真";
   viewTab.textContent = "实时人流与热点";
+  viewer.title = "B 实时三维与热力";
   for (const button of tabs) button.disabled = button.dataset.tab === "compare";
   status("正在连接实时视图", "正在载入该会话的布局和最新帧。", "running");
   showTab("view");
