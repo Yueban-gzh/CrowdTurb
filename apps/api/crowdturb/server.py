@@ -7,6 +7,7 @@ framework decision. Replace this adapter, not the service API, after BOOT-08.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from http import HTTPStatus
@@ -237,11 +238,28 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
         def _json(self, status: int, payload: dict) -> None:
             content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            self._send_bytes(status, content, "application/json; charset=utf-8")
+            encoding = None
+            if len(content) >= 64 * 1024:
+                for entry in self.headers.get("Accept-Encoding", "").split(","):
+                    name, _, parameter = entry.strip().partition(";")
+                    if name.casefold() != "gzip":
+                        continue
+                    try:
+                        quality = float(parameter.strip().removeprefix("q=")) if parameter else 1
+                    except ValueError:
+                        continue
+                    if 0 < quality <= 1:
+                        content = gzip.compress(content, compresslevel=3, mtime=0)
+                        encoding = "gzip"
+                        break
+            self._send_bytes(status, content, "application/json; charset=utf-8", encoding=encoding)
 
-        def _send_bytes(self, status: int, content: bytes, content_type: str, *, policy=None) -> None:
+        def _send_bytes(self, status: int, content: bytes, content_type: str, *, policy=None, encoding=None) -> None:
             self.send_response(int(status))
             self.send_header("Content-Type", content_type)
+            if encoding is not None:
+                self.send_header("Content-Encoding", encoding)
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
