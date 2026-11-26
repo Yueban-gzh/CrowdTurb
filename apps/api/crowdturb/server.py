@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from .building_workbench import default_building
+from .live_workbench import LiveWorkbench
 from .repository import WEB_ROOT
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
@@ -30,6 +31,7 @@ STATIC_FILES = {
     "/review.js": ("review.js", "text/javascript; charset=utf-8"),
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+    "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
     "/editor-bridge.js": ("editor-bridge.js", "text/javascript; charset=utf-8"),
 }
@@ -40,6 +42,7 @@ def _reject_nonfinite(value: str) -> None:
 
 
 def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
+    live = LiveWorkbench(service.team_fixtures, service.stddn_model_path)
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -113,6 +116,15 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 if method == "POST":
                     return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
+            if parts[:3] == ["api", "workbench", "live"]:
+                if method == "POST" and len(parts) == 3:
+                    return live.start(payload), HTTPStatus.CREATED
+                if method == "GET" and len(parts) == 4:
+                    return live.current(parts[3]), HTTPStatus.OK
+                if method == "POST" and len(parts) == 5:
+                    actions = {"step": live.advance, "controls": live.controls, "layout": live.replace_layout}
+                    if parts[4] in actions:
+                        return actions[parts[4]](parts[3], payload), HTTPStatus.OK
             if parts[:3] == ["api", "workbench", "runs"] and method == "GET" and len(parts) >= 4:
                 record, artifacts = service.get_preview(parts[3])
                 if len(parts) == 4:
@@ -278,6 +290,10 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
         def log_message(self, format: str, *args) -> None:
             print(f"{self.address_string()} - {format % args}")
+
+        def log_request(self, code="-", size="-") -> None:
+            if str(code) != "200" or not self.path.startswith("/api/workbench/live/") or not self.path.endswith("/step"):
+                super().log_request(code, size)
 
     return Handler
 
