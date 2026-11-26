@@ -1,13 +1,13 @@
 # C 仿真模块
 
-`stddn.py` 管理 ONNX CPU 推理。`pedestrian.py` 实现楼层避障路径与行人状态更新。`building.py` 实现双层入场、楼梯交接及计数。实际运行使用 [双层实时帧接口](../../contracts/live-simulation.md)。
+## STDDN Workbench
 
-在仓库根目录安装 `requirements-stddn.txt` 后，可以独立检查指定模型。环境变量用于包含真实权重的本地测试。
+`stddn.py` 管理独立 ONNX CPU 推理，`trajectory.py` 消费 A 的通行栅格和出口，输出 D 契约要求的版本化轨迹与退出事件。E 在工作台评估时调用，B 播放同一次任务。
+
+将产品运行所用的 ONNX 放入 `data/models/`，或启动时传入 `--stddn-model`。训练项目和 Demo 不参与产品运行。使用每步 0.08 秒的加速度模型，输入最近八帧、期望速度、目标及邻居。轨迹定期采样，抵达指定出口单元格后产生退出事件。
 
 ```powershell
-$env:CROWDTURB_STDDN_MODEL = 'D:\人流仿真\STDDN-live\weights\eth-hotel-joint.onnx'
+$env:CROWDTURB_STDDN_MODEL = 'data/models/eth-hotel-joint.onnx'
 python -m packages.solver.stddn --model $env:CROWDTURB_STDDN_MODEL
 python -m unittest discover -s tests/solver -v
 ```
-
-模型文件和训练数据通过算法目录提供。推理输入为状态 `[x, z, vx, vz, ax, az]`、最近八帧、目标、期望速度和六个邻居槽。楼梯上的模型坐标使用斜面纵向距离和横向位置。输出为两维加速度，控制步长 0.08 秒。场馆适用性、拥挤工况与精度需要实测。现有记录见 [本地验证](../../docs/evidence/2026-11-26-two-floor-stddn.md)。

@@ -40,6 +40,11 @@ def viewer_script(source):
 """,
         "",
     )
+    source = source.replace(
+        "  const dataset = {label: 'CrowdTurb 预演'",
+        "  document.querySelector('.mock-banner').textContent = `${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`;\n"
+        "  const dataset = {label: 'CrowdTurb 预演'", 1,
+    )
     return replace_once(
         source,
         "  const fieldForHeat = playback.kind === 'trajectory'\n    ? trajectoryToField(playback, scene)\n    : playback;",
@@ -47,7 +52,7 @@ def viewer_script(source):
     )
 
 
-def embedded_policy(html, *, local_media=False):
+def embedded_policy(html):
     html = html.replace("\r\n", "\n").replace("\r", "\n")
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, re.I | re.S)
     hashes = []
@@ -55,12 +60,10 @@ def embedded_policy(html, *, local_media=False):
         if script:
             digest = hashlib.sha256(script.encode("utf-8")).digest()
             hashes.append("'sha256-" + base64.b64encode(digest).decode("ascii") + "'")
-    image_sources = "'self' data: blob:" if local_media else "'self' data:"
-    connections = "'self' data: blob:" if local_media else "'self'"
     return (
         f"default-src 'self'; script-src 'self' {' '.join(hashes)}; "
-        f"style-src 'self' 'unsafe-inline'; img-src {image_sources}; "
-        f"connect-src {connections}; base-uri 'none'; frame-ancestors 'self'"
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "connect-src 'self'; base-uri 'none'; frame-ancestors 'self'"
     )
 
 
@@ -69,6 +72,6 @@ def viewer_page(html):
     html = re.sub(r'<footer class="page-footer">.*?</footer>', "", html, count=1, flags=re.S)
     return re.sub(
         r'<div class="mock-banner" role="note">.*?</div>',
-        '<div class="mock-banner" role="note">合成轨迹 · 热力来自 D 的聚合结果</div>',
+        '<div class="mock-banner" role="note">正在载入回放</div>',
         html, count=1, flags=re.S,
     )

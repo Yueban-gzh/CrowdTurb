@@ -8,21 +8,17 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .live import LiveSimulationService
 from .repository import WEB_ROOT
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
-MAX_SIMULATION_BODY_BYTES = 64 * 1024
-JS_CONTENT_TYPE = "text/javascript; charset=utf-8"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -34,16 +30,6 @@ STATIC_FILES = {
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
     "/editor-bridge.js": ("editor-bridge.js", "text/javascript; charset=utf-8"),
-    "/simulation": ("simulation/building.html", "text/html; charset=utf-8"),
-    "/simulation/": ("simulation/building.html", "text/html; charset=utf-8"),
-    "/simulation/building.css": ("simulation/building.css", "text/css; charset=utf-8"),
-    "/simulation/building.js": ("simulation/building.js", JS_CONTENT_TYPE),
-    "/simulation/building-view.js": ("simulation/building-view.js", JS_CONTENT_TYPE),
-    "/simulation/crowd-map.js": ("simulation/crowd-map.js", JS_CONTENT_TYPE),
-    "/simulation/lib/three.module.js": ("prototype/lib/three.module.js", JS_CONTENT_TYPE),
-    "/simulation/lib/OrbitControls.js": ("prototype/lib/OrbitControls.js", JS_CONTENT_TYPE),
-    "/simulation/lib/loaders/GLTFLoader.js": ("simulation/lib/loaders/GLTFLoader.js", JS_CONTENT_TYPE),
-    "/simulation/lib/utils/BufferGeometryUtils.js": ("simulation/lib/utils/BufferGeometryUtils.js", JS_CONTENT_TYPE),
 }
 
 
@@ -51,7 +37,7 @@ def _reject_nonfinite(value: str) -> None:
     raise ValueError(f"Non-finite JSON number: {value}")
 
 
-def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None, live=None):
+def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -64,11 +50,9 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
         def _dispatch(self, method: str) -> None:
             try:
                 path = urlsplit(self.path).path
-                if method == "GET" and path in ("/", "/index.html"):
-                    if live is not None:
-                        path = "/simulation"
-                    elif viewer_root is not None:
-                        path = "/workbench"
+                if method == "GET" and viewer_root is not None and path in ("/", "/index.html"):
+                    self._static("/workbench")
+                    return
                 if method == "GET" and path.startswith(("/editor/", "/viewer/")):
                     self._team_asset(path)
                     return
@@ -80,14 +64,7 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return
                 if not path.startswith("/api/"):
                     raise ApiError(404, "not_found", "请求的页面或接口不存在。")
-                payload = None
-                if method == "POST":
-                    if path == "/api/simulation/frame":
-                        if self.headers.get_content_type() != "application/json":
-                            raise ApiError(415, "invalid_content_type", "仿真命令需要 application/json。")
-                        payload = self._json_body(MAX_SIMULATION_BODY_BYTES)
-                    else:
-                        payload = self._json_body()
+                payload = self._json_body() if method == "POST" else None
                 data, status = self._api(method, path, payload)
                 self._json(status, data)
             except ApiError as exc:
@@ -107,11 +84,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if method == "GET" and parts == ["api", "health"]:
                 return service.health(), HTTPStatus.OK
 
-            if (method, path) in {("GET", "/api/simulation/meta"), ("POST", "/api/simulation/frame")}:
-                if live is None:
-                    raise ApiError(503, "stddn_model_not_configured", "请用 --stddn-model 指定 STDDN ONNX 权重后启动服务。")
-                return (live.meta() if method == "GET" else live.frame(payload)), HTTPStatus.OK
-
             if parts == ["api", "review-runs"]:
                 if method == "GET":
                     runs = [run for run in service.store.list_review_runs() if run["kind"] != "workbench"]
@@ -129,7 +101,8 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return artifacts[parts[4]], HTTPStatus.OK
 
             if parts == ["api", "workbench", "scene"] and method == "GET":
-                return {"scene": service.get_workbench_scene()}, HTTPStatus.OK
+                source = "stddn" if service.stddn_model_path is not None else "mock"
+                return {"scene": service.get_workbench_scene(), "source": source}, HTTPStatus.OK
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
                     return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
@@ -207,14 +180,14 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 raise ApiError(405, "method_not_allowed", "不支持该 HTTP 方法。")
             raise ApiError(404, "not_found", "请求的接口不存在。")
 
-        def _json_body(self, limit: int = MAX_BODY_BYTES) -> dict:
+        def _json_body(self) -> dict:
             length_text = self.headers.get("Content-Length", "0")
             try:
                 length = int(length_text)
             except ValueError as exc:
                 raise ApiError(400, "invalid_content_length", "Content-Length 无效。") from exc
-            if length < 0 or length > limit:
-                raise ApiError(413, "request_too_large", f"请求体超过 {limit // 1024} KiB 限制。")
+            if length < 0 or length > MAX_BODY_BYTES:
+                raise ApiError(413, "request_too_large", "请求体超过 2 MiB 限制。")
             raw = self.rfile.read(length)
             try:
                 payload = json.loads(raw.decode("utf-8"), parse_constant=_reject_nonfinite)
@@ -231,10 +204,7 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 content = file_path.read_bytes()
             except OSError as exc:
                 raise ApiError(500, "static_asset_missing", f"缺少页面资源 {filename}。") from exc
-            policy = None
-            if path in ("/simulation", "/simulation/"):
-                policy = embedded_policy(content.decode("utf-8"), local_media=True)
-            self._send_bytes(HTTPStatus.OK, content, content_type, policy=policy)
+            self._send_bytes(HTTPStatus.OK, content, content_type)
 
         def _team_asset(self, path: str) -> None:
             policy = None
@@ -286,10 +256,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
         def log_message(self, format: str, *args) -> None:
             print(f"{self.address_string()} - {format % args}")
 
-        def log_request(self, code="-", size="-") -> None:
-            if self.path != "/api/simulation/frame" or str(code) != "200":
-                super().log_request(code, size)
-
     return Handler
 
 
@@ -304,11 +270,11 @@ class ApiServer:
         seed_demo: bool = True,
         team_fixtures: Path | None = None,
         viewer_root: Path | None = None,
-        stddn_model=None,
+        stddn_model_path: Path | None = None,
     ) -> None:
-        live = LiveSimulationService(stddn_model) if stddn_model is not None else None
-        self.service = AppService(database_path, seed_demo=seed_demo, team_fixtures=team_fixtures)
-        self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root, live))
+        self.service = AppService(database_path, seed_demo=seed_demo, team_fixtures=team_fixtures,
+                                  stddn_model_path=stddn_model_path)
+        self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
         self.httpd.daemon_threads = True
 
     @property
@@ -332,27 +298,18 @@ class ApiServer:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="CrowdTurb simulation and team integration server")
+    parser = argparse.ArgumentParser(description="CrowdTurb system-base server (W1 Mock integration)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", default="data/crowdturb.sqlite3")
     parser.add_argument("--no-demo", action="store_true", help="Do not create the Mock demo project.")
     parser.add_argument("--team-fixtures", type=Path, help="D checkout root containing examples/ and contracts/.")
     parser.add_argument("--viewer-root", type=Path, help="B checkout root containing apps/web/prototype/.")
-    parser.add_argument("--stddn-model", type=Path, default=os.environ.get("CROWDTURB_STDDN_MODEL"),
-                        help="Path to the external STDDN ONNX file (or set CROWDTURB_STDDN_MODEL).")
+    parser.add_argument("--stddn-model", type=Path, help="Path to the workbench STDDN ONNX model.")
     args = parser.parse_args()
 
-    model = None
-    if args.stddn_model is not None:
-        try:
-            from packages.solver.stddn import StddnModel
-        except ImportError as error:
-            parser.error(f"无法导入 STDDN 依赖，请安装 requirements-stddn.txt：{error}")
-        try:
-            model = StddnModel(args.stddn_model)
-        except Exception as error:
-            parser.error(f"无法加载 STDDN ONNX 权重：{error}")
+    if args.stddn_model is not None and not args.stddn_model.is_file():
+        parser.error(f"STDDN 权重文件不存在：{args.stddn_model}")
 
     server = ApiServer(
         host=args.host,
@@ -361,14 +318,11 @@ def main() -> int:
         seed_demo=not args.no_demo,
         team_fixtures=args.team_fixtures,
         viewer_root=args.viewer_root,
-        stddn_model=model,
+        stddn_model_path=args.stddn_model,
     )
     print(f"CrowdTurb system base: {server.url}")
     print(f"SQLite: {Path(args.db).resolve()}")
-    if model is not None:
-        print(f"Data source: STDDN ONNX CPU ({model.model_sha256})")
-    else:
-        print("Data source: Mock. Set --stddn-model to enable the two-floor simulation.")
+    print("Workbench source: STDDN ONNX" if args.stddn_model else "Workbench source: Mock")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -26,6 +26,7 @@ let receivingScene = false;
 let editorTimer;
 let activeRunId;
 let editorReady = false;
+let solverSource = "mock";
 const runLabels = {queued: "排队中", running: "评估中", succeeded: "已完成", failed: "失败"};
 
 async function api(path, scene) {
@@ -154,12 +155,14 @@ function showRun(run) {
   for (const button of tabs) button.disabled = false;
   const report = run.comparison;
   const recommended = report.candidates.find((candidate) => candidate.candidate_id === report.recommendation);
-  status("Mock 评估完成", recommended ? `示例推荐 ${recommended.candidate_id} · 共 ${report.candidates.length} 个候选`
+  const label = run.source === "stddn" ? "STDDN" : "Mock";
+  status(`${label} 评估完成`, recommended ? `推荐 ${recommended.candidate_id} · 共 ${report.candidates.length} 个候选`
     : `保留基准 · 共 ${report.candidates.length} 个候选`);
   const revision = byId("revision");
   revision.hidden = false;
   revision.textContent = `场景版本 ${run.scene_revision} · 输入指纹 ${run.input_hash.slice(0, 12)}`;
-  byId("comparison-note").textContent = `共 ${report.candidates.length} 个候选 · 使用合成轨迹 · 括号内为相对基准的变化`;
+  byId("comparison-note").textContent = `共 ${report.candidates.length} 个候选 · ${label} · 括号内为相对基准的变化`;
+  byId("replay-source").textContent = `${label} 轨迹 · 密度热力`;
 
   byId("metric-panel").hidden = false;
   byId("metrics").replaceChildren(...Object.entries(report.baseline_metrics).map(([key, metric]) => {
@@ -183,7 +186,7 @@ async function refreshHistory() {
   byId("runs").replaceChildren(...runs.slice(0, 8).map((run) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
-    link.href = `/?run=${encodeURIComponent(run.run_id)}`;
+    link.href = `${location.pathname}?run=${encodeURIComponent(run.run_id)}`;
     link.textContent = `${run.scene_name} · ${runLabels[run.status]}`;
     if (run.run_id === activeRunId) link.setAttribute("aria-current", "page");
     const time = document.createElement("time");
@@ -253,7 +256,7 @@ window.addEventListener("message", async (event) => {
   try {
     const {run} = await api("/runs", event.data.scene);
     currentScene = event.data.scene;
-    history.replaceState({}, "", `/?run=${encodeURIComponent(run.run_id)}`);
+    history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
     await followRun(run);
   } catch (error) {
     status("无法读取评估状态", error.message, "error");
@@ -270,7 +273,7 @@ filter.addEventListener("change", () => showCandidates(currentRun));
 runButton.addEventListener("click", () => {
   setBusy(true);
   receivingScene = true;
-  status("正在预演", "正在校验场景、生成候选和聚合 Mock 轨迹。", "running");
+  status("正在评估", `正在校验场景、生成候选和聚合 ${solverSource === "stddn" ? "STDDN" : "Mock"} 轨迹。`, "running");
   editor.contentWindow.postMessage({type: "crowdturb:request-scene"}, location.origin);
   editorTimer = window.setTimeout(() => {
     receivingScene = false;
@@ -281,8 +284,12 @@ runButton.addEventListener("click", () => {
 
 async function start() {
   const saved = new URLSearchParams(location.search).get("run");
-  const data = await api(saved ? `/runs/${encodeURIComponent(saved)}` : "/scene");
-  currentScene = data.scene?.meta && data.scene?.geometry ? data.scene : (await api("/scene")).scene;
+  const configuration = await api("/scene");
+  solverSource = configuration.source;
+  const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`) : configuration;
+  currentScene = data.scene?.meta && data.scene?.geometry ? data.scene : configuration.scene;
+  byId("workbench-source").textContent = solverSource === "stddn" ? "STDDN" : "Mock 演示";
+  byId("workbench-source").hidden = false;
   showScene(currentScene);
   activeRunId = data.run?.run_id;
   editor.src = "/editor/index.html";
