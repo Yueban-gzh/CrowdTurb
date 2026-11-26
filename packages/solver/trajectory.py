@@ -92,6 +92,89 @@ def _digest(data):
     return sha256(payload.encode("utf-8")).hexdigest()
 
 
+class CrowdMotion:
+    """Advance a working population over one or more destination routing maps."""
+
+    def __init__(self, model, routes, radius):
+        self.model = model
+        self.routes = routes
+        self.radius = radius
+        self.ids = []
+        self.route_ids = []
+        self.state = np.empty((0, 6), dtype=np.float32)
+        self.history = np.empty((0, HISTORY_STEPS, 6), dtype=np.float32)
+        self.speeds = np.empty(0, dtype=np.float32)
+
+    def admit(self, identifier, position, velocity, route_id, speed):
+        row = np.array([*position, *velocity, 0, 0], dtype=np.float32)
+        self.ids.append(identifier)
+        self.route_ids.append(route_id)
+        self.state = np.concatenate((self.state, row[None]))
+        self.history = np.concatenate((self.history, np.repeat(row[None, None], HISTORY_STEPS, axis=1)))
+        self.speeds = np.append(self.speeds, np.float32(speed))
+
+    def frame(self, time):
+        return {"time_s": time, "agents": [
+            {"agent_id": identifier, "position_m": row[:2].tolist(), "velocity_mps": row[2:4].tolist()}
+            for identifier, row in zip(self.ids, self.state)
+        ]}
+
+    def advance(self, elapsed, time):
+        if not self.ids:
+            return [], []
+        rows = self.state.copy()
+        points = rows[:, :2].copy()
+        navigation = [self.routes[key] for key in self.route_ids]
+        goals = np.array([route.goal(point) for route, point in zip(navigation, points)], dtype=np.float32)
+        acceleration = self.model.predict(rows, self.history, goals, self.speeds).clip(-3, 3)
+        velocity = rows[:, 2:4] + elapsed * acceleration
+        velocity *= np.minimum(1, self.speeds[:, None] * 1.5 / np.maximum(np.linalg.norm(velocity, axis=1, keepdims=True), 1e-7))
+        proposed = points + elapsed * velocity
+        accepted = points.copy()
+        jumped = np.zeros(len(self.ids), dtype=bool)
+        live = np.ones(len(self.ids), dtype=bool)
+        events, transfers = [], []
+        for local_index, route in enumerate(navigation):
+            start, end, goal = points[local_index], proposed[local_index], goals[local_index]
+            goal_delta = goal - start
+            goal_distance = np.linalg.norm(goal_delta)
+            if goal_distance < np.linalg.norm(end - start):
+                end = goal
+            elif not route.permits(start, end) or float(np.dot(end - start, goal_delta)) <= 0:
+                end = start + goal_delta * min(1, elapsed * self.speeds[local_index] / max(goal_distance, 1e-6))
+            if route.permits(start, end):
+                distances = np.linalg.norm(accepted - end, axis=1)
+                distances[local_index] = np.inf
+                initial_distances = np.linalg.norm(accepted - start, axis=1)
+                if np.all(distances >= np.minimum(self.radius * 2, initial_distances)):
+                    accepted[local_index] = end
+            point = accepted[local_index]
+            destination = route.transition(point)
+            if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= self.radius * 2):
+                transfers.append((point.tolist(), destination.tolist()))
+                accepted[local_index] = destination
+                jumped[local_index] = True
+                continue
+            cell = route.cell(point)
+            if cell in route.exits and np.linalg.norm(point - route.center(cell)) <= min(route.dx, route.dy) * 0.35:
+                events.append({"agent_id": self.ids[local_index], "exit_id": route.exits[cell], "time_s": time})
+                live[local_index] = False
+        actual_velocity = (accepted - points) / elapsed
+        actual_velocity[jumped] = 0
+        rows[:, 4:6] = ((actual_velocity - rows[:, 2:4]) / elapsed).clip(-3, 3)
+        rows[jumped, 4:6] = 0
+        rows[:, 2:4] = actual_velocity
+        rows[:, :2] = accepted
+        history = self.history
+        history[:, :-1] = history[:, 1:]
+        history[:, -1] = rows
+        history[jumped] = rows[jumped, None]
+        self.state, self.history, self.speeds = rows[live], history[live], self.speeds[live]
+        self.ids = [identifier for identifier, keep in zip(self.ids, live) if keep]
+        self.route_ids = [route_id for route_id, keep in zip(self.route_ids, live) if keep]
+        return events, transfers
+
+
 class TrajectorySolver:
     def __init__(self, model):
         self.model = model
@@ -103,72 +186,21 @@ class TrajectorySolver:
         grid = request.grid
         navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
-        ids = [agent["agent_id"] for agent in initial]
-        state = np.zeros((len(ids), 6), dtype=np.float32)
-        state[:, :4] = np.asarray([agent["position_m"] + agent["velocity_mps"] for agent in initial]).reshape(-1, 4)
-        if request.connections and any(navigation.cell(point) not in navigation.next_cell for point in state[:, :2]):
-            raise ValueError("楼层人群起点与楼梯或一楼出口不连通。")
-        history = np.repeat(state[:, None], HISTORY_STEPS, axis=1)
         speed = float(request.scene["params"]["walk_speed"])
-        speeds = np.full(len(ids), speed, dtype=np.float32)
-        active = np.ones(len(ids), dtype=bool)
         radius = min(0.16, grid["dx"] * 0.3, grid["dy"] * 0.3)
+        crowd = CrowdMotion(self.model, {0: navigation}, radius)
+        for agent in initial:
+            position = agent["position_m"]
+            if request.connections and navigation.cell(position) not in navigation.next_cell:
+                raise ValueError("楼层人群起点与楼梯或一楼出口不连通。")
+            crowd.admit(agent["agent_id"], position, agent["velocity_mps"], 0, speed)
         frames, events = [{"time_s": 0.0, "agents": initial}], []
-
         for step in range(1, ticks + 1):
-            previous_time = (step - 1) * DT
             time = min(step * DT, request.horizon_s)
-            elapsed = time - previous_time
-            selected = np.flatnonzero(active)
-            if len(selected):
-                rows = state[selected]
-                points = rows[:, :2].copy()
-                goals = np.array([navigation.goal(point) for point in points], dtype=np.float32)
-                acceleration = self.model.predict(rows, history[selected], goals, speeds[selected]).clip(-3, 3)
-                velocity = rows[:, 2:4] + elapsed * acceleration
-                velocity *= np.minimum(1, speed * 1.5 / np.maximum(np.linalg.norm(velocity, axis=1, keepdims=True), 1e-7))
-                proposed = points + elapsed * velocity
-                accepted = points.copy()
-                jumped = np.zeros(len(selected), dtype=bool)
-                for local_index, global_index in enumerate(selected):
-                    start, end, goal = points[local_index], proposed[local_index], goals[local_index]
-                    goal_delta = goal - start
-                    goal_distance = np.linalg.norm(goal_delta)
-                    if goal_distance < np.linalg.norm(end - start):
-                        end = goal
-                    elif not navigation.permits(start, end) or float(np.dot(end - start, goal_delta)) <= 0:
-                        end = start + goal_delta * min(1, elapsed * speed / max(goal_distance, 1e-6))
-                    if navigation.permits(start, end):
-                        distances = np.linalg.norm(accepted - end, axis=1)
-                        distances[local_index] = np.inf
-                        initial_distances = np.linalg.norm(accepted - start, axis=1)
-                        if np.all(distances >= np.minimum(radius * 2, initial_distances)):
-                            accepted[local_index] = end
-                    point = accepted[local_index]
-                    destination = navigation.transition(point)
-                    if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= radius * 2):
-                        accepted[local_index] = destination
-                        jumped[local_index] = True
-                        continue
-                    cell = navigation.cell(point)
-                    if cell in navigation.exits and np.linalg.norm(point - navigation.center(cell)) <= min(grid["dx"], grid["dy"]) * 0.35:
-                        events.append({"agent_id": ids[global_index], "exit_id": navigation.exits[cell], "time_s": time})
-                        active[global_index] = False
-                actual_velocity = (accepted - points) / elapsed
-                actual_velocity[jumped] = 0
-                rows[:, 4:6] = ((actual_velocity - rows[:, 2:4]) / elapsed).clip(-3, 3)
-                rows[jumped, 4:6] = 0
-                rows[:, 2:4] = actual_velocity
-                rows[:, :2] = accepted
-                state[selected] = rows
-                history[selected, :-1] = history[selected, 1:]
-                history[selected, -1] = rows
-                history[selected[jumped]] = rows[jumped, None]
+            exits, _ = crowd.advance(time - (step - 1) * DT, time)
+            events.extend(exits)
             if step % OBSERVE_EVERY == 0 or step == ticks:
-                frames.append({"time_s": time, "agents": [
-                    {"agent_id": ids[index], "position_m": state[index, :2].tolist(),
-                     "velocity_mps": state[index, 2:4].tolist()} for index in np.flatnonzero(active)
-                ]})
+                frames.append(crowd.frame(time))
 
         initial_hash_rows = [{"agent_id": item["agent_id"],
                               "position_m": [float(v) if v else 0.0 for v in item["position_m"]],

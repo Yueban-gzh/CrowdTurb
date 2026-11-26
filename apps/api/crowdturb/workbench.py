@@ -9,6 +9,7 @@ from pathlib import Path
 from jsonschema import ValidationError
 
 from .building_workbench import BUILDING_VERSION, build_building_preview
+from .live_layout import prepare_live_layout
 from .repository import load_json
 from .trajectory_mock import SimulationInput, initial_agents, simulate_mock
 
@@ -27,9 +28,16 @@ def initial_scene(team_root: Path) -> dict:
 
 
 def run_preview(team_root: Path, scene: dict, model_path: Path | None = None) -> dict:
-    command = [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve())]
-    if model_path is not None:
-        command.append(str(model_path.resolve()))
+    options = [str(model_path.resolve())] if model_path is not None else []
+    return _run_workbench_worker(team_root, scene, options)
+
+
+def run_live_layout(team_root: Path, scene: dict) -> dict:
+    return _run_workbench_worker(team_root, scene, ["--live-layout"])
+
+
+def _run_workbench_worker(team_root, scene, options):
+    command = [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve()), *options]
     try:
         result = subprocess.run(
             command,
@@ -46,38 +54,45 @@ def run_preview(team_root: Path, scene: dict, model_path: Path | None = None) ->
     return json.loads(result.stdout)
 
 
-def build_preview(team_root: Path, scene: dict, simulate=simulate_mock, *, source="mock") -> dict:
-    import tempfile
-
+def set_team_paths(team_root):
     sys.path[:0] = [
         str(team_root / "apps/web/scene-config/python"),
         str(team_root / "packages/analysis"),
     ]
+
+
+def load_layout(raw):
+    import tempfile
+
+    from scene_io import load_scene, rasterize, validate
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "scene.json"
+        path.write_text(json.dumps(raw, allow_nan=False), encoding="utf-8")
+        layout = load_scene(path)
+    for key in ("walk_speed", "T", "dt", "jam_density"):
+        if type(layout["params"].get(key)) in (int, float):
+            layout["params"][key] = float(layout["params"][key])
+
+    length, height = layout["geometry"]["size"]
+    resolution = layout["geometry"]["resolution"]
+    if (length / resolution) * (height / resolution) > 12000:
+        raise ValueError("评估最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
+    raster = rasterize(layout)
+    problems = validate(layout, raster)
+    errors = [problem["msg"] for problem in problems if problem["level"] == "error"]
+    if errors:
+        raise ValueError("场景校验失败：" + "；".join(errors))
+    return layout, raster, problems
+
+
+def build_preview(team_root: Path, scene: dict, simulate=simulate_mock, *, source="mock") -> dict:
+    set_team_paths(team_root)
     from crowdturb_analysis.core import analyze
     from crowdturb_analysis.comparison import compare_candidates
     from crowdturb_analysis.sampling import auto_candidates
     from layout_eval import apply_layout
-    from scene_io import load_scene, rasterize, validate
-
-    def load_layout(raw):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "scene.json"
-            path.write_text(json.dumps(raw, allow_nan=False), encoding="utf-8")
-            layout = load_scene(path)
-        for key in ("walk_speed", "T", "dt", "jam_density"):
-            if type(layout["params"].get(key)) in (int, float):
-                layout["params"][key] = float(layout["params"][key])
-
-        length, height = layout["geometry"]["size"]
-        resolution = layout["geometry"]["resolution"]
-        if (length / resolution) * (height / resolution) > 12000:
-            raise ValueError("评估最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
-        raster = rasterize(layout)
-        problems = validate(layout, raster)
-        errors = [problem["msg"] for problem in problems if problem["level"] == "error"]
-        if errors:
-            raise ValueError("场景校验失败：" + "；".join(errors))
-        return layout, raster, problems
+    from scene_io import rasterize
 
     if scene.get("version") == BUILDING_VERSION:
         if source != "stddn":
@@ -172,7 +187,10 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         scene = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-        if len(sys.argv) > 2:
+        if sys.argv[2:] == ["--live-layout"]:
+            set_team_paths(Path(sys.argv[1]))
+            preview = prepare_live_layout(scene, load_layout)
+        elif len(sys.argv) > 2:
             from packages.solver.stddn import StddnModel
             from packages.solver.trajectory import TrajectorySolver
 
