@@ -64,6 +64,46 @@ class ApiServerHarness:
 @unittest.skipUnless(os.environ.get("CROWDTURB_TEAM_FIXTURES") and os.environ.get("CROWDTURB_STDDN_MODEL"),
                      "requires the team snapshot and an STDDN model")
 class BuildingWorkbenchTests(unittest.TestCase):
+    def test_live_session_advances_once_per_tick_and_retains_state_on_layout_edit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "live.sqlite3", Path(os.environ["CROWDTURB_TEAM_FIXTURES"]),
+                                   model_path=Path(os.environ["CROWDTURB_STDDN_MODEL"]))
+            try:
+                _, configuration = api.request("GET", "/api/workbench/scene")
+                scene = configuration["building"]
+                status, session = api.request("POST", "/api/workbench/live", {"scene": scene, "rates": [0, 0]})
+                self.assertEqual(status, 201, session)
+                start = session["frame"]
+                path = "/api/workbench/live/" + session["live_id"]
+                command = {"version": session["version"], "step": start["step"]}
+                status, advanced = api.request("POST", path + "/step", command)
+                self.assertEqual(status, 200, advanced)
+                self.assertEqual(advanced["frame"]["step"], 1)
+                self.assertNotEqual(advanced["frame"]["agents"], start["agents"])
+                self.assertEqual(api.request("POST", path + "/step", command)[1]["frame"], advanced["frame"])
+                _, paused = api.request("POST", path + "/controls", {"running": False})
+                command["step"] = 1
+                self.assertFalse(paused["running"])
+                self.assertEqual(api.request("POST", path + "/step", command)[1]["frame"], advanced["frame"])
+
+                scene["stair"]["width_m"] = 2.5
+                status, updated = api.request("POST", path + "/layout", {"version": paused["version"], "scene": scene})
+                self.assertEqual(status, 200, updated)
+                self.assertEqual(updated["frame"], advanced["frame"])
+                self.assertEqual(updated["layout"]["building"]["stair"]["width_m"], 2.5)
+                scene["stair"]["width_m"] = 99
+                status, invalid = api.request("POST", path + "/layout", {"version": updated["version"], "scene": scene})
+                self.assertEqual(status, 422, invalid)
+                self.assertEqual(api.request("GET", path)[1]["frame"], updated["frame"])
+
+                _, reset = api.request("POST", path + "/controls", {"reset": True, "rates": [1, 0.8]})
+                self.assertEqual(reset["frame"]["step"], 0)
+                self.assertEqual(reset["frame"]["agents"], start["agents"])
+                self.assertEqual(reset["rates"], [1, 0.8])
+                self.assertEqual(api.request("POST", path + "/step", command)[1]["frame"]["step"], 0)
+            finally:
+                api.close()
+
     def test_double_floor_preserves_people_and_uses_the_same_model_for_both_layouts(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "building.sqlite3", Path(os.environ["CROWDTURB_TEAM_FIXTURES"]),
