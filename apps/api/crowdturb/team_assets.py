@@ -10,6 +10,7 @@ B_FILES = {
     "adapters.js": "text/javascript; charset=utf-8",
     "workbench-api.js": "text/javascript; charset=utf-8",
     "workbench-building.js": "text/javascript; charset=utf-8",
+    "workbench-live.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "lib/OrbitControls.js": "text/javascript; charset=utf-8",
     "lib/three.module.js": "text/javascript; charset=utf-8",
@@ -69,11 +70,82 @@ def viewer_script(source):
     )
     for old, new in changes:
         source = replace_once(source, old, new)
-    return replace_once(
+    source = replace_once(
         source,
         "  const fieldForHeat = playback.kind === 'trajectory'\n    ? trajectoryToField(playback, scene)\n    : playback;",
         "  const fieldForHeat = adaptDerivedField(field);",
     )
+    return viewer_live_script(source)
+
+
+def viewer_live_script(source):
+    source = ('import { connectLiveViewer } from "./workbench-live.js";\n' + source)
+    changes = (
+        ("import { loadWorkbenchView }", "import { loadWorkbenchView, requestLiveWorkbench }"),
+        ("  const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field} =\n"
+         "    await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');",
+         """  const liveId = params.get('live');
+  const live = liveId ? await requestLiveWorkbench(liveId) : null;
+  const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field} = live
+    ? {scene: live.layout, trajectory: {source: live.source, scene_id: live.layout.scene_id, frames: [live.frame]}}
+    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');"""),
+        ("`${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`",
+         "live ? 'STDDN · 实时仿真' : `${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`"),
+        ("  const fieldForHeat = adaptDerivedField(field);",
+         "  const fieldForHeat = live ? trajectoryToField(playback, scene) : adaptDerivedField(field);"),
+        ("const dMax = robustDensityMax(scaleSource.frames);",
+         "const dMax = live ? Math.max(live.threshold, 1 / (scene.grid.dx * scene.grid.dy)) : robustDensityMax(scaleSource.frames);"),
+        ("  init3d(scene, playback, fieldForHeat, dMax, analysis);",
+         "  if (live) document.getElementById('analysis-panel').hidden = true;\n"
+         "  init3d(scene, playback, fieldForHeat, dMax, analysis, live);"),
+        ("function init3d(scene, playback, fieldForHeat, dMax, analysis) {",
+         "function init3d(scene, playback, fieldForHeat, dMax, analysis, live) {"),
+        ("const agg3d = projection ? 1 : chooseHeatAggregation(scene.grid);",
+         "const agg3d = projection || live ? 1 : chooseHeatAggregation(scene.grid);"),
+        ("function createTrajectoryPoints(playback, colorHex, pointSize = 0.16) {",
+         "function createTrajectoryPoints(playback, colorHex, pointSize = 0.16, capacity = 0) {"),
+        ("frames.reduce((m, f) => Math.max(m, f.agents.length), 0);",
+         "frames.reduce((m, f) => Math.max(m, f.agents.length), capacity);"),
+        ("createTrajectoryPoints(playback, 0x8ff0cd, trajPointSize)",
+         "createTrajectoryPoints(playback, 0x8ff0cd, trajPointSize, live?.capacity)"),
+        ("  let hover = null;\n\n  btnPlay.addEventListener('click', () => {",
+         """  let hover = null;
+  let latestPeople = playback.frames[0];
+  let latestHeat = field.frames[0];
+  let latest2d = latestHeat;
+  let drawnHeat;
+  let liveView;
+  if (live) {
+    slider.hidden = true;
+    speedSel.hidden = true;
+    timeMinEl.hidden = true;
+    timeMaxEl.hidden = true;
+    liveView = connectLiveViewer(live, (frame) => {
+      latestPeople = adaptTrajectory({frames: [frame], source: live.source}).frames[0];
+      latestHeat = trajectoryToField({...playback, frames: [latestPeople]}, scene).frames[0];
+      latest2d = stride2d === 1 ? latestHeat : downsample(scene.grid, latestHeat.density, latestHeat.velocity, stride2d);
+      trajectoryPoints.frames = [latestPeople];
+      trajectoryPoints.idIndexPerFrame = [new Map(latestPeople.agents.map((person, index) => [person.id, index]))];
+    });
+  }
+
+  btnPlay.addEventListener('click', () => {
+    if (liveView) return liveView.toggle();"""),
+        ("    if (playing) {\n      tau += dt * speed;", "    if (live) {\n      tau = latestPeople.timeS;\n    } else if (playing) {\n      tau += dt * speed;"),
+        ("    const sampleHeat = sampleNearest(fieldHeat.frames, tau);\n"
+         "    const sample2d = stride2d === agg3d ? sampleHeat : sampleNearest(field2d.frames, tau);",
+         "    const sampleHeat = live ? latestHeat : sampleNearest(fieldHeat.frames, tau);\n"
+         "    const sample2d = live ? latest2d : stride2d === agg3d ? sampleHeat : sampleNearest(field2d.frames, tau);"),
+        ("      updateHeatSurface(heat, sceneHeat, sampleHeat.density, dMax);",
+         "      if (!live || drawnHeat !== sampleHeat) {\n"
+         "        updateHeatSurface(heat, sceneHeat, sampleHeat.density, dMax);\n"
+         "        drawnHeat = sampleHeat;\n"
+         "      }"),
+        ("? sampleNearest(playback.frames, tau)", "? (live ? latestPeople : sampleNearest(playback.frames, tau))"),
+    )
+    for old, new in changes:
+        source = replace_once(source, old, new)
+    return source
 
 
 def embedded_policy(html):

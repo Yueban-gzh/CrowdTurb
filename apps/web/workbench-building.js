@@ -39,7 +39,10 @@ export function buildingProjection(scene) {
     floors.forEach((floor, index) => {
       const group = new THREE.Group();
       group.position.y = floor.height_m;
-      const exits = index === 0 ? scene.exits : [];
+      const exits = scene.exits.map(exit => ({...exit,
+        cells: exit.cells.filter(([, y]) => y >= floor.row && y < floor.row + floor.rows)
+          .map(([x, y]) => [x, y - floor.row]),
+      })).filter(exit => exit.cells.length);
       const local = {...scene, exits, grid: {...scene.grid, ny: floor.rows},
         walkable: scene.walkable.slice(floor.row, floor.row + floor.rows),
         obstacle: scene.obstacle.slice(floor.row, floor.row + floor.rows)};

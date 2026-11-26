@@ -1,5 +1,7 @@
 "use strict";
 
+import { requestLiveWorkbench } from "./workbench-api.js";
+
 const byId = (id) => document.getElementById(id);
 const base = "/api/workbench";
 const editor = byId("editor");
@@ -11,6 +13,10 @@ const draftRequests = new Map();
 const readyEditors = new Set();
 const viewer = byId("viewer");
 const runButton = byId("run");
+const liveButton = byId("live-start");
+const applyButton = byId("live-apply");
+const rateInputs = [byId("live-rate-0"), byId("live-rate-1")];
+const viewTab = document.querySelector('[data-tab="view"]');
 const choice = byId("view-choice");
 const filter = byId("candidate-filter");
 const tabs = [...document.querySelectorAll("[data-tab]")];
@@ -32,6 +38,8 @@ let activeRunId;
 let solverSource = "mock";
 let buildingTemplate;
 let busy = false;
+let liveSession;
+let liveRunning;
 const runLabels = {queued: "排队中", running: "评估中", succeeded: "已完成", failed: "失败"};
 
 async function api(path, scene) {
@@ -161,6 +169,8 @@ function showCandidates(run) {
 }
 
 function showRun(run) {
+  viewTab.textContent = "人流与热点";
+  byId("replay-choice").hidden = false;
   currentRun = run;
   showScene(currentScene);
   for (const button of tabs) button.disabled = false;
@@ -213,6 +223,8 @@ function setBusy(value) {
   busy = value;
   const activeEditors = mode.value === "double" ? [editor, upperEditor] : [editor];
   runButton.disabled = busy || activeEditors.some(frame => !readyEditors.has(frame));
+  liveButton.disabled = runButton.disabled || solverSource !== "stddn";
+  applyButton.disabled = liveButton.disabled || !liveSession || (mode.value === "double") !== (liveSession.rates.length === 2);
   for (const frame of activeEditors) frame.inert = busy;
   mode.disabled = busy;
   byId("building-controls").inert = busy;
@@ -271,6 +283,67 @@ function showRunProgress(run) {
   }
 }
 
+function showRate(index, value) {
+  byId(`live-rate-value-${index}`).value = `${Number(value).toFixed(1)} 人/秒`;
+}
+
+function sendLiveControls(controls) {
+  if (liveSession) viewer.contentWindow.postMessage({type: "crowdturb:live-control", live_id: liveSession.live_id, controls}, location.origin);
+}
+
+function drawLiveMetrics(frame) {
+  byId("live-time").textContent = `${frame.time_s.toFixed(2)} s`;
+  const place = frame.counts.length === 3 ? `一楼 ${frame.counts[0]} · 二楼 ${frame.counts[1]}` : `${frame.counts[0]} 人`;
+  byId("live-present").textContent = place;
+  byId("live-stair").textContent = `${frame.counts[2] ?? 0} 人`;
+  byId("live-exited").textContent = `${frame.exited} 人`;
+  byId("live-crossings").textContent = `上行 ${frame.crossed[1] ?? 0} · 下行 ${frame.crossed[0]}`;
+}
+
+function openLive(session) {
+  liveSession = session;
+  liveRunning = undefined;
+  activeRunId = null;
+  currentRun = null;
+  currentScene = session.scene;
+  showScene(currentScene);
+  loadEditors();
+  const twoFloors = session.rates.length === 2;
+  byId("replay-choice").hidden = true;
+  byId("replay-source").textContent = "STDDN 实时帧 · 密度热力";
+  byId("live-controls").hidden = false;
+  byId("live-metrics").hidden = false;
+  byId("live-rate-upper").hidden = !twoFloors;
+  byId("live-stair-metric").hidden = !twoFloors;
+  byId("live-crossings-metric").hidden = !twoFloors;
+  byId("rate-name-0").textContent = twoFloors ? "一楼入场" : "入场";
+  byId("live-reset").disabled = true;
+  byId("metric-panel").hidden = true;
+  byId("revision").hidden = true;
+  for (const [index, value] of session.rates.entries()) {
+    rateInputs[index].value = value;
+    rateInputs[index].disabled = true;
+    showRate(index, value);
+  }
+  drawLiveMetrics(session.frame);
+  applyButton.hidden = false;
+  liveButton.textContent = "新建实时仿真";
+  viewTab.textContent = "实时人流与热点";
+  for (const button of tabs) button.disabled = button.dataset.tab === "compare";
+  status("正在连接实时视图", "正在载入该会话的布局和最新帧。", "running");
+  showTab("view");
+  viewer.src = `/viewer/index.html?live=${encodeURIComponent(session.live_id)}`;
+  history.replaceState({}, "", `${location.pathname}?live=${encodeURIComponent(session.live_id)}`);
+}
+
+function closeLiveView() {
+  liveSession = null;
+  applyButton.hidden = true;
+  byId("live-controls").hidden = true;
+  byId("live-metrics").hidden = true;
+  liveButton.textContent = "开始实时仿真";
+}
+
 async function followRun(initial) {
   let run = initial;
   activeRunId = run.run_id;
@@ -293,6 +366,25 @@ async function followRun(initial) {
 
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin) return;
+  if (liveSession && event.source === viewer.contentWindow && event.data?.live_id === liveSession.live_id) {
+    const data = event.data;
+    if (data.type === "crowdturb:live-frame") {
+      liveSession.version = data.version;
+      liveSession.rates = data.rates;
+      drawLiveMetrics(data.frame);
+      for (const input of rateInputs) input.disabled = false;
+      byId("live-reset").disabled = false;
+      if (!busy && liveRunning !== data.running) {
+        liveRunning = data.running;
+        status(data.running ? "STDDN 实时运行" : "STDDN 已暂停",
+          data.running ? "轨迹与热力随新帧更新。" : "点击继续恢复计算。", data.running ? "running" : "ready");
+      }
+    } else if (data.type === "crowdturb:live-error") {
+      liveRunning = undefined;
+      status("实时连接中断", data.message, "error");
+    }
+    return;
+  }
   const frame = [editor, upperEditor].find(item => item.contentWindow === event.source);
   if (!frame) return;
   if (event.data?.type === "crowdturb:editor-ready") {
@@ -302,7 +394,7 @@ window.addEventListener("message", (event) => {
       : currentScene.floors?.[1] ?? buildingTemplate?.floors[1];
     if (scene) frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
     setBusy(busy);
-    if (!activeRunId) {
+    if (!activeRunId && !liveSession && byId("status-title").textContent === "可编辑场景") {
       status("可编辑布局", "修改出口或展台后，可评估布局并比较拥堵指标。");
     }
     return;
@@ -310,17 +402,40 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "crowdturb:scene") draftRequests.get(frame)?.(event.data.scene);
 });
 
+async function editedScene() {
+  const double = mode.value === "double";
+  if (double && !buildingTemplate) throw new Error("双层场景需要配置 STDDN 权重。");
+  const [lower, upper] = await Promise.all((double ? [editor, upperEditor] : [editor]).map(requestDraft));
+  if (!double) return lower;
+  const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
+  if (Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
+  return {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair};
+}
+
+async function startOrApplyLive(update) {
+  setBusy(true);
+  status(update ? "正在校验新布局" : "正在启动实时仿真", "从当前编辑器读取布局。", "running");
+  try {
+    const scene = await editedScene();
+    const session = update
+      ? await requestLiveWorkbench(liveSession.live_id, "layout", {scene, version: liveSession.version})
+      : await requestLiveWorkbench(null, null, {scene});
+    openLive(session);
+  } catch (failure) {
+    status(update ? "布局未应用" : "无法启动实时仿真", failure.message, "error");
+    showTab("edit");
+  } finally {
+    setBusy(false);
+  }
+}
+
 async function evaluateLayout() {
   setBusy(true);
   status("正在评估", `正在校验场景、生成候选和聚合 ${solverSource === "stddn" ? "STDDN" : "Mock"} 轨迹。`, "running");
   try {
-    const double = mode.value === "double";
-    if (double && !buildingTemplate) throw new Error("重新评估双层布局需要配置 STDDN 权重。");
-    const [lower, upper] = await Promise.all((double ? [editor, upperEditor] : [editor]).map(requestDraft));
-    const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
-    if (double && Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
-    const scene = double ? {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair} : lower;
+    const scene = await editedScene();
     const {run} = await api("/runs", scene);
+    closeLiveView();
     currentScene = scene;
     history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
     await followRun(run);
@@ -337,14 +452,26 @@ viewer.addEventListener("load", () => applyFrameTheme(viewer, "ct-viewer"));
 choice.addEventListener("change", () => selectView(choice.value));
 filter.addEventListener("change", () => showCandidates(currentRun));
 runButton.addEventListener("click", evaluateLayout);
+liveButton.addEventListener("click", () => startOrApplyLive(false));
+applyButton.addEventListener("click", () => startOrApplyLive(true));
+byId("live-reset").addEventListener("click", () => sendLiveControls({reset: true}));
+for (const [index, input] of rateInputs.entries()) {
+  input.addEventListener("input", () => showRate(index, input.valueAsNumber));
+  input.addEventListener("change", () => {
+    if (liveSession) sendLiveControls({rates: rateInputs.slice(0, liveSession.rates.length).map(item => item.valueAsNumber)});
+  });
+}
 mode.addEventListener("change", updateEditingFloor);
 editingFloor.addEventListener("change", updateEditingFloor);
 
 async function start() {
-  const saved = new URLSearchParams(location.search).get("run");
+  const params = new URLSearchParams(location.search);
+  const saved = params.get("run");
   const configuration = await api("/scene");
   solverSource = configuration.source;
   buildingTemplate = configuration.building;
+  liveButton.hidden = solverSource !== "stddn";
+  runButton.classList.toggle("primary", solverSource !== "stddn");
   const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`) : configuration;
   currentScene = saved ? data.scene : buildingTemplate ?? configuration.scene;
   if (!currentScene?.meta || (!currentScene.geometry && !currentScene.floors)) currentScene = configuration.scene;
@@ -356,7 +483,15 @@ async function start() {
   loadEditors();
   editor.src = "/editor/index.html";
   if (buildingTemplate || currentScene.floors) upperEditor.src = "/editor/index.html";
-  if (!data.run) {
+  if (params.get("live")) {
+    try {
+      openLive(await requestLiveWorkbench(params.get("live")));
+    } catch (failure) {
+      status("无法重开实时仿真", failure.message, "error");
+      history.replaceState({}, "", location.pathname);
+    }
+  }
+  if (!data.run || liveSession) {
     await refreshHistory();
     return;
   }
