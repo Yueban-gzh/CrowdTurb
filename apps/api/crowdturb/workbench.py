@@ -8,6 +8,7 @@ from pathlib import Path
 
 from jsonschema import ValidationError
 
+from .building_workbench import BUILDING_VERSION, build_building_preview
 from .repository import load_json
 from .trajectory_mock import SimulationInput, initial_agents, simulate_mock
 
@@ -16,7 +17,7 @@ def initial_scene(team_root: Path) -> dict:
     scene = load_json(team_root / "apps/web/scene-config/scenes/passage_optimization_example.json")
     scene["version"] = "0.2"
     scene["meta"]["name"] = "单层展厅"
-    scene["meta"]["notes"] = "出口与展台编辑、栅格转换和 Mock 人流预演。"
+    scene["meta"]["notes"] = "出口与展台编辑、栅格转换和人流评估。"
     scene["geometry"].pop("passages")
     scene["variable_parameters"] = [
         variable for variable in scene["variable_parameters"] if variable["type"] != "passage_width"
@@ -58,24 +59,32 @@ def build_preview(team_root: Path, scene: dict, simulate=simulate_mock, *, sourc
     from layout_eval import apply_layout
     from scene_io import load_scene, rasterize, validate
 
-    with tempfile.TemporaryDirectory() as directory:
-        source = Path(directory) / "scene.json"
-        source.write_text(json.dumps(scene, allow_nan=False), encoding="utf-8")
-        scene = load_scene(source)
+    def load_layout(raw):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scene.json"
+            path.write_text(json.dumps(raw, allow_nan=False), encoding="utf-8")
+            layout = load_scene(path)
+        for key in ("walk_speed", "T", "dt", "jam_density"):
+            if type(layout["params"].get(key)) in (int, float):
+                layout["params"][key] = float(layout["params"][key])
 
-    for key in ("walk_speed", "T", "dt", "jam_density"):
-        if type(scene["params"].get(key)) in (int, float):
-            scene["params"][key] = float(scene["params"][key])
+        length, height = layout["geometry"]["size"]
+        resolution = layout["geometry"]["resolution"]
+        if (length / resolution) * (height / resolution) > 12000:
+            raise ValueError("评估最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
+        raster = rasterize(layout)
+        problems = validate(layout, raster)
+        errors = [problem["msg"] for problem in problems if problem["level"] == "error"]
+        if errors:
+            raise ValueError("场景校验失败：" + "；".join(errors))
+        return layout, raster, problems
 
-    length, height = scene["geometry"]["size"]
-    resolution = scene["geometry"]["resolution"]
-    if (length / resolution) * (height / resolution) > 12000:
-        raise ValueError("预演最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
-    raster = rasterize(scene)
-    problems = validate(scene, raster)
-    errors = [problem["msg"] for problem in problems if problem["level"] == "error"]
-    if errors:
-        raise ValueError("场景校验失败：" + "；".join(errors))
+    if scene.get("version") == BUILDING_VERSION:
+        if source != "stddn":
+            raise ValueError("双层评估需要先配置 STDDN 模型。")
+        return build_building_preview(scene, load_layout, simulate)
+
+    scene, raster, problems = load_layout(scene)
     horizon = scene["params"]["T"]
     step = scene["params"].get("dt", 0.08)
     if not all(math.isfinite(value) and value > 0 for value in (horizon, step)):

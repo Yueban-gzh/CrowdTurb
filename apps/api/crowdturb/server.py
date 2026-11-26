@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from .building_workbench import default_building
 from .repository import WEB_ROOT
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
@@ -101,8 +102,12 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return artifacts[parts[4]], HTTPStatus.OK
 
             if parts == ["api", "workbench", "scene"] and method == "GET":
+                scene = service.get_workbench_scene()
                 source = "stddn" if service.stddn_model_path is not None else "mock"
-                return {"scene": service.get_workbench_scene(), "source": source}, HTTPStatus.OK
+                response = {"scene": scene, "source": source}
+                if source == "stddn":
+                    response["building"] = default_building(scene)
+                return response, HTTPStatus.OK
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
                     return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
