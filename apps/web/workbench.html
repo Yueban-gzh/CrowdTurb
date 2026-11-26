@@ -21,6 +21,7 @@
       </div>
       <div class="heading-action">
         <p id="scene-facts" class="subtitle"></p>
+        <label id="layout-mode-control" hidden>场景 <select id="layout-mode"><option value="single">单层</option><option value="double">双层楼梯</option></select></label>
         <button id="run" class="primary" disabled>评估当前布局 <span aria-hidden="true">↗</span></button>
       </div>
     </section>
@@ -32,7 +33,16 @@
           <button data-tab="compare" aria-pressed="false" disabled>方案比较</button>
         </nav>
         <div id="edit">
+          <div id="building-controls" class="building-controls" hidden>
+            <label>编辑楼层 <select id="editing-floor"><option value="0">一楼</option><option value="1">二楼</option></select></label>
+            <label>楼梯横坐标 (m) <input id="stair-x_m" type="number" min="0" step="0.5"></label>
+            <label>一楼楼梯纵坐标 (m) <input id="stair-lower_y_m" type="number" min="0" step="0.5"></label>
+            <label>二楼楼梯纵坐标 (m) <input id="stair-upper_y_m" type="number" min="0" step="0.5"></label>
+            <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
+            <p>二楼人员经楼梯到一楼离场。双层评估使用一楼的步行速度、时长和密度阈值。</p>
+          </div>
           <iframe id="editor" title="A 场景编辑器"></iframe>
+          <iframe id="editor-upper" title="二楼场景编辑器" hidden></iframe>
         </div>
         <div id="view" hidden>
           <div class="view-bar">

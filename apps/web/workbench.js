@@ -3,6 +3,12 @@
 const byId = (id) => document.getElementById(id);
 const base = "/api/workbench";
 const editor = byId("editor");
+const upperEditor = byId("editor-upper");
+const mode = byId("layout-mode");
+const editingFloor = byId("editing-floor");
+const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
+const draftRequests = new Map();
+const readyEditors = new Set();
 const viewer = byId("viewer");
 const runButton = byId("run");
 const choice = byId("view-choice");
@@ -22,11 +28,10 @@ const attentionStatuses = new Set(["pending", "failed", "incomparable", "invalid
 const units = {person: "人", "m2*s": "m²·s"};
 let currentScene;
 let currentRun;
-let receivingScene = false;
-let editorTimer;
 let activeRunId;
-let editorReady = false;
 let solverSource = "mock";
+let buildingTemplate;
+let busy = false;
 const runLabels = {queued: "排队中", running: "评估中", succeeded: "已完成", failed: "失败"};
 
 async function api(path, scene) {
@@ -48,6 +53,11 @@ function status(title, message, state = "ready") {
 }
 
 function showScene(scene) {
+  if (scene.floors) {
+    const people = scene.floors.map(floor => floor.crowd.zones.reduce((sum, zone) => sum + zone.count, 0));
+    byId("scene-facts").textContent = `${scene.meta.name} · 一楼 ${people[0]} 人 · 二楼 ${people[1]} 人 · 楼梯 ${scene.stair.width_m} m`;
+    return;
+  }
   const [width, depth] = scene.geometry.size;
   const name = document.createElement("strong");
   name.textContent = scene.meta.name;
@@ -82,6 +92,7 @@ function selectView(view) {
 }
 
 function changeLabel(change) {
+  if (change.stair_width_m) return `楼梯宽 ${change.stair_width_m} m`;
   if (change.exit_id) return `${change.exit_id} 出口宽 ${change.width} m`;
   if (change.facility_id && change.center) return `${change.facility_id} 展台位置 (${change.center.join(", ")}) m`;
   if (change.passage_id) return `${change.passage_id} 通道宽 ${change.width} m`;
@@ -198,9 +209,51 @@ async function refreshHistory() {
   }));
 }
 
-function setBusy(busy) {
-  runButton.disabled = busy || !editorReady;
-  editor.inert = busy;
+function setBusy(value) {
+  busy = value;
+  const activeEditors = mode.value === "double" ? [editor, upperEditor] : [editor];
+  runButton.disabled = busy || activeEditors.some(frame => !readyEditors.has(frame));
+  for (const frame of activeEditors) frame.inert = busy;
+  mode.disabled = busy;
+  byId("building-controls").inert = busy;
+}
+
+function updateEditingFloor() {
+  const twoFloors = mode.value === "double";
+  const upper = twoFloors && editingFloor.value === "1";
+  byId("building-controls").hidden = !twoFloors;
+  editor.hidden = upper;
+  upperEditor.hidden = !upper;
+  setBusy(busy);
+}
+
+function loadEditors() {
+  mode.value = currentScene.floors ? "double" : "single";
+  const stair = currentScene.stair ?? buildingTemplate?.stair;
+  if (stair) {
+    for (const key of stairKeys) byId(`stair-${key}`).value = stair[key];
+  }
+  for (const frame of readyEditors) {
+    const scene = frame === editor ? currentScene.floors?.[0] ?? currentScene
+      : currentScene.floors?.[1] ?? buildingTemplate?.floors[1];
+    if (scene) frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
+  }
+  updateEditingFloor();
+}
+
+function requestDraft(frame) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      draftRequests.delete(frame);
+      reject(new Error("楼层编辑器未响应，请刷新后重试。"));
+    }, 4000);
+    draftRequests.set(frame, (scene) => {
+      clearTimeout(timer);
+      draftRequests.delete(frame);
+      resolve(scene);
+    });
+    frame.contentWindow.postMessage({type: "crowdturb:request-scene"}, location.origin);
+  });
 }
 
 function showRunProgress(run) {
@@ -230,7 +283,7 @@ async function followRun(initial) {
     currentScene = data.scene;
   }
   if (run.status === "succeeded") {
-    editor.contentWindow.postMessage({type: "crowdturb:load-scene", scene: currentScene}, location.origin);
+    loadEditors();
     showRun(run);
   } else {
     showRunProgress(run);
@@ -238,24 +291,37 @@ async function followRun(initial) {
   await refreshHistory();
 }
 
-window.addEventListener("message", async (event) => {
-  if (event.origin !== location.origin || event.source !== editor.contentWindow) return;
+window.addEventListener("message", (event) => {
+  if (event.origin !== location.origin) return;
+  const frame = [editor, upperEditor].find(item => item.contentWindow === event.source);
+  if (!frame) return;
   if (event.data?.type === "crowdturb:editor-ready") {
-    editorReady = true;
-    applyFrameTheme(editor, "ct-editor");
-    editor.contentWindow.postMessage({type: "crowdturb:load-scene", scene: currentScene}, location.origin);
-    runButton.disabled = editor.inert;
+    readyEditors.add(frame);
+    applyFrameTheme(frame, "ct-editor");
+    const scene = frame === editor ? currentScene.floors?.[0] ?? currentScene
+      : currentScene.floors?.[1] ?? buildingTemplate?.floors[1];
+    if (scene) frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
+    setBusy(busy);
     if (!activeRunId) {
       status("可编辑布局", "修改出口或展台后，可评估布局并比较拥堵指标。");
     }
     return;
   }
-  if (event.data?.type !== "crowdturb:scene" || !receivingScene) return;
-  receivingScene = false;
-  window.clearTimeout(editorTimer);
+  if (event.data?.type === "crowdturb:scene") draftRequests.get(frame)?.(event.data.scene);
+});
+
+async function evaluateLayout() {
+  setBusy(true);
+  status("正在评估", `正在校验场景、生成候选和聚合 ${solverSource === "stddn" ? "STDDN" : "Mock"} 轨迹。`, "running");
   try {
-    const {run} = await api("/runs", event.data.scene);
-    currentScene = event.data.scene;
+    const double = mode.value === "double";
+    if (double && !buildingTemplate) throw new Error("重新评估双层布局需要配置 STDDN 权重。");
+    const [lower, upper] = await Promise.all((double ? [editor, upperEditor] : [editor]).map(requestDraft));
+    const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
+    if (double && Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
+    const scene = double ? {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair} : lower;
+    const {run} = await api("/runs", scene);
+    currentScene = scene;
     history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
     await followRun(run);
   } catch (error) {
@@ -264,35 +330,32 @@ window.addEventListener("message", async (event) => {
   } finally {
     setBusy(false);
   }
-});
+}
 
 for (const button of tabs) button.addEventListener("click", () => showTab(button.dataset.tab));
 viewer.addEventListener("load", () => applyFrameTheme(viewer, "ct-viewer"));
 choice.addEventListener("change", () => selectView(choice.value));
 filter.addEventListener("change", () => showCandidates(currentRun));
-runButton.addEventListener("click", () => {
-  setBusy(true);
-  receivingScene = true;
-  status("正在评估", `正在校验场景、生成候选和聚合 ${solverSource === "stddn" ? "STDDN" : "Mock"} 轨迹。`, "running");
-  editor.contentWindow.postMessage({type: "crowdturb:request-scene"}, location.origin);
-  editorTimer = window.setTimeout(() => {
-    receivingScene = false;
-    setBusy(false);
-    status("编辑器未响应", "请刷新页面并重试。", "error");
-  }, 4000);
-});
+runButton.addEventListener("click", evaluateLayout);
+mode.addEventListener("change", updateEditingFloor);
+editingFloor.addEventListener("change", updateEditingFloor);
 
 async function start() {
   const saved = new URLSearchParams(location.search).get("run");
   const configuration = await api("/scene");
   solverSource = configuration.source;
+  buildingTemplate = configuration.building;
   const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`) : configuration;
-  currentScene = data.scene?.meta && data.scene?.geometry ? data.scene : configuration.scene;
+  currentScene = saved ? data.scene : buildingTemplate ?? configuration.scene;
+  if (!currentScene?.meta || (!currentScene.geometry && !currentScene.floors)) currentScene = configuration.scene;
+  byId("layout-mode-control").hidden = !buildingTemplate && !currentScene.floors;
   byId("workbench-source").textContent = solverSource === "stddn" ? "STDDN" : "Mock 演示";
   byId("workbench-source").hidden = false;
   showScene(currentScene);
   activeRunId = data.run?.run_id;
+  loadEditors();
   editor.src = "/editor/index.html";
+  if (buildingTemplate || currentScene.floors) upperEditor.src = "/editor/index.html";
   if (!data.run) {
     await refreshHistory();
     return;

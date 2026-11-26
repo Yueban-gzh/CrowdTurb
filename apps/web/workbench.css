@@ -79,6 +79,11 @@ body.workbench {
 .tabs button[aria-pressed=true] { color: #b5f2e3; border-color: #79dec6; font-weight: 700; }
 .tabs button:not([aria-pressed=true], :disabled):hover { color: #eef4fc; background: #1b2a3a; }
 .workbench iframe { display: block; width: 100%; height: max(500px, calc(100dvh - 260px)); border: 0; background: #0b1420; }
+.workbench iframe[hidden] { display: none; }
+.building-controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 14px; }
+.building-controls label { display: flex; align-items: center; gap: 6px; }
+.building-controls input { width: 5rem; padding: 5px; border-radius: 4px; border: 1px solid var(--line); color: inherit; background: #111d2a; }
+.building-controls p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
 #viewer { height: max(500px, calc(100dvh - 303px)); }
 .view-bar { min-height: 43px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; background: #111d2a; }
 .workbench select { margin-left: 5px; max-width: 100%; color: #ebf3fd; background: #0c141e; border: 1px solid #38495e; border-radius: 6px; padding: 4px 6px; }

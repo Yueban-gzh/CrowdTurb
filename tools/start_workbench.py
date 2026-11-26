@@ -51,13 +51,15 @@ def prepare_viewer(source_root):
     main = viewer_script((source / "main.js").read_text(encoding="utf-8"))
     html = viewer_page((source / "index.html").read_text(encoding="utf-8"))
     target.mkdir(parents=True, exist_ok=True)
-    for name in B_FILES.keys() - {"main.js", "index.html", "workbench-api.js"}:
+    bridge_modules = {"workbench-api.js", "workbench-building.js"}
+    for name in B_FILES.keys() - {"main.js", "index.html"} - bridge_modules:
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, destination)
     (target / "main.js").write_text(main, encoding="utf-8")
     (target / "index.html").write_text(html, encoding="utf-8")
-    shutil.copyfile(ROOT / "apps/web/workbench-api.js", target / "workbench-api.js")
+    for name in bridge_modules:
+        shutil.copyfile(ROOT / "apps/web" / name, target / name)
     return target_root
 
 

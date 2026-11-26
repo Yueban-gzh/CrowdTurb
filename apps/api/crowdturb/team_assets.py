@@ -9,6 +9,7 @@ B_FILES = {
     "main.js": "text/javascript; charset=utf-8",
     "adapters.js": "text/javascript; charset=utf-8",
     "workbench-api.js": "text/javascript; charset=utf-8",
+    "workbench-building.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "lib/OrbitControls.js": "text/javascript; charset=utf-8",
     "lib/three.module.js": "text/javascript; charset=utf-8",
@@ -22,7 +23,8 @@ def replace_once(source, old, new):
 
 
 def viewer_script(source):
-    source = 'import { loadWorkbenchView } from "./workbench-api.js";\n' + source
+    source = ('import { loadWorkbenchView } from "./workbench-api.js";\n'
+              'import { buildingProjection, drawBuildingLabels } from "./workbench-building.js";\n' + source)
     source = replace_once(source, "adaptAnalysis, adaptTrajectoryScene", "adaptAnalysis, adaptDerivedField, adaptTrajectoryScene")
     source = replace_once(
         source, "  const dataset = DATASETS[datasetId];",
@@ -40,11 +42,33 @@ def viewer_script(source):
 """,
         "",
     )
-    source = source.replace(
-        "  const dataset = {label: 'CrowdTurb 预演'",
-        "  document.querySelector('.mock-banner').textContent = `${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`;\n"
-        "  const dataset = {label: 'CrowdTurb 预演'", 1,
+    changes = (
+        ("  const dataset = {label: 'CrowdTurb 预演'",
+         "  document.querySelector('.mock-banner').textContent = `${sourceLabel(rawPlayback.source)} · 热力来自 D 的轨迹聚合`;\n"
+         "  const dataset = {label: 'CrowdTurb 预演'"),
+        ("? adaptSceneBundle(rawScene)", "? {...adaptSceneBundle(rawScene), building: rawScene.building}"),
+        ("  const worldD = ny * dy;", "  const projection = buildingProjection(scene);\n  const worldD = projection?.depth ?? ny * dy;"),
+        ("  buildStaticStructure(scene, sceneRoot, exitCells);",
+         "  if (projection) projection.structure(sceneRoot, buildStaticStructure);\n"
+         "  else buildStaticStructure(scene, sceneRoot, exitCells);"),
+        ("const agg3d = chooseHeatAggregation(scene.grid);", "const agg3d = projection ? 1 : chooseHeatAggregation(scene.grid);"),
+        ("  sceneRoot.add(heat);", "  projection?.projectHeat(heat);\n  sceneRoot.add(heat);"),
+        ("  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）",
+         "  drawBuildingLabels(ctx, scene, srcGrid, ox, oy, cs);\n  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）"),
+        ("function updateTrajectoryPoints(holder, timeS) {", "function updateTrajectoryPoints(holder, timeS, projection) {"),
+        ("      const x = j === undefined ? agent.x : agent.x + (hiAgents[j].x - agent.x) * a;\n"
+         "      const y = j === undefined ? agent.y : agent.y + (hiAgents[j].y - agent.y) * a;\n"
+         "      positions[n * 3] = x;\n"
+         "      positions[n * 3 + 1] = 0.55;\n"
+         "      positions[n * 3 + 2] = -y;",
+         "      const world = (person) => projection?.point(person.x, person.y, 0.55) ?? [person.x, 0.55, -person.y];\n"
+         "      const start = world(agent);\n"
+         "      const end = j === undefined ? start : world(hiAgents[j]);\n"
+         "      for (let axis = 0; axis < 3; axis++) positions[n * 3 + axis] = THREE.MathUtils.lerp(start[axis], end[axis], a);"),
+        ("updateTrajectoryPoints(trajectoryPoints, tau);", "updateTrajectoryPoints(trajectoryPoints, tau, projection);"),
     )
+    for old, new in changes:
+        source = replace_once(source, old, new)
     return replace_once(
         source,
         "  const fieldForHeat = playback.kind === 'trajectory'\n    ? trajectoryToField(playback, scene)\n    : playback;",
