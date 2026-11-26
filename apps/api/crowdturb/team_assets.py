@@ -92,6 +92,7 @@ def embedded_policy(html):
 
 
 def viewer_page(html):
+    html = re.sub(r'<title>.*?</title>', '<title>CrowdTurb 人流回放</title>', html, count=1)
     html = re.sub(r'<header class="app-header">.*?</header>', "", html, count=1, flags=re.S)
     html = re.sub(r'<footer class="page-footer">.*?</footer>', "", html, count=1, flags=re.S)
     return re.sub(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 import os
 import shutil
@@ -95,6 +96,12 @@ class BuildingWorkbenchTests(unittest.TestCase):
                 self.assertEqual(walked_stair, {"F2-0000", "F2-0001"})
                 self.assertTrue(walked_stair <= exits)
                 self.assertEqual(len(exits), 4)
+                request = Request(api.url + path + "/views/baseline/field", headers={"Accept-Encoding": "gzip"})
+                with urlopen(request, timeout=10) as response:
+                    self.assertEqual(response.headers["Content-Encoding"], "gzip")
+                    field = json.loads(gzip.decompress(response.read()))
+                self.assertEqual(field["source"], "stddn")
+                self.assertEqual(len(field["frames"]), len(baseline["frames"]))
             finally:
                 api.close()
 
