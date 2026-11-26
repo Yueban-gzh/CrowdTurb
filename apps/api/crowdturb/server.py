@@ -22,6 +22,7 @@ from .team_assets import B_FILES, embedded_policy
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_SIMULATION_BODY_BYTES = 64 * 1024
+JS_CONTENT_TYPE = "text/javascript; charset=utf-8"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -33,6 +34,16 @@ STATIC_FILES = {
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
     "/editor-bridge.js": ("editor-bridge.js", "text/javascript; charset=utf-8"),
+    "/simulation": ("simulation/building.html", "text/html; charset=utf-8"),
+    "/simulation/": ("simulation/building.html", "text/html; charset=utf-8"),
+    "/simulation/building.css": ("simulation/building.css", "text/css; charset=utf-8"),
+    "/simulation/building.js": ("simulation/building.js", JS_CONTENT_TYPE),
+    "/simulation/building-view.js": ("simulation/building-view.js", JS_CONTENT_TYPE),
+    "/simulation/crowd-map.js": ("simulation/crowd-map.js", JS_CONTENT_TYPE),
+    "/simulation/lib/three.module.js": ("prototype/lib/three.module.js", JS_CONTENT_TYPE),
+    "/simulation/lib/OrbitControls.js": ("prototype/lib/OrbitControls.js", JS_CONTENT_TYPE),
+    "/simulation/lib/loaders/GLTFLoader.js": ("simulation/lib/loaders/GLTFLoader.js", JS_CONTENT_TYPE),
+    "/simulation/lib/utils/BufferGeometryUtils.js": ("simulation/lib/utils/BufferGeometryUtils.js", JS_CONTENT_TYPE),
 }
 
 
@@ -53,9 +64,11 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
         def _dispatch(self, method: str) -> None:
             try:
                 path = urlsplit(self.path).path
-                if method == "GET" and viewer_root is not None and path in ("/", "/index.html"):
-                    self._static("/workbench")
-                    return
+                if method == "GET" and path in ("/", "/index.html"):
+                    if live is not None:
+                        path = "/simulation"
+                    elif viewer_root is not None:
+                        path = "/workbench"
                 if method == "GET" and path.startswith(("/editor/", "/viewer/")):
                     self._team_asset(path)
                     return
@@ -218,7 +231,10 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 content = file_path.read_bytes()
             except OSError as exc:
                 raise ApiError(500, "static_asset_missing", f"缺少页面资源 {filename}。") from exc
-            self._send_bytes(HTTPStatus.OK, content, content_type)
+            policy = None
+            if path in ("/simulation", "/simulation/"):
+                policy = embedded_policy(content.decode("utf-8"), local_media=True)
+            self._send_bytes(HTTPStatus.OK, content, content_type, policy=policy)
 
         def _team_asset(self, path: str) -> None:
             policy = None
@@ -269,6 +285,10 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
         def log_message(self, format: str, *args) -> None:
             print(f"{self.address_string()} - {format % args}")
+
+        def log_request(self, code="-", size="-") -> None:
+            if self.path != "/api/simulation/frame" or str(code) != "200":
+                super().log_request(code, size)
 
     return Handler
 
