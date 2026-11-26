@@ -17,17 +17,21 @@ MAX_PEOPLE = 120
 
 
 class Navigation:
-    def __init__(self, walkable, grid, exits):
+    def __init__(self, walkable, grid, exits, connections):
         self.walkable = walkable
         self.ny, self.nx = len(walkable), len(walkable[0])
         self.dx, self.dy = grid["dx"], grid["dy"]
         self.ox, self.oy = grid["origin"]
+        self.connections = connections
         self.exits = {(x, y): exit_id for exit_id, cells in sorted(exits.items(), reverse=True) for x, y in cells}
         self.next_cell = dict.fromkeys(self.exits)
         pending = deque(self.exits)
         while pending:
             x, y = pending.popleft()
-            for cell in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            adjacent = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+            if (x, y) in connections:
+                adjacent.append(connections[x, y])
+            for cell in adjacent:
                 if cell not in self.next_cell and self.free(cell):
                     self.next_cell[cell] = x, y
                     pending.append(cell)
@@ -45,14 +49,22 @@ class Navigation:
         return np.array([self.ox + (x + 0.5) * self.dx, self.oy + (y + 0.5) * self.dy], dtype=np.float32)
 
     def permits(self, start, end):
-        a, b = self.cell(start), self.cell(end)
-        return self.free(a) and self.free(b) and self.free((a[0], b[1])) and self.free((b[0], a[1]))
+        divisions = max(1, ceil(max(abs(end[0] - start[0]) / self.dx, abs(end[1] - start[1]) / self.dy) * 2))
+        a = self.cell(start)
+        for part in range(1, divisions + 1):
+            b = self.cell(start + (end - start) * (part / divisions))
+            if not (self.free(a) and self.free(b) and self.free((a[0], b[1])) and self.free((b[0], a[1]))):
+                return False
+            a = b
+        return True
 
     def goal(self, position):
         cell = self.cell(position)
         following = self.next_cell.get(cell)
         if following is None:
             return self.center(cell) if cell in self.exits else position
+        if self.connections.get(cell) == following:
+            return self.center(cell)
         # Extend an axis-aligned segment so the model aims beyond the next cell.
         dx, dy = following[0] - cell[0], following[1] - cell[1]
         target = following
@@ -66,6 +78,14 @@ class Navigation:
             return self.center(cell)
         return goal
 
+    def transition(self, point):
+        cell = self.cell(point)
+        target = self.connections.get(cell)
+        if target is not None and self.next_cell.get(cell) == target:
+            if np.linalg.norm(point - self.center(cell)) <= min(self.dx, self.dy) * 0.35:
+                return self.center(target)
+        return None
+
 
 def _digest(data):
     payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
@@ -77,15 +97,17 @@ class TrajectorySolver:
         self.model = model
 
     def __call__(self, request):
-        ticks = ceil(request.horizon_s / DT)
+        ticks = max(1, ceil(round(request.horizon_s / DT, 10)))
         if ticks > MAX_STEPS or len(request.initial_agents) > MAX_PEOPLE:
             raise ValueError(f"STDDN 单次评估支持至多 {MAX_PEOPLE} 人和 {MAX_STEPS * DT:g} 秒。")
         grid = request.grid
-        navigation = Navigation(request.walkable, grid, request.exit_cells)
+        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
         ids = [agent["agent_id"] for agent in initial]
         state = np.zeros((len(ids), 6), dtype=np.float32)
         state[:, :4] = np.asarray([agent["position_m"] + agent["velocity_mps"] for agent in initial]).reshape(-1, 4)
+        if request.connections and any(navigation.cell(point) not in navigation.next_cell for point in state[:, :2]):
+            raise ValueError("楼层人群起点与楼梯或一楼出口不连通。")
         history = np.repeat(state[:, None], HISTORY_STEPS, axis=1)
         speed = float(request.scene["params"]["walk_speed"])
         speeds = np.full(len(ids), speed, dtype=np.float32)
@@ -107,6 +129,7 @@ class TrajectorySolver:
                 velocity *= np.minimum(1, speed * 1.5 / np.maximum(np.linalg.norm(velocity, axis=1, keepdims=True), 1e-7))
                 proposed = points + elapsed * velocity
                 accepted = points.copy()
+                jumped = np.zeros(len(selected), dtype=bool)
                 for local_index, global_index in enumerate(selected):
                     start, end, goal = points[local_index], proposed[local_index], goals[local_index]
                     goal_delta = goal - start
@@ -122,17 +145,25 @@ class TrajectorySolver:
                         if np.all(distances >= np.minimum(radius * 2, initial_distances)):
                             accepted[local_index] = end
                     point = accepted[local_index]
+                    destination = navigation.transition(point)
+                    if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= radius * 2):
+                        accepted[local_index] = destination
+                        jumped[local_index] = True
+                        continue
                     cell = navigation.cell(point)
                     if cell in navigation.exits and np.linalg.norm(point - navigation.center(cell)) <= min(grid["dx"], grid["dy"]) * 0.35:
                         events.append({"agent_id": ids[global_index], "exit_id": navigation.exits[cell], "time_s": time})
                         active[global_index] = False
                 actual_velocity = (accepted - points) / elapsed
+                actual_velocity[jumped] = 0
                 rows[:, 4:6] = ((actual_velocity - rows[:, 2:4]) / elapsed).clip(-3, 3)
+                rows[jumped, 4:6] = 0
                 rows[:, 2:4] = actual_velocity
                 rows[:, :2] = accepted
                 state[selected] = rows
                 history[selected, :-1] = history[selected, 1:]
                 history[selected, -1] = rows
+                history[selected[jumped]] = rows[jumped, None]
             if step % OBSERVE_EVERY == 0 or step == ticks:
                 frames.append({"time_s": time, "agents": [
                     {"agent_id": ids[index], "position_m": state[index, :2].tolist(),

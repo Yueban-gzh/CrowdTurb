@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,7 @@ class SimulationInput:
     horizon_s: float
     step_s: float
     variant: int = 0
+    connections: dict = field(default_factory=dict)
 
 
 def initial_agents(raster, people, *, id_prefix="mock"):

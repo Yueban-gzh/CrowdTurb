@@ -25,13 +25,14 @@ from apps.api.crowdturb.service import AppService
 
 
 class ApiServerHarness:
-    def __init__(self, database_path: Path, team_fixtures: Path | None = None) -> None:
+    def __init__(self, database_path: Path, team_fixtures: Path | None = None, *, model_path: Path | None = None) -> None:
         self.server = ApiServer(
             host="127.0.0.1",
             port=0,
             database_path=database_path,
             seed_demo=False,
             team_fixtures=team_fixtures,
+            stddn_model_path=model_path,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -57,6 +58,45 @@ class ApiServerHarness:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
             return error.code, json.loads(error.read().decode("utf-8"))
+
+
+@unittest.skipUnless(os.environ.get("CROWDTURB_TEAM_FIXTURES") and os.environ.get("CROWDTURB_STDDN_MODEL"),
+                     "requires the team snapshot and an STDDN model")
+class BuildingWorkbenchTests(unittest.TestCase):
+    def test_double_floor_preserves_people_and_uses_the_same_model_for_both_layouts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "building.sqlite3", Path(os.environ["CROWDTURB_TEAM_FIXTURES"]),
+                                   model_path=Path(os.environ["CROWDTURB_STDDN_MODEL"]))
+            try:
+                status, configuration = api.request("GET", "/api/workbench/scene")
+                self.assertEqual(status, 200, configuration)
+                self.assertEqual(configuration["source"], "stddn")
+                status, payload = api.request("POST", "/api/workbench/runs", {"scene": configuration["building"]})
+                self.assertEqual(status, 202, payload)
+                path = f"/api/workbench/runs/{payload['run']['run_id']}"
+                for _ in range(150):
+                    _, payload = api.request("GET", path)
+                    if payload["run"]["status"] in ("succeeded", "failed"):
+                        break
+                    time.sleep(0.2)
+                self.assertEqual(payload["run"]["status"], "succeeded", payload["run"])
+                self.assertEqual(payload["run"]["views"], ["baseline", "S0001"])
+                _, baseline = api.request("GET", path + "/views/baseline/trajectory")
+                _, candidate = api.request("GET", path + "/views/S0001/trajectory")
+                _, scene = api.request("GET", path + "/views/baseline/scene")
+                self.assertEqual(baseline["model_sha256"], candidate["model_sha256"])
+                self.assertEqual(baseline["initial_state_hash"], candidate["initial_state_hash"])
+                self.assertNotEqual(baseline["walkable"], candidate["walkable"])
+                stair = scene["building"]["stair"]
+                dy = baseline["grid"]["dy"]
+                walked_stair = {agent["agent_id"] for frame in baseline["frames"] for agent in frame["agents"]
+                                if stair["row"] * dy <= agent["position_m"][1] < (stair["row"] + stair["rows"]) * dy}
+                exits = {event["agent_id"] for event in baseline["exit_events"]}
+                self.assertEqual(walked_stair, {"F2-0000", "F2-0001"})
+                self.assertTrue(walked_stair <= exits)
+                self.assertEqual(len(exits), 4)
+            finally:
+                api.close()
 
 
 class SystemApiTests(unittest.TestCase):
