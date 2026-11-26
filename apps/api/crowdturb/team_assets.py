@@ -47,7 +47,7 @@ def viewer_script(source):
     )
 
 
-def embedded_policy(html):
+def embedded_policy(html, *, local_media=False):
     html = html.replace("\r\n", "\n").replace("\r", "\n")
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, re.I | re.S)
     hashes = []
@@ -55,10 +55,12 @@ def embedded_policy(html):
         if script:
             digest = hashlib.sha256(script.encode("utf-8")).digest()
             hashes.append("'sha256-" + base64.b64encode(digest).decode("ascii") + "'")
+    image_sources = "'self' data: blob:" if local_media else "'self' data:"
+    connections = "'self' data: blob:" if local_media else "'self'"
     return (
         f"default-src 'self'; script-src 'self' {' '.join(hashes)}; "
-        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self'; base-uri 'none'; frame-ancestors 'self'"
+        f"style-src 'self' 'unsafe-inline'; img-src {image_sources}; "
+        f"connect-src {connections}; base-uri 'none'; frame-ancestors 'self'"
     )
 
 

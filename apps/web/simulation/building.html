@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>实时人流仿真 · 双层建筑</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/simulation/building.css">
+  <script type="importmap">{"imports":{"three":"/simulation/lib/three.module.js"}}</script>
+</head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><i></i><i></i></div>
+      <div><h1>CrowdTurb</h1><p>双层实时人流仿真</p></div>
+    </div>
+    <div class="header-actions">
+      <div class="connection"><span id="connection-light"></span><span id="status" role="status">正在连接</span></div>
+      <button class="secondary" id="open-scene" type="button">打开场景</button>
+      <button id="save-scene" type="button">保存场景</button>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="viewport-card" aria-label="建筑仿真视图">
+      <div class="viewport-toolbar">
+        <div class="segments" aria-label="显示楼层">
+          <button type="button" data-view="all" aria-pressed="true">全景</button>
+          <button type="button" data-view="0" aria-pressed="false">一楼</button>
+          <button type="button" data-view="1" aria-pressed="false">二楼</button>
+        </div>
+        <div class="view-options">
+          <label class="check"><input id="heat" type="checkbox" checked> 密度热力图</label>
+          <label class="check" id="cutaway-control"><input id="cutaway" type="checkbox" checked> 上层透明</label>
+          <button class="secondary" id="camera" type="button" aria-pressed="false">俯视</button>
+        </div>
+      </div>
+      <div class="viewport" id="viewport">
+        <div class="view-label" id="view-label">全景</div>
+        <div class="viewport-legend">
+          <span><i class="up"></i>上行</span><span><i class="down"></i>下行</span>
+          <span class="density-legend" id="density-legend"><span>密度</span><i></i><span id="heat-scale"></span></span>
+        </div>
+        <p class="canvas-notice" id="canvas-notice" role="status"></p>
+        <p class="view-help" id="view-help">拖动旋转 · 滚轮缩放 · 右键平移</p>
+      </div>
+      <div class="transport">
+        <button class="primary" id="play" type="button">暂停</button>
+        <button class="secondary" id="reset" type="button">重置人流</button>
+        <div class="clock"><span>仿真时间</span> <output id="time">0.0 s</output></div>
+        <div class="performance"><output id="perf">— ms</output><span>步进</span><output id="fps">— FPS</output></div>
+      </div>
+      <dl class="metrics">
+        <div><dt>一楼在场</dt><dd id="count-0">0</dd></div>
+        <div><dt>二楼在场</dt><dd id="count-1">0</dd></div>
+        <div><dt>楼梯在场</dt><dd id="count-2">0</dd></div>
+        <div><dt>累计出场</dt><dd id="exits">0</dd></div>
+      </dl>
+    </section>
+    <aside class="editor" aria-label="场景设置">
+      <div class="editor-header">
+        <h2>场景设置</h2>
+        <div class="segments compact" aria-label="设置面板">
+          <button data-pane="layout-pane" type="button" aria-pressed="true">布置</button>
+          <button data-pane="flow-pane" type="button" aria-pressed="false">人流</button>
+        </div>
+      </div>
+      <section class="pane" id="layout-pane">
+        <div class="field-title"><h3>编辑楼层</h3><output id="object-count"></output></div>
+        <div class="segments floor-controls" aria-label="编辑楼层">
+          <button data-floor="0" type="button" aria-pressed="true">一楼</button>
+          <button data-floor="1" type="button" aria-pressed="false">二楼</button>
+        </div>
+        <h3>放置物件</h3>
+        <div class="tool-grid">
+          <button data-tool="block" type="button" aria-pressed="false"><i class="icon block"></i>隔板</button>
+          <button data-tool="column" type="button" aria-pressed="false"><i class="icon column"></i>圆柱</button>
+          <button data-tool="planter" type="button" aria-pressed="false"><i class="icon planter"></i>花槽</button>
+          <button data-tool="bench" type="button" aria-pressed="false"><i class="icon bench"></i>长椅</button>
+        </div>
+        <div class="inline-tools">
+          <button id="load-model" class="secondary" type="button">导入 GLB</button>
+          <select id="models" aria-label="已导入模型" hidden><option value="">选择已导入模型</option></select>
+        </div>
+        <h3>通行设置</h3>
+        <div class="tool-grid gates">
+          <button data-tool="entrance" type="button" aria-pressed="false"><i class="pin up"></i>入口</button>
+          <button data-tool="exit" type="button" aria-pressed="false"><i class="pin down"></i>出口</button>
+          <button data-tool="stairs" type="button" aria-pressed="false"><i class="pin stair"></i>楼梯端点</button>
+        </div>
+        <div class="hint" id="tool-hint">点选物件可拖动、旋转或调整占地。</div>
+        <div class="inspector" id="inspector" hidden>
+          <div class="field-title"><h3 id="object-name"></h3><button id="delete-object" class="danger" type="button">删除</button></div>
+          <div class="field-grid">
+            <label>宽度 (m)<input id="w" type="number" min=".35" max="12" step=".1"></label>
+            <label>深度 (m)<input id="d" type="number" min=".35" max="12" step=".1"></label>
+            <label>高度 (m)<input id="h" type="number" min=".35" max="12" step=".1"></label>
+            <label>旋转 (°)<input id="yaw" type="number" min="-360" max="360" step="15"></label>
+          </div>
+          <button class="secondary" id="rotate-object" type="button">旋转 90°</button>
+          <label class="check"><input id="custom-footprint" type="checkbox"> 手动设置二维占地</label>
+          <div class="field-grid" id="footprint-fields" hidden>
+            <label>占地宽 (m)<input id="foot-w" type="number" min=".35" max="12" step=".1"></label>
+            <label>占地深 (m)<input id="foot-d" type="number" min=".35" max="12" step=".1"></label>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="flow-pane" hidden>
+        <h3>入口流量</h3>
+        <label class="range-label"><span><i class="up"></i>一楼入场 · 上行</span><output id="rate-value-0"></output>
+          <input id="rate-0" type="range" min="0" max="6" step=".05">
+        </label>
+        <label class="range-label"><span><i class="down"></i>二楼入场 · 下行</span><output id="rate-value-1"></output>
+          <input id="rate-1" type="range" min="0" max="6" step=".05">
+        </label>
+        <p class="flow-note">流量是入口上限。楼梯前等待人数过多时，入口会限流。</p>
+        <div class="section-rule"></div>
+        <h3>楼梯参数</h3>
+        <div class="field-grid">
+          <label>楼梯宽度 (m)<input id="stair-width" type="number" min="1.2" max="4" step=".1"></label>
+          <label>上楼限速 (m/s)<input id="up-speed" type="number" min=".25" max="2" step=".05"></label>
+          <label>下楼限速 (m/s)<input id="down-speed" type="number" min=".25" max="2" step=".05"></label>
+        </div>
+        <dl class="flow-stats">
+          <div><dt>一楼平台排队</dt><dd id="waiting-0">0 人</dd></div>
+          <div><dt>二楼平台排队</dt><dd id="waiting-1">0 人</dd></div>
+          <div><dt>累计上楼</dt><dd id="crossed-0">0 人</dd></div>
+          <div><dt>累计下楼</dt><dd id="crossed-1">0 人</dd></div>
+        </dl>
+      </section>
+    </aside>
+  </main>
+</div>
+<input id="scene-file" type="file" accept=".json,application/json" hidden>
+<input id="model-file" type="file" accept=".glb,model/gltf-binary" hidden>
+<script src="/simulation/crowd-map.js"></script>
+<script type="module" src="/simulation/building.js"></script>
+</body>
+</html>
