@@ -25,13 +25,14 @@ from apps.api.crowdturb.service import AppService
 
 
 class ApiServerHarness:
-    def __init__(self, database_path: Path, team_fixtures: Path | None = None) -> None:
+    def __init__(self, database_path: Path, team_fixtures: Path | None = None, *, stddn_model=None) -> None:
         self.server = ApiServer(
             host="127.0.0.1",
             port=0,
             database_path=database_path,
             seed_demo=False,
             team_fixtures=team_fixtures,
+            stddn_model=stddn_model,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -57,6 +58,40 @@ class ApiServerHarness:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
             return error.code, json.loads(error.read().decode("utf-8"))
+
+
+@unittest.skipUnless(os.environ.get("CROWDTURB_STDDN_MODEL"), "requires an external STDDN model")
+class LiveSimulationTests(unittest.TestCase):
+    def test_live_frames_are_versioned_and_sessions_are_isolated(self) -> None:
+        from packages.solver.stddn import StddnModel
+
+        model = StddnModel(Path(os.environ["CROWDTURB_STDDN_MODEL"]))
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "live.sqlite3", stddn_model=model)
+            try:
+                status, meta = api.request("GET", "/api/simulation/meta")
+                self.assertEqual(status, 200)
+                self.assertEqual(meta["schema_version"], "1.0.0")
+                self.assertEqual(meta["model_sha256"], model.model_sha256)
+                status, first = api.request("POST", "/api/simulation/frame", {"running": True})
+                self.assertEqual(status, 200)
+                self.assertEqual(first["source"], "stddn")
+                self.assertEqual(first["counts"], [1, 1, 0])
+                status, second = api.request("POST", "/api/simulation/frame", {"running": False})
+                self.assertEqual(status, 200)
+                self.assertNotEqual(first["session"], second["session"])
+                self.assertEqual(second["counts"], [0, 0, 0])
+                status, paused = api.request("POST", "/api/simulation/frame", {"session": first["session"]})
+                self.assertEqual(status, 200)
+                self.assertEqual(paused["p"], first["p"])
+                status, error = api.request("POST", "/api/simulation/frame", {"session": "x" * 22})
+                self.assertEqual(status, 409)
+                self.assertEqual(error["error"]["code"], "simulation_session_expired")
+                status, error = api.request("POST", "/api/simulation/frame", {"running": "yes"})
+                self.assertEqual(status, 400)
+                self.assertEqual(error["error"]["code"], "invalid_simulation_command")
+            finally:
+                api.close()
 
 
 class SystemApiTests(unittest.TestCase):
@@ -99,6 +134,11 @@ class SystemApiTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertIn("CrowdTurb", html)
         self.assertIn("W1 Mock 联调", html)
+
+    def test_live_simulation_reports_missing_model(self) -> None:
+        status, result = self.api.request("GET", "/api/simulation/meta")
+        self.assertEqual(status, 503)
+        self.assertEqual(result["error"]["code"], "stddn_model_not_configured")
 
     def test_project_creation_and_scene_revision_round_trip(self) -> None:
         created = self.create_project()
