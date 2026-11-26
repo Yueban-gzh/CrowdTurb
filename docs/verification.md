@@ -1,6 +1,6 @@
 # 验证与验收计划
 
-双层 STDDN 的执行记录见 [本地验证](evidence/2026-11-26-two-floor-stddn.md)。产品验收由模块负责人共同复核并更新 [需求追踪](traceability.json)。
+工作台 STDDN 的执行记录见 [本地验证](evidence/2026-11-26-stddn-workbench.md)。产品验收由模块负责人共同复核并更新 [需求追踪](traceability.json)。
 
 ## 已有检查的边界
 

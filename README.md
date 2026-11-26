@@ -1,20 +1,18 @@
 # CrowdTurb
 
-智能软件工程课程项目。用户在双层 3D 场景中编辑布局、出入口和楼梯，观察双向跨层通行及各层人流热点。STDDN 在 CPU 上逐步预测行人加速度，仿真引擎处理路径、占地、避碰与楼梯交接。
+CrowdTurb 使用 A 的场景编辑、C 的轨迹计算、B 的 2D/3D 回放、D 的指标与候选比较，以及 E 的工作台和任务存储。产品以现有工作台为入口。
 
-## 启动双层实时仿真
+## 启动工作台
 
-从仓库根目录使用 Python 3.11 运行。将最后一条命令的模型路径指向已有的 `eth-hotel-joint.onnx`。
+将团队提供的 `eth-hotel-joint.onnx` 放进本仓库的 `data/models/`。运行时从产品目录加载模型与团队组件。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt -r requirements-stddn.txt
-.\.venv\Scripts\python.exe -m apps.api.crowdturb --stddn-model "D:\人流仿真\STDDN-live\weights\eth-hotel-joint.onnx" --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements-workbench.txt -r requirements-stddn.txt
+.\.venv\Scripts\python.exe tools/start_workbench.py
 ```
 
-打开 [CrowdTurb](http://127.0.0.1:8000/)。可分层布置物件、移动出入口和楼梯端点，调节两个入口的流量和楼梯通行速度，再查看实时热力、排队和跨层计数。场景保存为 JSON，支持资源内嵌的 GLB。
-
-模型路径也可用 `CROWDTURB_STDDN_MODEL` 配置。详细字段见 [实时仿真接口](contracts/live-simulation.md)。
+打开 [CrowdTurb 工作台](http://127.0.0.1:8770/)。配置模型后，评估生成的真实 STDDN 轨迹进入原有的回放、热点与比较流程。无模型时可继续使用标有 Mock 的联调用例。
 
 ## 新成员从这里开始
 
@@ -22,11 +20,11 @@ python -m venv .venv
 2. 阅读 [分工与四周计划](docs/plan.md)，在组会上将 A–E 对应到实际成员。
 3. 阅读 [数据契约](contracts/README.md)，用 [示例数据](examples/README.md) 并行开发。
 4. 从 [首周任务](docs/backlog.md) 认领任务，按 [协作约定](CONTRIBUTING.md) 提交 PR。
-5. 启动双层实时仿真，并运行下方检查。
+5. 启动工作台，并运行下方检查。
 
 ## 启动 W1 Mock 系统底座
 
-跨模块产品原型的启动和复现方式见 [合并原型](docs/evidence/2026-11-26-integrated-prototype.md)。它复用 A 场景编辑、D 的分析与 B 的回放。
+原有单层 Mock 集成记录见 [合并原型](docs/evidence/2026-11-26-integrated-prototype.md)。
 
 当前只用 Python 标准库 HTTP 服务、SQLite 和原生 HTML / CSS / JavaScript，避免在 BOOT-08 技术评审前锁定产品框架。完整边界见 [W1 系统底座 ADR](docs/decisions/0002-w1-system-bootstrap.md)。
 
@@ -84,7 +82,7 @@ React / TypeScript、Python / FastAPI 等仍为候选，尚未安装或锁定。
 
 项目现名 **CrowdTurb**。原始材料使用旧名 ArchFlow AI；当前基线采用 V5 四周 PRD 和 V5 五人计划，V0.1 概念说明保留作背景。版本差异、原件和校验值见 [资料索引](docs/references/README.md)。
 
-原始 V5 材料记载单层 PDE/FNO 路线。当前产品采用双层 STDDN 需求，单层工作台继续用于团队联调。双层方案量化对比有待接入。
+原始 V5 材料记载单层 PDE/FNO 路线。当前产品在原工作台上扩展 STDDN 仿真，双层目标见需求文档。
 
 ## GitHub
 

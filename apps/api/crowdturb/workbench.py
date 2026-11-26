@@ -25,10 +25,13 @@ def initial_scene(team_root: Path) -> dict:
     return scene
 
 
-def run_preview(team_root: Path, scene: dict) -> dict:
+def run_preview(team_root: Path, scene: dict, model_path: Path | None = None) -> dict:
+    command = [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve())]
+    if model_path is not None:
+        command.append(str(model_path.resolve()))
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve())],
+            command,
             input=json.dumps(scene, allow_nan=False),
             capture_output=True,
             encoding="utf-8",
@@ -42,7 +45,7 @@ def run_preview(team_root: Path, scene: dict) -> dict:
     return json.loads(result.stdout)
 
 
-def build_preview(team_root: Path, scene: dict, simulate=simulate_mock) -> dict:
+def build_preview(team_root: Path, scene: dict, simulate=simulate_mock, *, source="mock") -> dict:
     import tempfile
 
     sys.path[:0] = [
@@ -77,7 +80,8 @@ def build_preview(team_root: Path, scene: dict, simulate=simulate_mock) -> dict:
     step = scene["params"].get("dt", 0.08)
     if not all(math.isfinite(value) and value > 0 for value in (horizon, step)):
         raise ValueError("评估时长和步长必须为正的有限数值。")
-    agents = initial_agents(raster, sum(zone["count"] for zone in scene["crowd"]["zones"]))
+    agents = initial_agents(raster, sum(zone["count"] for zone in scene["crowd"]["zones"]),
+                            id_prefix="agent" if source == "stddn" else "mock")
 
     def trajectory(layout, layout_raster, result_id, variant=0):
         resolution = float(layout_raster["res"])
@@ -110,7 +114,7 @@ def build_preview(team_root: Path, scene: dict, simulate=simulate_mock) -> dict:
             layouts[candidate_id] = layout
             try:
                 runs[candidate_id] = trajectory(layout, rasterize(layout), candidate_id, index)
-            except (ValueError, ValidationError) as error:
+            except (ValueError, ValidationError, RuntimeError) as error:
                 runs[candidate_id] = {"status": "failed", "reason": str(error)}
     policy = {
         "limits": {"exit_expansion_m": 1, "passage_added_area_m2": 8,
@@ -159,7 +163,14 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         scene = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-        print(json.dumps(build_preview(Path(sys.argv[1]), scene), ensure_ascii=False, allow_nan=False))
-    except (ImportError, OSError, ValueError, ValidationError, KeyError, TypeError) as error:
+        if len(sys.argv) > 2:
+            from packages.solver.stddn import StddnModel
+            from packages.solver.trajectory import TrajectorySolver
+
+            preview = build_preview(Path(sys.argv[1]), scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))), source="stddn")
+        else:
+            preview = build_preview(Path(sys.argv[1]), scene)
+        print(json.dumps(preview, ensure_ascii=False, allow_nan=False))
+    except (ImportError, OSError, ValueError, ValidationError, RuntimeError, KeyError, TypeError) as error:
         print(str(error))
         raise SystemExit(1)

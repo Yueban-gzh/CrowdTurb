@@ -66,6 +66,7 @@ def main():
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--db", type=Path, default=ROOT / "data/workbench.sqlite3")
     parser.add_argument("--native-viewer", type=Path, help="B checkout with native workbench API support")
+    parser.add_argument("--stddn-model", type=Path, help="Override the ONNX model in data/models/.")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare assets and print environment assignments")
     args = parser.parse_args()
     try:
@@ -89,6 +90,9 @@ def main():
         sys.executable, "-m", "apps.api.crowdturb", "--port", str(args.port),
         "--db", str(args.db.resolve()), "--team-fixtures", str(team), "--viewer-root", str(viewer),
     ]
+    model_path = args.stddn_model or ROOT / "data/models/eth-hotel-joint.onnx"
+    if args.stddn_model is not None or model_path.is_file():
+        argv.extend(("--stddn-model", str(model_path.resolve())))
     try:
         return subprocess.run(argv, cwd=ROOT, check=False).returncode
     except KeyboardInterrupt:

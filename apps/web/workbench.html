@@ -11,8 +11,7 @@
   <header class="top">
     <a class="brand" href="/" aria-label="流构首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>流构</a>
     <span class="workspace-name">CrowdTurb 工作台</span>
-    <a href="/simulation">双层实时仿真</a>
-    <span class="source">Mock 演示</span>
+    <span id="workbench-source" class="source" hidden></span>
   </header>
   <main>
     <section class="heading">
@@ -38,7 +37,7 @@
         <div id="view" hidden>
           <div class="view-bar">
             <label class="select-view">回放方案 <select id="view-choice"></select></label>
-            <span>合成轨迹 · 密度热力</span>
+            <span id="replay-source">密度热力</span>
           </div>
           <iframe id="viewer" title="B 三维回放与热力"></iframe>
         </div>
@@ -46,7 +45,7 @@
           <div class="comparison-heading">
             <div>
               <h2>候选方案</h2>
-              <p id="comparison-note">比较基于合成轨迹。</p>
+              <p id="comparison-note"></p>
             </div>
             <label>筛选 <select id="candidate-filter">
               <option value="all">全部方案</option>

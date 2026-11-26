@@ -49,10 +49,12 @@ class AppService:
         fixtures: Path = FIXTURES,
         seed_demo: bool = False,
         team_fixtures: Path | None = None,
+        stddn_model_path: Path | None = None,
     ) -> None:
         self.store = Store(database_path)
         self.fixtures = fixtures
         self.team_fixtures = team_fixtures
+        self.stddn_model_path = stddn_model_path
         self.adapters = build_adapters(fixtures)
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="crowdturb-task")
         self._recover_interrupted_tasks()
@@ -129,7 +131,7 @@ class AppService:
         record = {
             "run_id": f"preview-{uuid.uuid4().hex}",
             "kind": "workbench",
-            "source": "mock",
+            "source": "stddn" if self.stddn_model_path is not None else "mock",
             "created_at": now,
             "updated_at": now,
             "status": "queued",
@@ -146,7 +148,7 @@ class AppService:
         record = {**queued, "status": "running", "updated_at": utc_now()}
         self.store.update_review_run(record)
         try:
-            preview = run_preview(self.team_fixtures, scene)
+            preview = run_preview(self.team_fixtures, scene, self.stddn_model_path)
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
                 **record,

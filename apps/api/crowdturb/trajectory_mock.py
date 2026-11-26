@@ -23,7 +23,7 @@ class SimulationInput:
     variant: int = 0
 
 
-def initial_agents(raster, people):
+def initial_agents(raster, people, *, id_prefix="mock"):
     if not 0 <= people <= 500:
         raise ValueError("Mock 评估支持 0 至 500 人。")
     if not people:
@@ -40,7 +40,7 @@ def initial_agents(raster, people):
             cumulative += float(value)
             while len(agents) < people and (len(agents) + 0.5) * total / people <= cumulative:
                 agents.append({
-                    "agent_id": f"mock-{len(agents):04d}",
+                    "agent_id": f"{id_prefix}-{len(agents):04d}",
                     "position_m": [(ix + 0.5) * resolution, (iy + 0.5) * resolution],
                     "velocity_mps": [0.0, 0.0],
                 })
