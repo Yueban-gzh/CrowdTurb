@@ -1,6 +1,6 @@
 # CrowdTurb 数据契约草案
 
-工作台真实轨迹使用 [工作台接口](../docs/workbench-interfaces.md)。下文记录系统底座的历史契约。
+工作台使用 [实时帧接口](workbench-live.md) 和 [方案评估接口](../docs/workbench-interfaces.md)。下文记录系统底座的历史契约。
 
 版本 `0.1.0`，状态为 W1 待评审提案。字段是仓库为提前联调新增的设计，不是原始材料已经确定的接口。正式采用前由 A/B/C/D/E 联合确认；尤其 PDE 边界和真实场文件布局仍需 C 确定。
 
