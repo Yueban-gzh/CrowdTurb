@@ -15,31 +15,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import {
-  adaptLegacyScene, adaptLegacyField, adaptSceneBundle, adaptTrajectory,
-  adaptAnalysis, adaptTrajectoryScene, trajectoryToField, emptyAnalysis,
+  adaptSceneBundle, adaptTrajectory,
+  adaptAnalysis, adaptDerivedField, adaptTrajectoryScene, trajectoryToField, emptyAnalysis,
   sourceLabel, statusLabel, cellCenter,
 } from './adapters.js';
-
-// ---------------------------------------------------------------------------
-// 独立演示已移除；工作台会在加载时注入 run/live 数据。
-// ---------------------------------------------------------------------------
-
-const DATASETS = {};
-const DEFAULT_DATASET = null;
+import { loadWorkbenchView, readWorkbenchPose, requestLiveWorkbench } from './workbench-api.js';
+import { buildingProjection, drawBuildingLabels } from './workbench-building.js';
+import { connectLiveViewer } from './workbench-live.js';
 
 const EPS = 1e-9;
-
-// ---------------------------------------------------------------------------
-// 数据加载与校验（契约层，与表现无关）
-// ---------------------------------------------------------------------------
-
-async function loadJson(url) {
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`加载 ${url} 失败：HTTP ${resp.status}`);
-  }
-  return resp.json();
-}
 
 // 稳健色标上限：取“有人的格子”密度的 85 分位数。
 // 人群密度分布高度偏态，用最大值会撑满色标；85 分位让常见高密度区落在红段，
@@ -1249,36 +1233,38 @@ main().catch((err) => {
   statusEl.appendChild(li);
   const hint = document.createElement('li');
   hint.className = 'pending';
-  hint.textContent = '提示：请通过 HTTP 服务器打开本页面（在仓库根目录运行 python -m http.server 8000），不能直接双击 index.html（fetch 受 file:// 限制）。';
+  hint.textContent = '提示：请从 E 工作台打开；回放器需要工作台运行产物或实时会话。';
   statusEl.appendChild(hint);
   console.error(err);
 });
 
 async function main() {
   const params = new URLSearchParams(location.search);
-  const datasetId = DATASETS[params.get('dataset')] ? params.get('dataset') : DEFAULT_DATASET;
-  const dataset = DATASETS[datasetId];
-  if (!dataset) throw new Error('B 独立单层演示已移除，请从 E 工作台打开。');
-
-  const [rawScene, rawPlayback, rawAnalysis] = await Promise.all([
-    loadJson(dataset.scene.url),
-    loadJson(dataset.playback.url),
-    dataset.analysis ? loadJson(dataset.analysis.url).catch(() => null) : Promise.resolve(null),
-  ]);
+  const liveId = params.get('live');
+  const live = liveId ? await requestLiveWorkbench(liveId) : null;
+  const view = live
+    ? {
+      scene: live.layout,
+      trajectory: {
+        source: live.source, scene_id: live.layout.scene_id,
+        scene_revision: live.layout.scene_revision, frames: [live.frame],
+      },
+      analysis: null, field: null, route: null,
+    }
+    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
+  const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
+  document.querySelector('.mock-banner').textContent =
+    live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
 
   // --- 适配层：原始数据 → 内部表示 ---
-  const scene = dataset.scene.format === 'bundle'
-    ? adaptSceneBundle(rawScene)
-    : adaptLegacyScene(rawScene);
-  const playback = dataset.playback.format === 'trajectory'
-    ? adaptTrajectory(rawPlayback)
-    : adaptLegacyField(rawPlayback);
+  const scene = rawScene.building
+    ? {...adaptSceneBundle(rawScene), building: rawScene.building}
+    : adaptSceneBundle(rawScene);
+  const playback = adaptTrajectory(rawPlayback);
   const analysis = rawAnalysis ? adaptAnalysis(rawAnalysis) : emptyAnalysis();
 
-  // 热力图数据：轨迹先按格子聚合（仅展示用；指标计算归 D）
-  const fieldForHeat = playback.kind === 'trajectory'
-    ? trajectoryToField(playback, scene)
-    : playback;
+  // 热力图数据：实时帧按格子聚合；运行产物直接使用 D 的聚合场。
+  const fieldForHeat = live ? trajectoryToField(playback, scene) : adaptDerivedField(field);
 
   const { fatal, warnings, info } = validate(scene, playback, analysis);
   statusEl.innerHTML = '';
@@ -1288,7 +1274,7 @@ async function main() {
     for (const f of fatal) addStatusItem('fail', f);
     throw new Error('契约校验未通过，请查看状态面板');
   }
-  addStatusItem('ok', `数据集「${dataset.label}」加载完成`);
+  addStatusItem('ok', live ? 'STDDN 实时会话加载完成' : 'STDDN 运行产物加载完成');
 
   const check = directionSelfCheck(scene, playback);
   addStatusItem(check.pass ? 'ok' : 'fail', check.message);
