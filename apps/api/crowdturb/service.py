@@ -124,16 +124,23 @@ class AppService:
         })
 
     def list_previews(self) -> list[dict]:
-        return [
-            {"status": "succeeded", "error": None, **run}
-            for run in self.store.list_runs() if _is_workbench(run)
-        ]
+        records = []
+        for run in self.store.list_runs():
+            if not _is_workbench(run):
+                continue
+            stored = self.store.get_run(run["run_id"])
+            if stored is None or stored[1].get("scene", {}).get("version") != BUILDING_VERSION:
+                continue
+            records.append({"status": "succeeded", "error": None, **run})
+        return records
 
     def get_preview(self, run_id: str) -> tuple[dict, dict]:
         run = self.store.get_run(run_id)
         if run is None or not _is_workbench(run[0]):
             raise ApiError(404, "preview_not_found", "未找到预演记录。")
         record, artifacts = run
+        if artifacts.get("scene", {}).get("version") != BUILDING_VERSION:
+            raise ApiError(410, "legacy_run_removed", "该运行来自已移除的单层流程，请重新评估双层布局。")
         return {"status": "succeeded", "error": None, **record}, artifacts
 
     def _recover_interrupted_runs(self) -> None:

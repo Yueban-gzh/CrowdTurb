@@ -132,6 +132,26 @@ class ShellTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ApiServer(database_path=":memory:", model_path=None)
 
+    def test_legacy_single_floor_run_is_hidden_and_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "legacy.sqlite3"
+            Store(database).save_run({
+                "run_id": "preview-legacy", "kind": "workbench", "source": "stddn",
+                "created_at": "2026-11-29T00:00:00.000Z", "updated_at": "2026-11-29T00:00:00.000Z",
+                "status": "succeeded", "error": None, "scene_name": "单层展厅",
+                "scene_revision": 1, "views": ["baseline"],
+            }, {"scene": {"version": "single-floor"}, "views": {}})
+            api = ApiServerHarness(database, dummy_model(Path(directory)))
+            try:
+                status, payload = api.request("GET", "/api/workbench/runs")
+                self.assertEqual(status, 200)
+                self.assertEqual(payload["runs"], [])
+                status, payload = api.request("GET", "/api/workbench/runs/preview-legacy")
+                self.assertEqual(status, 410)
+                self.assertEqual(payload["error"]["code"], "legacy_run_removed")
+            finally:
+                api.close()
+
     def test_interrupted_run_is_marked_failed_on_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "restart.sqlite3"
@@ -141,7 +161,7 @@ class ShellTests(unittest.TestCase):
                 "created_at": "2026-11-30T00:00:00.000Z", "updated_at": "2026-11-30T00:00:00.000Z",
                 "status": "running", "error": None, "scene_name": "双层展厅",
                 "scene_revision": 1, "views": [],
-            }, {"scene": {}, "views": {}})
+            }, {"scene": {"version": "crowdturb-building-1"}, "views": {}})
             service = AppService(database, team_fixtures=TEAM, model_path=dummy_model(Path(directory)))
             try:
                 record, _ = service.get_preview("preview-interrupted")
