@@ -88,8 +88,16 @@ try {
     await frame.getByText("✓ 通过", {exact: true}).waitFor({timeout: 120000});
     await page.reload();
     await page.getByRole("heading", {name: "ONNX 评估完成"}).waitFor({timeout: 120000});
+
+    const liveResponse = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/workbench/live" && response.request().method() === "POST");
+    await page.getByRole("button", {name: "开始实时仿真"}).click();
+    assert.equal((await liveResponse).status(), 201);
+    await page.locator("#live-metrics").waitFor();
+    await page.waitForFunction(() => document.querySelector("#live-time")?.textContent !== "0.00 s", null, {timeout: 30000});
+    assert.notEqual(await page.locator("#live-present").textContent(), "0 人");
     assert.deepEqual(pageErrors, []);
-    console.log("PASS: double-floor ONNX run, stair candidate, reload and B playback");
+    console.log("PASS: double-floor ONNX run, stair candidate, reload, B playback and live destinations");
   }
 } catch (error) {
   console.error(logs);

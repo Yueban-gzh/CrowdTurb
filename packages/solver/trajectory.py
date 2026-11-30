@@ -82,7 +82,7 @@ class Navigation:
         cell = self.cell(point)
         target = self.connections.get(cell)
         if target is not None and self.next_cell.get(cell) == target:
-            if np.linalg.norm(point - self.center(cell)) <= min(self.dx, self.dy) * 0.35:
+            if np.linalg.norm(point - self.center(cell)) <= min(self.dx, self.dy) * 0.9:
                 return self.center(target)
         return None
 
@@ -156,7 +156,7 @@ class CrowdMotion:
                 jumped[local_index] = True
                 continue
             cell = route.cell(point)
-            if cell in route.exits and np.linalg.norm(point - route.center(cell)) <= min(route.dx, route.dy) * 0.35:
+            if cell in route.exits:
                 events.append({"agent_id": self.ids[local_index], "exit_id": route.exits[cell], "time_s": time})
                 live[local_index] = False
         actual_velocity = (accepted - points) / elapsed

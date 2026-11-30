@@ -201,6 +201,21 @@ class OnnxWorkbenchTests(unittest.TestCase):
             finally:
                 api.close()
 
+    def test_live_assigns_varied_destinations_and_uses_only_lower_exits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "destinations.sqlite3", MODEL_PATH)
+            try:
+                _, configuration = api.request("GET", "/api/workbench/scene")
+                status, session = api.request("POST", "/api/workbench/live", {
+                    "scene": configuration["building"], "rates": [0, 0],
+                })
+                self.assertEqual(status, 201, session)
+                destinations = {agent.get("destination") for agent in session["frame"]["agents"]}
+                self.assertGreaterEqual(len(destinations), 2)
+                self.assertTrue(all(exit_item["exit_id"].startswith("F1-") for exit_item in session["layout"]["exits"]))
+            finally:
+                api.close()
+
     def test_live_session_advances_once_per_tick_and_retains_state_on_layout_edit(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "live.sqlite3", MODEL_PATH)

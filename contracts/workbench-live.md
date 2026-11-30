@@ -16,9 +16,11 @@
 
 ## 帧与控制
 
-每个响应给出 `live_id`、`source`、`model_sha256`、`version`、`layout_version`、`dt`、`capacity`、`rates`、`running` 和 `frame`。重置或换布局增加 `version`，换布局另增加 `layout_version`。`frame.step` 是步号，`frame.time_s` 为仿真秒数。固定步长 0.08 秒，由打开的实时视图请求推进。没有推进请求时钟保持静止。
+每个响应给出 `live_id`、`source`、`model_sha256`、`version`、`layout_version`、`seed`、`dt`、`capacity`、`rates`、`running` 和 `frame`。`seed` 用于复现该会话的目的地分配。重置或换布局增加 `version`，换布局另增加 `layout_version`。`frame.step` 是步号，`frame.time_s` 为仿真秒数。固定步长 0.08 秒，由打开的实时视图请求推进。没有推进请求时钟保持静止。
 
-`frame.agents` 每项为 `agent_id`、`position_m` 和 `velocity_mps`。坐标与评估场景包使用相同的分区栅格，B 将楼板和楼梯投影到 3D。`entered` 包括初始和后续入场，`exited` 是累计离场。双层 `counts` 依次是一楼、二楼与楼梯在场人数，`crossed` 依次是已到达一楼和二楼的跨层人数。
+`frame.agents` 每项为 `agent_id`、`position_m`、`velocity_mps` 和可选的 `destination` 标签。坐标与评估场景包使用相同的分区栅格，B 将楼板和楼梯投影到 3D。`entered` 包括初始和后续入场，`exited` 是累计离场。双层 `counts` 依次是一楼、二楼与楼梯在场人数，`crossed` 依次是已到达一楼和二楼的跨层人数。
+
+实时人员从本层可达目的地中随机选择：A 的展台附近、人群区，以及一楼外部出口。到达展台/人群区后换下一个目的地，连续到访两次后优先选择出口；二楼人员经楼梯到一楼出口。这样人员不会只追一个出口或长期停在同一点。
 
 `rates` 必须为两层各一项，范围为 0–6 人/秒。入场从该楼层 A 的人群区域取点，需要能走到该层人群的目标出口。上下行分配独立的楼梯栅格通行侧。步行速度和热力参考阈值取自一楼场景。超过在场人数上限时等待可用空间。
 
