@@ -28,6 +28,7 @@ STATIC_FILES = {
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+    "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
     "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
     "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),
     "/workbench-live.js": ("workbench-live.js", "text/javascript; charset=utf-8"),

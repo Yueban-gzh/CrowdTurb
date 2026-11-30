@@ -55,6 +55,7 @@ try {
   await page.getByRole("link", {name: /进入工作台/}).first().click();
   await page.waitForURL("**/workbench");
   await page.getByText("双层展厅", {exact: false}).waitFor();
+  assert.equal(await page.locator("#sound-toggle").count(), 1, "tactile sound control must be present");
   assert.equal(await page.locator("#layout-mode").count(), 0, "single/double switch must be removed");
   assert.equal(await page.locator("#parameter").count(), 0, "single-floor parameter selector must be removed");
   await page.locator("#building-controls").waitFor();

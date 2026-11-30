@@ -24,7 +24,21 @@ def replace_once(source, old, new):
 
 
 def viewer_script(source):
-    return viewer_building_live(viewer_comparison(source))
+    source = viewer_building_live(viewer_comparison(source))
+    source += """
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  button.classList.add("is-tapped");
+  window.setTimeout(() => button.classList.remove("is-tapped"), 500);
+  window.parent.postMessage({
+    type: "crowdturb:sound",
+    kind: button.classList.contains("btn-primary") ? "press" : "tick",
+  }, location.origin);
+});
+"""
+    return source
 
 
 def viewer_comparison(source):

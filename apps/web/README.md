@@ -46,6 +46,8 @@ lib/           Three.js r169 与 OrbitControls（本地 vendored）
 
 `workbench.html` / `workbench.js` 提供双层工作区、楼层切换、楼梯参数、评估、候选比较、实时流量和同屏对比。场景编辑通过 iframe 调用 A 的编辑器，回放通过 iframe 调用 B 的 viewer。
 
+工作台 v2 使用深墨 / 暖纸 / 琥珀的“精密控制台”视觉，统一按钮、标签页、面板、指标卡和候选卡；`workbench-sound.js` 用 Web Audio 合成轻量点击/成功/错误/实时音效，`SOUND ON/OFF` 会记忆偏好。A 编辑器与 B 回放通过 `postMessage` 接入同一套按压反馈和声音。
+
 工作台只接受双层场景；没有 ONNX 权重时拒绝启动或评估。接口细节见 [双层工作台联调接口](../../docs/workbench-interfaces.md)。
 
 ## 第三方库
