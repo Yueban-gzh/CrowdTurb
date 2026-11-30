@@ -40,7 +40,7 @@ def viewer_script(source):
       scene_revision: live.layout.scene_revision, frames: [live.frame]}}
     : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
   document.querySelector('.mock-banner').textContent =
-    live ? 'STDDN · 实时仿真' : (rawPlayback.source === 'stddn' ? 'STDDN' : 'Mock') + ' · 热力来自 D 的轨迹聚合';
+    live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
   const dataset = {label: live ? 'CrowdTurb 实时仿真' : 'CrowdTurb 预演',
     scene: {format: 'bundle'}, playback: {format: 'trajectory'}};""",
     )

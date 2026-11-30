@@ -6,7 +6,6 @@ const byId = (id) => document.getElementById(id);
 const base = "/api/workbench";
 const editor = byId("editor");
 const upperEditor = byId("editor-upper");
-const mode = byId("layout-mode");
 const editingFloor = byId("editing-floor");
 const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
 const draftRequests = new Map();
@@ -17,7 +16,6 @@ const liveButton = byId("live-start");
 const applyButton = byId("live-apply");
 const rateInputs = [byId("live-rate-0"), byId("live-rate-1")];
 const viewTab = document.querySelector('[data-tab="view"]');
-const parameter = byId("parameter");
 const choice = byId("view-choice");
 const filter = byId("candidate-filter");
 const tabs = [...document.querySelectorAll("[data-tab]")];
@@ -41,7 +39,6 @@ const units = {person: "人", "m2*s": "m²·s"};
 let currentScene;
 let currentRun;
 let activeRunId;
-let solverSource = "mock";
 let buildingTemplate;
 let busy = false;
 let liveSession;
@@ -69,33 +66,15 @@ function status(title, message, state = "ready") {
 }
 
 function showScene(scene) {
-  if (scene.floors) {
-    const people = scene.floors.map(floor => floor.crowd.zones.reduce((sum, zone) => sum + zone.count, 0));
-    byId("scene-facts").textContent = `${scene.meta.name} · 一楼 ${people[0]} 人 · 二楼 ${people[1]} 人 · 楼梯 ${scene.stair.width_m} m`;
-    parameter.replaceChildren(new Option("自动选择", ""));
-    byId("parameter-label").hidden = true;
-    return;
-  }
-  const [width, depth] = scene.geometry.size;
-  const name = document.createElement("strong");
-  name.textContent = scene.meta.name;
-  const details = document.createElement("span");
-  details.textContent = `${width} × ${depth} m · ${scene.exits.length} 个出口 · ${scene.geometry.facilities?.length || 0} 处设施`;
-  byId("scene-facts").replaceChildren(name, details);
-  const selected = parameter.value;
-  const options = (scene.variable_parameters || []).map((item) =>
-    new Option(item.name, JSON.stringify({type: item.type, target_id: item.target_id})));
-  parameter.replaceChildren(new Option("自动选择", ""), ...options);
-  if (options.some((option) => option.value === selected)) parameter.value = selected;
-  byId("parameter-label").hidden = !options.length;
+  const people = scene.floors.map(floor => floor.crowd.zones.reduce((sum, zone) => sum + zone.count, 0));
+  byId("scene-facts").textContent = `${scene.meta.name} · 一楼 ${people[0]} 人 · 二楼 ${people[1]} 人 · 楼梯 ${scene.stair.width_m} m`;
 }
 
-function showSource(source) {
-  const model = source === "stddn";
+function showSource() {
   const label = byId("run-source");
-  label.textContent = model ? "STDDN / ONNX" : "Mock 演示";
-  label.dataset.source = source;
-  byId("replay-source").textContent = model ? "ONNX 仿真轨迹 · 密度热力" : "合成轨迹 · 密度热力";
+  label.textContent = "STDDN / ONNX";
+  label.dataset.source = "stddn";
+  byId("replay-source").textContent = "ONNX 仿真轨迹 · 密度热力";
 }
 
 function applyFrameTheme(frame, themeName) {
@@ -271,18 +250,6 @@ function metricTile(key, metric, delta) {
 
 function changeLabel(change) {
   if (change.stair_width_m) return `楼梯宽 ${change.stair_width_m} m`;
-  if (change.exit_id || change.passage_id) {
-    const collection = change.exit_id ? currentScene.exits : currentScene.geometry.passages;
-    const id = change.exit_id || change.passage_id;
-    const previous = collection?.find((item) => item.id === id)?.width;
-    const width = previous == null ? formatNumber(change.width) : `${formatNumber(previous)} → ${formatNumber(change.width)}`;
-    return `${id} ${change.exit_id ? "出口" : "通道"}宽 ${width} m`;
-  }
-  if (change.facility_id && change.center) {
-    const original = currentScene.geometry.facilities?.find((item) => item.id === change.facility_id);
-    const from = original ? `${locationLabel(original.center)} → ` : "";
-    return `${original?.name || change.facility_id} 位置 ${from}${locationLabel(change.center)} m`;
-  }
   return change.facility_id || "布局变化";
 }
 
@@ -363,18 +330,13 @@ function showRun(run) {
   byId("replay-choice").hidden = false;
   currentRun = run;
   replayPose = undefined;
-  showSource(run.source);
+  showSource();
   showScene(currentScene);
-  if (run.parameter) {
-    const selected = JSON.stringify({type: run.parameter.type, target_id: run.parameter.target_id});
-    if ([...parameter.options].some((option) => option.value === selected)) parameter.value = selected;
-  }
   for (const button of tabs) button.disabled = false;
   const report = run.comparison;
   const recommended = report.candidates.find((candidate) => candidate.candidate_id === report.recommendation);
-  const model = run.source === "stddn";
-  status(model ? "ONNX 评估完成" : "Mock 评估完成", recommended
-    ? `${model ? "指标推荐" : "示例推荐"} ${recommended.candidate_id} · 共 ${report.candidates.length} 个候选`
+  status("ONNX 评估完成", recommended
+    ? `指标推荐 ${recommended.candidate_id} · 共 ${report.candidates.length} 个候选`
     : `保留基准 · 共 ${report.candidates.length} 个候选`);
   const revision = byId("revision");
   revision.hidden = false;
@@ -417,35 +379,30 @@ async function refreshHistory() {
 
 function setBusy(value) {
   busy = value;
-  const activeEditors = mode.value === "double" ? [editor, upperEditor] : [editor];
+  const activeEditors = [editor, upperEditor];
   runButton.disabled = busy || activeEditors.some(frame => !readyEditors.has(frame));
-  liveButton.disabled = runButton.disabled || solverSource !== "stddn";
-  applyButton.disabled = liveButton.disabled || !liveSession || (mode.value === "double") !== (liveSession.rates.length === 2);
+  liveButton.disabled = runButton.disabled;
+  applyButton.disabled = liveButton.disabled || !liveSession;
   for (const frame of activeEditors) frame.inert = busy;
-  mode.disabled = busy;
-  parameter.disabled = busy;
   byId("building-controls").inert = busy;
 }
 
 function updateEditingFloor() {
-  const twoFloors = mode.value === "double";
-  const upper = twoFloors && editingFloor.value === "1";
-  byId("building-controls").hidden = !twoFloors;
+  const upper = editingFloor.value === "1";
+  byId("building-controls").hidden = false;
   editor.hidden = upper;
   upperEditor.hidden = !upper;
   setBusy(busy);
 }
 
 function loadEditors() {
-  mode.value = currentScene.floors ? "double" : "single";
   const stair = currentScene.stair ?? buildingTemplate?.stair;
   if (stair) {
     for (const key of stairKeys) byId(`stair-${key}`).value = stair[key];
   }
   for (const frame of readyEditors) {
-    const scene = frame === editor ? currentScene.floors?.[0] ?? currentScene
-      : currentScene.floors?.[1] ?? buildingTemplate?.floors[1];
-    if (scene) frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
+    const scene = frame === editor ? currentScene.floors[0] : currentScene.floors[1];
+    frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
   }
   updateEditingFloor();
 }
@@ -467,7 +424,7 @@ function requestDraft(frame) {
 
 function showRunProgress(run) {
   currentRun = null;
-  showSource(run.source);
+  showSource();
   byId("metric-panel").hidden = true;
   byId("revision").hidden = false;
   byId("revision").textContent = run.run_id;
@@ -506,16 +463,15 @@ function openLive(session) {
   currentScene = session.scene;
   showScene(currentScene);
   loadEditors();
-  const twoFloors = session.rates.length === 2;
-  showSource(session.source);
+  showSource();
   byId("replay-choice").hidden = true;
   byId("replay-source").textContent = "STDDN 实时帧 · 密度热力";
   byId("live-controls").hidden = false;
   byId("live-metrics").hidden = false;
-  byId("live-rate-upper").hidden = !twoFloors;
-  byId("live-stair-metric").hidden = !twoFloors;
-  byId("live-crossings-metric").hidden = !twoFloors;
-  byId("rate-name-0").textContent = twoFloors ? "一楼入场" : "入场";
+  byId("live-rate-upper").hidden = false;
+  byId("live-stair-metric").hidden = false;
+  byId("live-crossings-metric").hidden = false;
+  byId("rate-name-0").textContent = "一楼入场";
   byId("live-reset").disabled = true;
   byId("metric-panel").hidden = true;
   byId("revision").hidden = true;
@@ -590,9 +546,8 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "crowdturb:editor-ready") {
     readyEditors.add(frame);
     applyFrameTheme(frame, "ct-editor");
-    const scene = frame === editor ? currentScene.floors?.[0] ?? currentScene
-      : currentScene.floors?.[1] ?? buildingTemplate?.floors[1];
-    if (scene) frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
+    const scene = frame === editor ? currentScene.floors[0] : currentScene.floors[1];
+    frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
     setBusy(busy);
     if (!activeRunId && !liveSession && byId("status-title").textContent === "可编辑场景") {
       status("可编辑布局", "修改出口或展台后，可评估布局并比较拥堵指标。");
@@ -603,10 +558,8 @@ window.addEventListener("message", (event) => {
 });
 
 async function editedScene() {
-  const double = mode.value === "double";
-  if (double && !buildingTemplate) throw new Error("双层场景需要配置 STDDN 权重。");
-  const [lower, upper] = await Promise.all((double ? [editor, upperEditor] : [editor]).map(requestDraft));
-  if (!double) return lower;
+  if (!buildingTemplate) throw new Error("双层场景需要配置 STDDN 权重。");
+  const [lower, upper] = await Promise.all([editor, upperEditor].map(requestDraft));
   const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
   if (Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
   return {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair};
@@ -631,14 +584,11 @@ async function startOrApplyLive(update) {
 
 async function evaluateLayout() {
   setBusy(true);
-  showSource(solverSource);
-  status("正在评估", `正在校验场景、生成候选和聚合 ${solverSource === "stddn" ? "STDDN" : "Mock"} 轨迹。`, "running");
+  showSource();
+  status("正在评估", "正在校验双层场景、生成楼梯宽度候选并聚合 STDDN 轨迹。", "running");
   try {
     const scene = await editedScene();
-    const {run} = await api("/runs", {
-      scene,
-      parameter: !scene.floors && parameter.value ? JSON.parse(parameter.value) : null,
-    });
+    const {run} = await api("/runs", {scene});
     closeLiveView();
     currentScene = scene;
     history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
@@ -662,36 +612,26 @@ byId("live-reset").addEventListener("click", () => sendLiveControls({reset: true
 for (const [index, input] of rateInputs.entries()) {
   input.addEventListener("input", () => showRate(index, input.valueAsNumber));
   input.addEventListener("change", () => {
-    if (liveSession) sendLiveControls({rates: rateInputs.slice(0, liveSession.rates.length).map(item => item.valueAsNumber)});
+    if (liveSession) sendLiveControls({rates: rateInputs.map(item => item.valueAsNumber)});
   });
 }
-mode.addEventListener("change", () => {
-  updateEditingFloor();
-  const scene = mode.value === "double"
-    ? currentScene.floors ? currentScene : buildingTemplate
-    : currentScene.floors?.[0] ?? currentScene;
-  showScene(scene);
-});
 editingFloor.addEventListener("change", updateEditingFloor);
 
 async function start() {
   const params = new URLSearchParams(location.search);
   const saved = params.get("run");
   const configuration = await api("/scene");
-  solverSource = configuration.source;
   buildingTemplate = configuration.building;
-  liveButton.hidden = solverSource !== "stddn";
-  runButton.classList.toggle("primary", solverSource !== "stddn");
+  if (!buildingTemplate?.floors) throw new Error("服务没有返回双层场景。");
   const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`) : configuration;
-  currentScene = saved ? data.scene : buildingTemplate ?? configuration.scene;
-  if (!currentScene?.meta || (!currentScene.geometry && !currentScene.floors)) currentScene = configuration.scene;
-  byId("layout-mode-control").hidden = !buildingTemplate && !currentScene.floors;
-  showSource(data.run?.source || solverSource);
+  currentScene = saved ? data.scene : buildingTemplate;
+  if (!currentScene?.meta || !currentScene.floors) currentScene = buildingTemplate;
+  showSource();
   showScene(currentScene);
   activeRunId = data.run?.run_id;
   loadEditors();
   editor.src = "/editor/index.html";
-  if (buildingTemplate || currentScene.floors) upperEditor.src = "/editor/index.html";
+  upperEditor.src = "/editor/index.html";
   if (params.get("live")) {
     try {
       openLive(await requestLiveWorkbench(params.get("live")));

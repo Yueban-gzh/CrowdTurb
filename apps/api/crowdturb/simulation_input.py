@@ -24,7 +24,7 @@ class SimulationInput:
 
 def initial_agents(raster, people, *, id_prefix="person"):
     if not 0 <= people <= 500:
-        raise ValueError("单层评估支持 0 至 500 个初始人员。")
+        raise ValueError("楼层初始人员须为 0 至 500 人。")
     if not people:
         return []
     density = raster["rho0"]
