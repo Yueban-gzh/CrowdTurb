@@ -1109,6 +1109,10 @@ html.js .intro { display: grid; }
   transition: opacity 500ms ease, color 180ms ease, border-color 180ms ease;
 }
 .intro-skip:hover { color: var(--acid); border-color: var(--acid); }
+body.page-leaving {
+  opacity: 0;
+  transition: opacity 260ms cubic-bezier(.4, 0, .2, 1);
+}
 body.intro-settling .hero-title {
   animation: hero-receive 900ms cubic-bezier(.2, .8, .2, 1) 640ms both;
 }

@@ -641,6 +641,7 @@ function showCityPhase(phase) {
 
 async function openCityHome(animateEnter = false) {
   if (cityBusy) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) animateEnter = false;
   if (liveSession) closeLiveView();
   cityHome.hidden = false;
   document.body.classList.add("city-home");
@@ -655,6 +656,7 @@ async function openCityHome(animateEnter = false) {
     if (animateEnter) {
       document.body.classList.add("city-transitioning");
       cityTransition.hidden = false;
+      document.documentElement.classList.remove("entry-pending");
       showCityPhase("street");
       await city.startEnterTransition(showCityPhase);
       cityTransition.classList.add("is-done");
@@ -665,10 +667,12 @@ async function openCityHome(animateEnter = false) {
       city.reset();
       cityTransition.hidden = true;
       document.body.classList.remove("city-transitioning");
+      document.documentElement.classList.remove("entry-pending");
     }
     cityHome.classList.remove("is-fallback");
     document.body.classList.add("city-ready");
   } catch (error) {
+    document.documentElement.classList.remove("entry-pending");
     cityHome.classList.add("is-fallback");
     status("城市视图不可用", error.message || "WebGL 初始化失败，请直接进入布局。", "error");
     workbenchSound.error();
