@@ -1,2 +1,2 @@
-numpy==1.26.4
+-r requirements-workbench.txt
 onnxruntime==1.20.1

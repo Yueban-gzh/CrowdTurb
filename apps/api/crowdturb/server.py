@@ -42,7 +42,7 @@ def _reject_nonfinite(value: str) -> None:
 
 
 def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
-    live = LiveWorkbench(service.team_fixtures, service.stddn_model_path)
+    live = LiveWorkbench(service.team_fixtures, service.model_path)
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -107,14 +107,14 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
             if parts == ["api", "workbench", "scene"] and method == "GET":
                 scene = service.get_workbench_scene()
-                source = "stddn" if service.stddn_model_path is not None else "mock"
+                source = service.preview_source
                 response = {"scene": scene, "source": source}
                 if source == "stddn":
                     response["building"] = default_building(scene)
                 return response, HTTPStatus.OK
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
-                    return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
+                    return {"run": service.create_preview(payload.get("scene"), payload.get("parameter"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
             if parts[:3] == ["api", "workbench", "live"]:
                 if method == "POST" and len(parts) == 3:
@@ -128,7 +128,7 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if parts[:3] == ["api", "workbench", "runs"] and method == "GET" and len(parts) >= 4:
                 record, artifacts = service.get_preview(parts[3])
                 if len(parts) == 4:
-                    return {"run": record, "scene": artifacts["scene"]}, HTTPStatus.OK
+                    return {"run": record, "scene": artifacts["scene"], "source": service.preview_source}, HTTPStatus.OK
                 if len(parts) in (6, 7) and parts[4] == "views":
                     if record["status"] != "succeeded":
                         raise ApiError(409, "preview_unavailable", "这次评估还没有可播放的结果。")
@@ -309,10 +309,10 @@ class ApiServer:
         seed_demo: bool = True,
         team_fixtures: Path | None = None,
         viewer_root: Path | None = None,
-        stddn_model_path: Path | None = None,
+        model_path: Path | None = None,
     ) -> None:
         self.service = AppService(database_path, seed_demo=seed_demo, team_fixtures=team_fixtures,
-                                  stddn_model_path=stddn_model_path)
+                                  model_path=model_path)
         self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
         self.httpd.daemon_threads = True
 
@@ -344,7 +344,7 @@ def main() -> int:
     parser.add_argument("--no-demo", action="store_true", help="Do not create the Mock demo project.")
     parser.add_argument("--team-fixtures", type=Path, help="D checkout root containing examples/ and contracts/.")
     parser.add_argument("--viewer-root", type=Path, help="B checkout root containing apps/web/prototype/.")
-    parser.add_argument("--stddn-model", type=Path, help="Path to the workbench STDDN ONNX model.")
+    parser.add_argument("--onnx-model", "--stddn-model", dest="stddn_model", type=Path, help="Path to the workbench STDDN ONNX model.")
     args = parser.parse_args()
 
     if args.stddn_model is not None and not args.stddn_model.is_file():
@@ -357,7 +357,7 @@ def main() -> int:
         seed_demo=not args.no_demo,
         team_fixtures=args.team_fixtures,
         viewer_root=args.viewer_root,
-        stddn_model_path=args.stddn_model,
+        model_path=args.stddn_model,
     )
     print(f"CrowdTurb system base: {server.url}")
     print(f"SQLite: {Path(args.db).resolve()}")

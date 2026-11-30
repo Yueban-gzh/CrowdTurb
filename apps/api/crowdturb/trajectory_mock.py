@@ -24,9 +24,9 @@ class SimulationInput:
     connections: dict = field(default_factory=dict)
 
 
-def initial_agents(raster, people, *, id_prefix="mock"):
+def initial_agents(raster, people, *, id_prefix="person"):
     if not 0 <= people <= 500:
-        raise ValueError("Mock 评估支持 0 至 500 人。")
+        raise ValueError("单层评估支持 0 至 500 个初始人员。")
     if not people:
         return []
     density = raster["rho0"]
@@ -46,7 +46,7 @@ def initial_agents(raster, people, *, id_prefix="mock"):
                     "velocity_mps": [0.0, 0.0],
                 })
     if len(agents) != people:
-        raise ValueError("Mock 无法从初始密度生成指定人数。")
+        raise ValueError("无法从初始密度生成指定人数。")
     return agents
 
 

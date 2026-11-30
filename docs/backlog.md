@@ -1,8 +1,10 @@
 # 首周任务清单
 
-下文保留 V5 首周规划及其历史进展。当前 C 按 [双层 STDDN 需求](requirements.md) 推进，`BOOT-04` 和 `BOOT-05` 的 PDE/FNO 交付已由 STDDN 推理、双向跨层和模型记录要求取代。
+2026-11-27 集成进展：Issue #8 将 D `769b196` 与 E `1f34576` 接入同一工作台，补通道净宽 UI 并移除运行时分支快照依赖。实现、回归与待评审边界见 [D/E 集成证据](evidence/2026-11-27-DE-integration.md)。以下任务表保留原始计划，PDE/FNO 按 [STDDN 决策](decisions/0002-stddn-trajectory-and-passage.md) 替换执行。
 
 初始状态均为待认领。以下本地编号在创建 GitHub Issue 时保留在标题或正文中；不是已经创建的远程 Issue。一个任务可拆分为多个小 PR。2026-11-20 的实际进展见任务下方状态说明。
+
+BOOT-04 和 BOOT-05 保留历史背景；C 当前交付见 [STDDN 需求](requirements.md)，含双层实时推理、双向跨层和模型记录。
 
 ## BOOT-01 需求与分工评审
 

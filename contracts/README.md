@@ -1,6 +1,6 @@
 # CrowdTurb 数据契约草案
 
-工作台使用 [实时帧接口](workbench-live.md) 和 [方案评估接口](../docs/workbench-interfaces.md)。下文记录系统底座的历史契约。
+2026-11-25：用户确认 STDDN 个体仿真路线，新增 [轨迹与分析契约](trajectory-analysis.md)。C 输出轨迹，D 聚合场/指标，B 展示。下面 0.1.0 为历史连续场草案，不能把真实 STDDN 标为 PDE/FNO。
 
 版本 `0.1.0`，状态为 W1 待评审提案。字段是仓库为提前联调新增的设计，不是原始材料已经确定的接口。正式采用前由 A/B/C/D/E 联合确认；尤其 PDE 边界和真实场文件布局仍需 C 确定。
 
@@ -11,6 +11,8 @@
 - [task.schema.json](task.schema.json)：任务状态及结果 / 错误引用；只是任务对象，不代表 HTTP API 已实现。
 
 例子见 [examples](../examples/README.md)。`tools/check_repository.py` 同时执行 JSON Schema 和跨字段语义检查；只调用 Schema 不会验证数组长度与网格大小的关系。
+
+工作台的 [实时仿真会话](workbench-live.md) 支持单层及双层布局，按最新帧提供个体位置、出入场和跨层计数。
 
 ## 坐标与单位
 
