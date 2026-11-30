@@ -12,9 +12,15 @@ const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
 const draftRequests = new Map();
 const readyEditors = new Set();
 const viewer = byId("viewer");
+const stageHud = byId("stage-hud");
+const stageExit = byId("stage-exit");
+const stageClock = byId("stage-clock");
+const stageModeLabel = byId("stage-mode-label");
+const viewExpand = byId("view-expand");
 const runButton = byId("run");
 const liveButton = byId("live-start");
 const applyButton = byId("live-apply");
+const liveToggle = byId("live-toggle");
 const rateInputs = [byId("live-rate-0"), byId("live-rate-1")];
 const viewTab = document.querySelector('[data-tab="view"]');
 const choice = byId("view-choice");
@@ -48,7 +54,31 @@ let liveSession;
 let liveRunning;
 let replayPose;
 let comparisonPlayback;
+let stageMode = false;
+let stageKind = "REPLAY";
 const runLabels = {queued: "排队中", running: "评估中", succeeded: "已完成", failed: "失败"};
+
+function setStageMode(value, kind = stageKind) {
+  stageMode = value;
+  stageKind = kind;
+  if (value) showTab("view");
+  document.body.classList.toggle("viewer-stage", value);
+  document.body.classList.toggle("live-stage", value && kind === "LIVE");
+  stageHud.hidden = !value;
+  stageModeLabel.textContent = kind === "LIVE" ? "STAGE / LIVE" : "STAGE / REPLAY";
+  if (value) {
+    stageClock.textContent = kind === "LIVE" ? "T+00:00.00" : "60.00 s / REPLAY";
+  }
+}
+
+viewExpand.addEventListener("click", () => setStageMode(true, liveSession ? "LIVE" : "REPLAY"));
+stageExit.addEventListener("click", () => setStageMode(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && stageMode) {
+    setStageMode(false);
+    stageExit.focus();
+  }
+});
 
 async function api(path, payload) {
   const response = await fetch(base + path, payload ? {
@@ -92,6 +122,7 @@ function applyFrameTheme(frame, themeName) {
 }
 
 function showTab(tab) {
+  if (stageMode && tab !== "view") setStageMode(false);
   if (tab !== "compare" && comparisonPlayback) closePairedComparison();
   if (workspace.dataset.activeTab !== tab) {
     workspace.dataset.activeTab = tab;
@@ -328,6 +359,7 @@ function showCandidates(run) {
 }
 
 function showRun(run) {
+  setStageMode(false);
   viewTab.textContent = "人流与热点";
   viewer.title = "B 三维回放与热力";
   byId("replay-choice").hidden = false;
@@ -428,6 +460,7 @@ function requestDraft(frame) {
 
 function showRunProgress(run) {
   currentRun = null;
+  setStageMode(false);
   showSource();
   byId("metric-panel").hidden = true;
   byId("revision").hidden = false;
@@ -458,11 +491,12 @@ function drawLiveMetrics(frame) {
   byId("live-stair").textContent = `${frame.counts[2] ?? 0} 人`;
   byId("live-exited").textContent = `${frame.exited} 人`;
   byId("live-crossings").textContent = `上行 ${frame.crossed[1] ?? 0} · 下行 ${frame.crossed[0]}`;
+  stageClock.textContent = `T+${frame.time_s.toFixed(2)} s`;
 }
 
 function openLive(session) {
   liveSession = session;
-  liveRunning = undefined;
+  liveRunning = true;
   activeRunId = null;
   currentRun = null;
   currentScene = session.scene;
@@ -478,6 +512,8 @@ function openLive(session) {
   byId("live-crossings-metric").hidden = false;
   byId("rate-name-0").textContent = "一楼入场";
   byId("live-reset").disabled = true;
+  liveToggle.disabled = false;
+  liveToggle.textContent = "暂停";
   workbenchSound.live();
   byId("metric-panel").hidden = true;
   byId("revision").hidden = true;
@@ -495,6 +531,7 @@ function openLive(session) {
   status("正在连接实时视图", "正在载入该会话的布局和最新帧。", "running");
   showTab("view");
   viewer.src = `/viewer/index.html?live=${encodeURIComponent(session.live_id)}`;
+  setStageMode(true, "LIVE");
   history.replaceState({}, "", `${location.pathname}?live=${encodeURIComponent(session.live_id)}`);
 }
 
@@ -503,7 +540,9 @@ function closeLiveView() {
   applyButton.hidden = true;
   byId("live-controls").hidden = true;
   byId("live-metrics").hidden = true;
+  liveToggle.disabled = true;
   liveButton.textContent = "开始实时仿真";
+  setStageMode(false);
 }
 
 async function followRun(initial) {
@@ -540,6 +579,8 @@ window.addEventListener("message", (event) => {
       drawLiveMetrics(data.frame);
       for (const input of rateInputs) input.disabled = false;
       byId("live-reset").disabled = false;
+      liveToggle.disabled = false;
+      liveToggle.textContent = data.running ? "暂停" : "继续";
       if (!busy && liveRunning !== data.running) {
         liveRunning = data.running;
         status(data.running ? "STDDN 实时运行" : "STDDN 已暂停",
@@ -621,6 +662,9 @@ runButton.addEventListener("click", evaluateLayout);
 liveButton.addEventListener("click", () => startOrApplyLive(false));
 applyButton.addEventListener("click", () => startOrApplyLive(true));
 byId("live-reset").addEventListener("click", () => sendLiveControls({reset: true}));
+liveToggle.addEventListener("click", () => {
+  if (liveSession) sendLiveControls({running: !liveRunning});
+});
 for (const [index, input] of rateInputs.entries()) {
   input.addEventListener("input", () => showRate(index, input.valueAsNumber));
   input.addEventListener("change", () => {

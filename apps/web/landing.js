@@ -2,6 +2,73 @@ document.documentElement.classList.add("js");
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+async function runIntro() {
+  const intro = document.querySelector("#intro");
+  if (!intro) return;
+  const seen = (() => {
+    try {
+      return sessionStorage.getItem("crowdturb.intro.seen") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  if (reduceMotion || seen || new URLSearchParams(location.search).get("intro") === "0") {
+    intro.remove();
+    return;
+  }
+
+  const lineA = document.querySelector("#intro-line-a");
+  const lineB = document.querySelector("#intro-line-b");
+  const skip = document.querySelector("#intro-skip");
+  const textA = "让每一层人流";
+  const textB = "成为可见的路径。";
+  let finished = false;
+  let skipped = false;
+  const timer = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    try {
+      sessionStorage.setItem("crowdturb.intro.seen", "1");
+    } catch {
+      // Storage is optional.
+    }
+    intro.classList.add("is-leaving");
+    window.setTimeout(() => intro.remove(), 460);
+  };
+
+  const type = async (element, text) => {
+    for (const char of text) {
+      if (skipped) return;
+      element.textContent += char;
+      await timer(42);
+    }
+  };
+
+  const skipIntro = () => {
+    if (finished) return;
+    skipped = true;
+    finish();
+  };
+  skip.addEventListener("click", skipIntro);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !finished) skipIntro();
+  });
+
+  await type(lineA, textA);
+  if (skipped) return;
+  await timer(180);
+  await type(lineB, textB);
+  if (skipped) return;
+  await timer(240);
+  intro.classList.add("is-zoomed");
+  await timer(1050);
+  finish();
+}
+
+runIntro();
+
 class FlowField {
   constructor(canvas, options) {
     this.canvas = canvas;

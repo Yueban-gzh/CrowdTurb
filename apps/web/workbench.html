@@ -45,7 +45,6 @@
             <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
             <p>实时仿真中，两层行人经楼梯向对侧楼层通行。方案评估使用固定初始人群，从一楼离场。</p>
           </div>
-          <button id="live-apply" disabled hidden>应用布局到当前仿真</button>
           <iframe id="editor" title="A 场景编辑器"></iframe>
           <iframe id="editor-upper" title="二楼场景编辑器" hidden></iframe>
         </div>
@@ -53,11 +52,23 @@
           <div class="view-bar">
             <label class="select-view" id="replay-choice">回放方案 <select id="view-choice"></select></label>
             <span id="replay-source">密度热力</span>
+            <button id="view-expand" class="secondary" type="button">全屏舞台</button>
+          </div>
+          <div id="stage-hud" class="stage-hud" hidden>
+            <div class="stage-hud-brand">
+              <span id="stage-mode-label" class="stage-mode-label">STAGE / REPLAY</span>
+              <strong>双层人流沙盘</strong>
+            </div>
+            <div id="stage-clock" class="stage-clock">60.00 s / REPLAY</div>
+            <div class="stage-hud-meta" aria-hidden="true"><span>02 FLOORS</span><span>45° FLOW</span><span>0.08s TICK</span></div>
+            <button id="stage-exit" class="stage-exit" type="button">退出全屏 <kbd>Esc</kbd></button>
           </div>
           <div id="live-controls" class="building-controls" hidden>
             <label><span id="rate-name-0">一楼入场</span> <input id="live-rate-0" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-0"></output></label>
             <label id="live-rate-upper">二楼入场 <input id="live-rate-1" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-1"></output></label>
+            <button id="live-toggle" type="button" disabled>暂停</button>
             <button id="live-reset" disabled>重置人流</button>
+            <button id="live-apply" class="secondary" disabled hidden>应用布局到当前仿真</button>
           </div>
           <iframe id="viewer" title="B 三维回放与热力"></iframe>
         </div>
