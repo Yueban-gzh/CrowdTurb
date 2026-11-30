@@ -85,4 +85,15 @@ window.addEventListener("message", (event) => {
   }
 });
 
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  button.classList.add("is-tapped");
+  window.setTimeout(() => button.classList.remove("is-tapped"), 500);
+  window.parent.postMessage({
+    type: "crowdturb:sound",
+    kind: button.classList.contains("primary") ? "press" : "tick",
+  }, location.origin);
+});
+
 window.parent.postMessage({type: "crowdturb:editor-ready"}, location.origin);

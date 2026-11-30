@@ -1,6 +1,7 @@
 "use strict";
 
 import { requestLiveWorkbench } from "./workbench-api.js";
+import { bindSoundToggle, installTactileFeedback, workbenchSound } from "./workbench-sound.js";
 
 const byId = (id) => document.getElementById(id);
 const base = "/api/workbench";
@@ -36,6 +37,8 @@ const candidateStatus = {
 };
 const attentionStatuses = new Set(["pending", "failed", "incomparable", "invalid", "over_budget", "infeasible"]);
 const units = {person: "人", "m2*s": "m²·s"};
+installTactileFeedback();
+bindSoundToggle(byId("sound-toggle"));
 let currentScene;
 let currentRun;
 let activeRunId;
@@ -338,6 +341,7 @@ function showRun(run) {
   status("ONNX 评估完成", recommended
     ? `指标推荐 ${recommended.candidate_id} · 共 ${report.candidates.length} 个候选`
     : `保留基准 · 共 ${report.candidates.length} 个候选`);
+  workbenchSound.success();
   const revision = byId("revision");
   revision.hidden = false;
   revision.textContent = `场景版本 ${run.scene_revision} · 输入指纹 ${run.input_hash.slice(0, 12)}`;
@@ -433,6 +437,7 @@ function showRunProgress(run) {
   viewer.removeAttribute("src");
   if (run.status === "failed") {
     status("评估失败", run.error?.message || "没有可用结果，请检查场景后重试。", "error");
+    workbenchSound.error();
   } else {
     status(runLabels[run.status], "运行已保存，刷新页面后仍可查看。", "running");
   }
@@ -473,6 +478,7 @@ function openLive(session) {
   byId("live-crossings-metric").hidden = false;
   byId("rate-name-0").textContent = "一楼入场";
   byId("live-reset").disabled = true;
+  workbenchSound.live();
   byId("metric-panel").hidden = true;
   byId("revision").hidden = true;
   for (const [index, value] of session.rates.entries()) {
@@ -522,6 +528,10 @@ async function followRun(initial) {
 
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin) return;
+  if (event.data?.type === "crowdturb:sound") {
+    workbenchSound.play(event.data.kind);
+    return;
+  }
   if (liveSession && event.source === viewer.contentWindow && event.data?.live_id === liveSession.live_id) {
     const data = event.data;
     if (data.type === "crowdturb:live-frame") {
@@ -576,6 +586,7 @@ async function startOrApplyLive(update) {
     openLive(session);
   } catch (failure) {
     status(update ? "布局未应用" : "无法启动实时仿真", failure.message, "error");
+    workbenchSound.error();
     showTab("edit");
   } finally {
     setBusy(false);
@@ -595,6 +606,7 @@ async function evaluateLayout() {
     await followRun(run);
   } catch (error) {
     status("无法读取评估状态", error.message, "error");
+    workbenchSound.error();
     showTab("edit");
   } finally {
     setBusy(false);
@@ -652,4 +664,7 @@ async function start() {
   }
 }
 
-start().catch((error) => status("工作台加载失败", error.message, "error"));
+start().catch((error) => {
+  status("工作台加载失败", error.message, "error");
+  workbenchSound.error();
+});
