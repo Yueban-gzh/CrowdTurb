@@ -1,12 +1,10 @@
-// CrowdTurb — B 模块可视化原型（BOOT-03 / REQ-03，W2 接入 A/C/D 数据）
+// CrowdTurb — B 模块双层回放视图（REQ-03）
+//
+// 由 E 工作台通过 /viewer/ 提供，读取运行产物或实时会话；独立单层演示已移除。
 //
 // 分层：
 //   adapters.js  数据适配层：把多种来源统一成内部表示（新格式只改那里）
 //   main.js      渲染与交互：只消费内部表示，不关心原始格式
-//
-// 支持的数据集（见 DATASETS）：
-//   · legacy-mock  W1 的 4×3 小样例（scene + field），用于单元测试与回归
-//   · gym          A 的体育馆场景（120×80）+ 轨迹演示数据 + 分析结果
 //
 // 坐标映射约定（与 contracts/README.md 一致，不得改变传输中的轴含义）：
 //   · 计算平面为 x/y，长度米；网格原点是左下角单元的左下角
@@ -23,25 +21,11 @@ import {
 } from './adapters.js';
 
 // ---------------------------------------------------------------------------
-// 数据集清单：每个数据集声明自己的文件与格式
+// 独立演示已移除；工作台会在加载时注入 run/live 数据。
 // ---------------------------------------------------------------------------
 
-const DATASETS = {
-  'legacy-mock': {
-    label: 'W1 Mock 小样例（4×3）',
-    scene: { url: '../../../examples/scene.mock.json', format: 'scene' },
-    playback: { url: '../../../examples/field.mock.json', format: 'field' },
-    analysis: null,
-  },
-  gym: {
-    label: '示例体育馆（A 场景 + Mock 轨迹）',
-    scene: { url: './data/gym.bundle.json', format: 'bundle' },
-    playback: { url: './data/gym.trajectory.mock.json', format: 'trajectory' },
-    analysis: { url: './data/gym.analysis.mock.json', format: 'analysis' },
-  },
-};
-
-const DEFAULT_DATASET = 'gym';
+const DATASETS = {};
+const DEFAULT_DATASET = null;
 
 const EPS = 1e-9;
 
@@ -1274,17 +1258,7 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const datasetId = DATASETS[params.get('dataset')] ? params.get('dataset') : DEFAULT_DATASET;
   const dataset = DATASETS[datasetId];
-
-  // 数据集切换控件：同步当前选中并支持跳转
-  const select = document.getElementById('dataset-select');
-  if (select) {
-    select.value = datasetId;
-    select.addEventListener('change', () => {
-      const url = new URL(location.href);
-      url.searchParams.set('dataset', select.value);
-      location.href = url.toString();
-    });
-  }
+  if (!dataset) throw new Error('B 独立单层演示已移除，请从 E 工作台打开。');
 
   const [rawScene, rawPlayback, rawAnalysis] = await Promise.all([
     loadJson(dataset.scene.url),

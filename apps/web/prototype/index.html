@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CrowdTurb — B 模块可视化原型（Mock 数据）</title>
+  <title>CrowdTurb — 双层人流回放</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
@@ -19,24 +19,16 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">CrowdTurb</span>
-      <span class="brand-sub">B 模块 · 场馆人流 3D 可视化</span>
+      <span class="brand-sub">B 模块 · 双层人流 3D 回放</span>
     </div>
     <div class="header-badges">
-      <select id="dataset-select" aria-label="数据集" title="切换数据集">
-        <option value="gym">示例体育馆（A 场景 + Mock 轨迹）</option>
-        <option value="legacy-mock">W1 Mock 小样例（4×3）</option>
-      </select>
-      <span class="badge badge-w1">W1 原型 · BOOT-03</span>
-      <span class="badge badge-mock">Mock 数据</span>
+      <span class="badge badge-w1">STDDN</span>
     </div>
   </header>
 
   <div class="mock-banner" role="note">
     <span class="mock-banner-icon" aria-hidden="true">⚠</span>
-    <span>
-      场馆与场结果均为 <code>examples/</code> 中的合成数据（<code>source=mock</code>），不来自真实 PDE / FNO 求解；
-      示意粒子仅为连续场的可视化，粒子数量与路径不代表真实人数，也不构成个体疏散结论。
-    </span>
+    <span>工作台载入双层 STDDN 运行产物；未从工作台打开时没有独立演示数据。</span>
   </div>
 
   <main class="layout">
@@ -95,7 +87,7 @@
           <span id="status-summary" class="status-badge ok">…</span>
           <button id="status-toggle" type="button" class="btn-ghost" aria-expanded="false">详情</button>
         </div>
-        <ul id="status" class="status-list hidden"><li class="pending">正在加载 Mock 数据…</li></ul>
+        <ul id="status" class="status-list hidden"><li class="pending">正在加载运行产物…</li></ul>
       </div>
     </aside>
   </main>
@@ -115,7 +107,7 @@
   </div>
 
   <footer class="page-footer">
-    CrowdTurb · B 模块 W1 原型（BOOT-03 / REQ-03）· 技术栈待 BOOT-08 评审，当前为原生 ES Module + Three.js（本地 vendored，无构建步骤）
+    CrowdTurb · B 模块双层回放 · 原生 ES Module + Three.js（本地 vendored，无构建步骤）
   </footer>
 
   <script type="module" src="./main.js"></script>

@@ -71,8 +71,6 @@ body.workbench {
 .heading .subtitle strong { color: var(--white); font-weight: 650; font-size: 13px; }
 .heading .subtitle span { font-variant-numeric: tabular-nums; }
 .heading-action { display: flex; justify-content: flex-end; align-items: end; gap: 10px; min-width: 0; }
-#parameter-label { min-width: 0; color: var(--white); font-size: 12px; font-weight: 600; }
-#parameter-label select { margin: 4px 0 0; display: block; width: 100%; min-width: 136px; min-height: 40px; }
 .subtitle, .comparison-heading p { color: var(--muted); }
 .workbench .primary { min-height: 40px; border: 1px solid var(--blue-light); border-radius: 8px; padding: 7px 14px; color: var(--white); background: var(--accent); font-weight: 750; white-space: nowrap; }
 .workbench .primary:not(:disabled):hover { background: var(--blue-deep); }
@@ -97,8 +95,6 @@ body.workbench {
 .building-controls p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
 #live-apply { margin: 0 14px 10px; }
 #live-controls input[type="range"] { width: 7rem; accent-color: var(--accent, #65dac4); }
-#layout-mode-control { min-width: 0; color: var(--white); font-size: 12px; font-weight: 600; }
-#layout-mode-control select { margin: 4px 0 0; display: block; min-height: 40px; }
 .heading-action { flex-wrap: wrap; }
 #viewer { height: max(390px, calc(100dvh - 309px)); }
 .view-bar { min-height: 43px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; padding: 7px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--white); }
