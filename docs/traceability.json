@@ -1,6 +1,6 @@
 {
   "project": "CrowdTurb",
-  "baseline": "STDDN single-floor assessment and two-floor live workbench; team review pending",
+  "baseline": "Two-floor STDDN workbench only; single-floor, W1 projects/tasks, Mock and PDE/FNO fallbacks removed; team review pending",
   "items": [
     {
       "requirement_id": "REQ-01",
@@ -74,8 +74,6 @@
       ],
       "status": "in_progress",
       "evidence": [
-        "docs/evidence/2026-11-20-system-base.md",
-        "docs/evidence/2026-11-26-e-first-review.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md"
       ]
@@ -109,8 +107,6 @@
       ],
       "status": "in_progress",
       "evidence": [
-        "docs/evidence/2026-11-20-system-base.md",
-        "docs/evidence/2026-11-26-e-first-review.md",
         "docs/evidence/2026-11-27-DE-integration.md"
       ]
     },
