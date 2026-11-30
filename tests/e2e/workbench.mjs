@@ -54,7 +54,12 @@ try {
   await page.locator("#intro").waitFor({state: "hidden", timeout: 10000}).catch(() => {});
   await page.getByRole("heading", {name: /让每一层/}).waitFor();
   await page.getByRole("link", {name: /进入工作台/}).first().click();
-  await page.waitForURL("**/workbench");
+  await page.waitForURL(/\/workbench\?enter=1/);
+  await page.waitForSelector("body.city-ready", {timeout: 30000});
+  assert.equal(await page.locator("#city-canvas").isVisible(), true, "isometric city home must render");
+  await page.locator('.city-home-map [data-district="layout"]').click();
+  await page.waitForSelector("body:not(.city-home)");
+  await page.locator("#city-home").waitFor({state: "hidden"});
   await page.getByText("双层展厅", {exact: false}).waitFor();
   assert.equal(await page.locator("#sound-toggle").count(), 1, "tactile sound control must be present");
   assert.equal(await page.locator("#layout-mode").count(), 0, "single/double switch must be removed");
@@ -68,7 +73,7 @@ try {
   await page.waitForFunction(() => !document.querySelector("#run").disabled);
 
   if (!realModel) {
-    assert.equal(await page.getByRole("button", {name: "方案比较"}).isDisabled(), true);
+    assert.equal(await page.getByRole("button", {name: "方案比较", exact: true}).isDisabled(), true);
     assert.deepEqual(pageErrors, []);
     console.log("PASS: double-floor shell without single-floor controls (no ONNX model)");
   } else {

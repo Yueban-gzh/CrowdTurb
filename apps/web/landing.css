@@ -1017,14 +1017,25 @@ html.js .reveal.is-visible { opacity: 1; transform: none; }
   display: none;
   place-items: center;
   overflow: hidden;
+  background: transparent;
+  transition: opacity 320ms ease;
+}
+.intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background:
     radial-gradient(circle at 68% 38%, rgba(216, 255, 62, .12), transparent 34%),
     radial-gradient(circle at 18% 78%, rgba(255, 75, 31, .1), transparent 32%),
     var(--ink);
-  transition: opacity 420ms ease;
+  transition: opacity 520ms cubic-bezier(.22, .7, .2, 1) 650ms;
 }
 html.js .intro { display: grid; }
 .intro.is-leaving { opacity: 0; pointer-events: none; }
+.intro.is-settling::before { opacity: 0; }
+.intro.is-settling .intro-grid { opacity: 0; transition-delay: 650ms; }
+.intro.is-settling .intro-skip { opacity: 0; pointer-events: none; }
+.intro.is-settling .intro-label { opacity: 0; transition: opacity 420ms ease; }
 .intro-grid {
   position: absolute;
   inset: 0;
@@ -1035,6 +1046,7 @@ html.js .intro { display: grid; }
   background-size: 40px 40px, 40px 40px, 160px 160px;
   mask-image: radial-gradient(circle at 52% 52%, black, transparent 76%);
   animation: intro-grid-drift 8s linear infinite;
+  transition: opacity 700ms ease;
 }
 .intro-copy {
   position: relative;
@@ -1047,11 +1059,15 @@ html.js .intro { display: grid; }
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.06em;
-  transition: font-size 1050ms cubic-bezier(.16, .84, .24, 1);
-  transform-origin: 50% 50%;
-  will-change: font-size;
+  transition: font-size 1050ms cubic-bezier(.16, .84, .24, 1), transform 1050ms cubic-bezier(.16, .84, .24, 1);
+  transform-origin: center;
+  will-change: font-size, transform;
 }
-.intro.is-zoomed .intro-copy { font-size: clamp(3.5rem, 8.8vw, 9.5rem); line-height: 0.86; }
+.intro.is-zoomed .intro-copy {
+  font-size: clamp(3.5rem, 8.8vw, 9.5rem);
+  line-height: 0.86;
+  transform: translateX(-2.5vw);
+}
 .intro-label {
   margin: 0 0 1.3rem;
   color: var(--acid);
@@ -1090,8 +1106,28 @@ html.js .intro { display: grid; }
   font-size: 10px;
   letter-spacing: 0.08em;
   cursor: pointer;
+  transition: opacity 500ms ease, color 180ms ease, border-color 180ms ease;
 }
 .intro-skip:hover { color: var(--acid); border-color: var(--acid); }
+body.intro-settling .hero-title {
+  animation: hero-receive 900ms cubic-bezier(.2, .8, .2, 1) 640ms both;
+}
+body.intro-settling .hero-lede,
+body.intro-settling .hero-actions,
+body.intro-settling .hero-stats {
+  animation: hero-receive-soft 850ms cubic-bezier(.2, .8, .2, 1) 720ms both;
+}
+body.intro-settling .hero-lede { animation-delay: 720ms; }
+body.intro-settling .hero-actions { animation-delay: 790ms; }
+body.intro-settling .hero-stats { animation-delay: 850ms; }
+@keyframes hero-receive {
+  from { opacity: 0; transform: translateY(16px); filter: blur(5px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+@keyframes hero-receive-soft {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @keyframes intro-grid-drift {
   to { background-position: 40px 40px, 40px 40px, 160px 160px; }
 }

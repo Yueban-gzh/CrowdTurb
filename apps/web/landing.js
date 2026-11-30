@@ -35,7 +35,10 @@ async function runIntro() {
       // Storage is optional.
     }
     intro.classList.add("is-leaving");
-    window.setTimeout(() => intro.remove(), 460);
+    window.setTimeout(() => {
+      intro.remove();
+      document.body.classList.remove("intro-settling");
+    }, 460);
   };
 
   const type = async (element, text) => {
@@ -64,6 +67,38 @@ async function runIntro() {
   await timer(240);
   intro.classList.add("is-zoomed");
   await timer(1050);
+
+  intro.classList.add("is-settling");
+  document.body.classList.add("intro-settling");
+  const lines = intro.querySelector(".intro-lines");
+  const heroTitle = document.querySelector("#hero-title");
+  if (lines && heroTitle) {
+    const from = lines.getBoundingClientRect();
+    const to = heroTitle.getBoundingClientRect();
+    const scale = Math.min(0.7, to.width / Math.max(from.width, 1));
+    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+    const dy = (to.top + to.height * 0.22) - (from.top + from.height / 2);
+    const settle = lines.animate([
+      { transform: "translate(0, 0) scale(1)", opacity: 1, filter: "blur(0)" },
+      {
+        transform: `translate(${dx * 0.42}px, ${dy * 0.28}px) scale(${1 - (1 - scale) * 0.32})`,
+        opacity: 0.92,
+        offset: 0.42,
+      },
+      {
+        transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
+        opacity: 0,
+        filter: "blur(2px)",
+      },
+    ], {
+      duration: 1080,
+      easing: "cubic-bezier(.22, .72, .16, 1)",
+      fill: "forwards",
+    });
+    await settle.finished.catch(() => {});
+  } else {
+    await timer(900);
+  }
   finish();
 }
 

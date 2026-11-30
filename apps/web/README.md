@@ -7,7 +7,7 @@
 | 路径 | 负责人 | 内容 |
 | --- | --- | --- |
 | `/` | E | 双层人流沙盘着陆页：场景化介绍、实时目的地与工作台入口 |
-| `/workbench` | E | 双层工作台：楼层编辑、楼梯、评估、实时会话、方案比较 |
+| `/workbench` | E | 双层工作台：等距城市首页、楼层编辑、楼梯、评估、实时会话、方案比较 |
 | `/editor/index.html` | A | 嵌入工作台的楼层场景编辑器；两楼共用同一编辑器 |
 | `/viewer/index.html` | B | 双层 3D / 2D 回放；由工作台按 `run` 或 `live` 加载 |
 | `scene-config/editor/editor.html` | A | A 的独立编辑器；仍用于楼层场景模板 |
@@ -49,6 +49,8 @@ lib/           Three.js r169 与 OrbitControls（本地 vendored）
 工作台 v2 使用深墨 / 暖纸 / 琥珀的“精密控制台”视觉，统一按钮、标签页、面板、指标卡和候选卡；`workbench-sound.js` 用 Web Audio 合成轻量点击/成功/错误/实时音效，`SOUND ON/OFF` 会记忆偏好。A 编辑器与 B 回放通过 `postMessage` 接入同一套按压反馈和声音。
 
 实时仿真与回放支持**全屏 Stage**：`viewer-stage` 把 B 回放铺满视口，`live-stage` 额外浮出模式/时间 HUD、实时指标、两层流量、暂停/继续、重置、应用布局和退出按钮；`Esc` 可退出。Stage 使用 8×12 等距网格与暖墨/琥珀控制台语言。
+
+城市首页由 `workbench-city.js` 渲染：四座建筑对应布局、实时、比较、记录，围绕测绘广场和南部街道布置；支持拖拽旋转、滚轮缩放、建筑/编号标记点击和镜头拉近。默认 `/workbench` 打开城市首页；`?run=` 与 `?live=` 深链直接进入工作区，顶部「城市总览」可随时返回。从着陆页带 `?enter=1` 进入时播放“街道第一视角 → 镜头脱离人物 → 城市总览”的 4.6 秒转场，`prefers-reduced-motion` 直接落到城市。
 
 工作台只接受双层场景；没有 ONNX 权重时拒绝启动或评估。接口细节见 [双层工作台联调接口](../../docs/workbench-interfaces.md)。
 
