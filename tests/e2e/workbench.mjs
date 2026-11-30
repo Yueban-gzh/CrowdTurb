@@ -51,6 +51,7 @@ try {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto(address);
+  await page.locator("#intro").waitFor({state: "hidden", timeout: 10000}).catch(() => {});
   await page.getByRole("heading", {name: /让每一层/}).waitFor();
   await page.getByRole("link", {name: /进入工作台/}).first().click();
   await page.waitForURL("**/workbench");
@@ -97,10 +98,14 @@ try {
     await page.getByRole("button", {name: "开始实时仿真"}).click();
     assert.equal((await liveResponse).status(), 201);
     await page.locator("#live-metrics").waitFor();
+    await page.waitForSelector("body.live-stage");
+    assert.equal(await page.locator("#stage-hud").isVisible(), true);
     await page.waitForFunction(() => document.querySelector("#live-time")?.textContent !== "0.00 s", null, {timeout: 30000});
     assert.notEqual(await page.locator("#live-present").textContent(), "0 人");
+    await page.locator("#stage-exit").click();
+    await page.waitForFunction(() => !document.body.classList.contains("viewer-stage"));
     assert.deepEqual(pageErrors, []);
-    console.log("PASS: double-floor ONNX run, stair candidate, reload, B playback and live destinations");
+    console.log("PASS: double-floor ONNX run, stair candidate, reload, B playback, full-screen live stage and destinations");
   }
 } catch (error) {
   console.error(logs);

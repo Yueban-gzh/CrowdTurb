@@ -12,7 +12,7 @@
 | `/viewer/index.html` | B | 双层 3D / 2D 回放；由工作台按 `run` 或 `live` 加载 |
 | `scene-config/editor/editor.html` | A | A 的独立编辑器；仍用于楼层场景模板 |
 
-着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench`。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
+着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench`。开场先逐字输入两行标题，再放大到首屏尺度；可跳过、按 Esc 或按 `prefers-reduced-motion` 直接进入，会话内只播放一次。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
 
 ## A：楼层场景与编辑
 
@@ -47,6 +47,8 @@ lib/           Three.js r169 与 OrbitControls（本地 vendored）
 `workbench.html` / `workbench.js` 提供双层工作区、楼层切换、楼梯参数、评估、候选比较、实时流量和同屏对比。场景编辑通过 iframe 调用 A 的编辑器，回放通过 iframe 调用 B 的 viewer。
 
 工作台 v2 使用深墨 / 暖纸 / 琥珀的“精密控制台”视觉，统一按钮、标签页、面板、指标卡和候选卡；`workbench-sound.js` 用 Web Audio 合成轻量点击/成功/错误/实时音效，`SOUND ON/OFF` 会记忆偏好。A 编辑器与 B 回放通过 `postMessage` 接入同一套按压反馈和声音。
+
+实时仿真与回放支持**全屏 Stage**：`viewer-stage` 把 B 回放铺满视口，`live-stage` 额外浮出模式/时间 HUD、实时指标、两层流量、暂停/继续、重置、应用布局和退出按钮；`Esc` 可退出。Stage 使用 8×12 等距网格与暖墨/琥珀控制台语言。
 
 工作台只接受双层场景；没有 ONNX 权重时拒绝启动或评估。接口细节见 [双层工作台联调接口](../../docs/workbench-interfaces.md)。
 

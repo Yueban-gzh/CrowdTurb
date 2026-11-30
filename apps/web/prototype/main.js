@@ -1253,6 +1253,7 @@ async function main() {
     }
     : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
   const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
+  if (live) document.documentElement.classList.add('live-view');
   document.querySelector('.mock-banner').textContent =
     live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
 
