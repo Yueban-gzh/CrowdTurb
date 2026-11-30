@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 import math
 
-from .trajectory_mock import SimulationInput, initial_agents
+from .simulation_input import SimulationInput, initial_agents
 
 
 BUILDING_VERSION = "crowdturb-building-1"

@@ -1,8 +1,4 @@
-"""Small HTTP boundary around the system service.
-
-The stdlib server is a W1 bootstrap so A-D can integrate without waiting for a
-framework decision. Replace this adapter, not the service API, after BOOT-08.
-"""
+"""Small HTTP boundary around the double-floor workbench service."""
 
 from __future__ import annotations
 
@@ -15,23 +11,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .building_workbench import default_building
 from .live_workbench import LiveWorkbench
-from .repository import WEB_ROOT
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
 
+WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
+
 MAX_BODY_BYTES = 2 * 1024 * 1024
 STATIC_FILES = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/index.html": ("index.html", "text/html; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
-    "/review": ("review.html", "text/html; charset=utf-8"),
-    "/review.js": ("review.js", "text/javascript; charset=utf-8"),
+    "/": ("workbench.html", "text/html; charset=utf-8"),
+    "/index.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
     "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
+    "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),
+    "/workbench-live.js": ("workbench-live.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
     "/editor-bridge.js": ("editor-bridge.js", "text/javascript; charset=utf-8"),
 }
@@ -43,6 +37,7 @@ def _reject_nonfinite(value: str) -> None:
 
 def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
     live = LiveWorkbench(service.team_fixtures, service.model_path)
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -55,9 +50,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
         def _dispatch(self, method: str) -> None:
             try:
                 path = urlsplit(self.path).path
-                if method == "GET" and viewer_root is not None and path in ("/", "/index.html"):
-                    self._static("/workbench")
-                    return
                 if method == "GET" and path.startswith(("/editor/", "/viewer/")):
                     self._team_asset(path)
                     return
@@ -89,33 +81,14 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if method == "GET" and parts == ["api", "health"]:
                 return service.health(), HTTPStatus.OK
 
-            if parts == ["api", "review-runs"]:
-                if method == "GET":
-                    runs = [run for run in service.store.list_review_runs() if run["kind"] != "workbench"]
-                    return {"runs": runs}, HTTPStatus.OK
-                return {"run": service.import_review_run(payload.get("kind"))}, HTTPStatus.CREATED
-
-            if method == "GET" and parts[:2] == ["api", "review-runs"]:
-                if len(parts) == 3:
-                    record, _ = service.get_review_run(parts[2])
-                    return {"run": record}, HTTPStatus.OK
-                if len(parts) == 5 and parts[3] == "artifacts":
-                    _, artifacts = service.get_review_run(parts[2])
-                    if parts[4] not in artifacts:
-                        raise ApiError(404, "review_artifact_not_found", "这条记录没有该产物。")
-                    return artifacts[parts[4]], HTTPStatus.OK
-
             if parts == ["api", "workbench", "scene"] and method == "GET":
-                scene = service.get_workbench_scene()
-                source = service.preview_source
-                response = {"scene": scene, "source": source}
-                if source == "stddn":
-                    response["building"] = default_building(scene)
-                return response, HTTPStatus.OK
+                return {"building": service.get_workbench_scene(), "source": "stddn"}, HTTPStatus.OK
+
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
-                    return {"run": service.create_preview(payload.get("scene"), payload.get("parameter"))}, HTTPStatus.ACCEPTED
+                    return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
+
             if parts[:3] == ["api", "workbench", "live"]:
                 if method == "POST" and len(parts) == 3:
                     return live.start(payload), HTTPStatus.CREATED
@@ -125,10 +98,11 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     actions = {"step": live.advance, "controls": live.controls, "layout": live.replace_layout}
                     if parts[4] in actions:
                         return actions[parts[4]](parts[3], payload), HTTPStatus.OK
+
             if parts[:3] == ["api", "workbench", "runs"] and method == "GET" and len(parts) >= 4:
                 record, artifacts = service.get_preview(parts[3])
                 if len(parts) == 4:
-                    return {"run": record, "scene": artifacts["scene"], "source": service.preview_source}, HTTPStatus.OK
+                    return {"run": record, "scene": artifacts["scene"], "source": "stddn"}, HTTPStatus.OK
                 if len(parts) in (6, 7) and parts[4] == "views":
                     if record["status"] != "succeeded":
                         raise ApiError(409, "preview_unavailable", "这次评估还没有可播放的结果。")
@@ -145,54 +119,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     if len(parts) == 7 and parts[6] in view:
                         return view[parts[6]], HTTPStatus.OK
                 raise ApiError(404, "preview_artifact_not_found", "未找到该预演产物。")
-
-            if parts == ["api", "projects"]:
-                if method == "GET":
-                    return {"projects": service.store.list_projects()}, HTTPStatus.OK
-                if method == "POST":
-                    return service.create_project(payload or {}), HTTPStatus.CREATED
-
-            if len(parts) == 3 and parts[:2] == ["api", "projects"] and method == "GET":
-                return service.get_project_detail(parts[2]), HTTPStatus.OK
-
-            if len(parts) == 5 and parts[:2] == ["api", "projects"] and parts[3] == "scenes":
-                project_id, revision_text = parts[2], parts[4]
-                if method != "GET":
-                    raise ApiError(405, "method_not_allowed", "该场景接口只支持 GET。")
-                revision = None
-                if revision_text != "latest":
-                    try:
-                        revision = int(revision_text)
-                    except ValueError as exc:
-                        raise ApiError(400, "invalid_revision", "场景版本必须是整数或 latest。") from exc
-                return {"scene": service.get_scene(project_id, revision)}, HTTPStatus.OK
-
-            if len(parts) == 4 and parts[:2] == ["api", "projects"]:
-                project_id, collection = parts[2], parts[3]
-                if collection == "scenes" and method == "POST":
-                    scene = payload.get("scene") if isinstance(payload, dict) else None
-                    if scene is None and isinstance(payload, dict):
-                        scene = payload
-                    return {"scene": service.save_scene(project_id, scene)}, HTTPStatus.CREATED
-                if collection == "tasks":
-                    if method == "GET":
-                        return {"tasks": service.list_tasks(project_id)}, HTTPStatus.OK
-                    if method == "POST":
-                        source = payload.get("source") if isinstance(payload, dict) else None
-                        revision = payload.get("scene_revision") if isinstance(payload, dict) else None
-                        if revision is not None and not isinstance(revision, int):
-                            raise ApiError(400, "invalid_revision", "scene_revision 必须是整数。")
-                        return {
-                            "task": service.create_task(project_id, source, revision)
-                        }, HTTPStatus.ACCEPTED
-                if collection == "results" and method == "GET":
-                    return {"results": service.list_results(project_id)}, HTTPStatus.OK
-
-            if len(parts) == 3 and parts[:2] == ["api", "tasks"] and method == "GET":
-                return {"task": service.get_task(parts[2])}, HTTPStatus.OK
-
-            if len(parts) == 3 and parts[:2] == ["api", "results"] and method == "GET":
-                return {"result": service.get_result(parts[2])}, HTTPStatus.OK
 
             if method not in ("GET", "POST"):
                 raise ApiError(405, "method_not_allowed", "不支持该 HTTP 方法。")
@@ -304,15 +230,15 @@ class ApiServer:
         *,
         host: str = "127.0.0.1",
         port: int = 8000,
-        database_path: str | Path = "data/crowdturb.sqlite3",
+        database_path: str | Path = "data/workbench.sqlite3",
         static_root: Path = WEB_ROOT,
-        seed_demo: bool = True,
         team_fixtures: Path | None = None,
         viewer_root: Path | None = None,
         model_path: Path | None = None,
     ) -> None:
-        self.service = AppService(database_path, seed_demo=seed_demo, team_fixtures=team_fixtures,
-                                  model_path=model_path)
+        if model_path is None or not Path(model_path).is_file():
+            raise ValueError("双层工作台需要本地 STDDN ONNX 权重。")
+        self.service = AppService(database_path, team_fixtures=team_fixtures, model_path=model_path)
         self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
         self.httpd.daemon_threads = True
 
@@ -337,35 +263,34 @@ class ApiServer:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="CrowdTurb system-base server (W1 Mock integration)")
+    parser = argparse.ArgumentParser(description="CrowdTurb double-floor workbench")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--db", default="data/crowdturb.sqlite3")
-    parser.add_argument("--no-demo", action="store_true", help="Do not create the Mock demo project.")
-    parser.add_argument("--team-fixtures", type=Path, help="D checkout root containing examples/ and contracts/.")
+    parser.add_argument("--db", default="data/workbench.sqlite3")
+    parser.add_argument("--team-fixtures", type=Path, help="Repository root containing A scenes and D analysis.")
     parser.add_argument("--viewer-root", type=Path, help="B checkout root containing apps/web/prototype/.")
-    parser.add_argument("--onnx-model", "--stddn-model", dest="stddn_model", type=Path, help="Path to the workbench STDDN ONNX model.")
+    parser.add_argument("--onnx-model", "--stddn-model", dest="stddn_model", type=Path, required=True,
+                        help="Path to the workbench STDDN ONNX model.")
     args = parser.parse_args()
 
-    if args.stddn_model is not None and not args.stddn_model.is_file():
+    if not args.stddn_model.is_file():
         parser.error(f"STDDN 权重文件不存在：{args.stddn_model}")
 
     server = ApiServer(
         host=args.host,
         port=args.port,
         database_path=args.db,
-        seed_demo=not args.no_demo,
         team_fixtures=args.team_fixtures,
         viewer_root=args.viewer_root,
         model_path=args.stddn_model,
     )
-    print(f"CrowdTurb system base: {server.url}")
+    print(f"CrowdTurb workbench: {server.url}")
     print(f"SQLite: {Path(args.db).resolve()}")
-    print("Workbench source: STDDN ONNX" if args.stddn_model else "Workbench source: Mock")
+    print("Workbench source: STDDN ONNX")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping CrowdTurb system base.")
+        print("\nStopping CrowdTurb workbench.")
     finally:
         server.close()
     return 0
