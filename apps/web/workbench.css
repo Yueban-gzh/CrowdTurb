@@ -994,6 +994,12 @@ body.workbench.live-stage #live-apply { margin: 0; }
 }
 
 /* City home: the workbench opens as a four-district isometric city. */
+html.entry-pending body.workbench {
+  background: #080c09;
+}
+html.entry-pending body.workbench > main { visibility: hidden; }
+html.entry-pending body.workbench .city-home { visibility: hidden; }
+
 body.workbench .city-home-button {
   min-height: 30px;
   margin-left: 10px;
@@ -1372,10 +1378,22 @@ body.workbench .city-transition {
   overflow: hidden;
 }
 body.workbench .city-transition[hidden] { display: none !important; }
+body.workbench .city-transition-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #060907;
+  animation: transit-curtain 1100ms cubic-bezier(.22, .7, .2, 1) 80ms both;
+}
+@keyframes transit-curtain {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 body.workbench .city-transition-bar {
   position: absolute;
   left: 0;
   right: 0;
+  z-index: 2;
   height: 7vh;
   background: #060907;
 }

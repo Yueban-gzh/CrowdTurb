@@ -40,6 +40,10 @@ function easeInOut(value) {
   return value < 0.5 ? 4 * value ** 3 : 1 - (-2 * value + 2) ** 3 / 2;
 }
 
+function smoothstep(value) {
+  return value * value * (3 - 2 * value);
+}
+
 function makeGlowTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 96;
@@ -926,43 +930,51 @@ export function createCity(canvas, { onSelect, markerLayer } = {}) {
     }
     transition = true;
     reset();
+
+    const start = new THREE.Vector3(0.12, 1.78, 19.0);
     const finalPosition = positionFor(HOME);
-    const shots = [
-      { t: 0, pos: [0.12, 1.78, 19.0], look: [0.1, 1.48, 1], fov: 58 },
-      { t: 0.16, pos: [0.12, 1.78, 19.0], look: [0.1, 1.48, 1], fov: 58 },
-      { t: 0.36, pos: [0.2, 5.8, 24.6], look: [0.12, 1.15, 18.7], fov: 52 },
-      { t: 0.62, pos: [7.8, 15.2, 21.0], look: [-0.3, 2.0, 3.2], fov: 40 },
-      { t: 0.82, pos: [17.5, 22.2, 23.0], look: [-2.2, 2.4, 0.8], fov: 34 },
-      { t: 1, pos: finalPosition.toArray(), look: framingTarget(HOME).toArray(), fov: 30 },
-    ];
-    const total = 4600;
+    const finalTarget = framingTarget(HOME);
+    const arcLift = THREE.MathUtils.clamp(start.distanceTo(finalPosition) * 0.07, 1.4, 4.0);
+    const horizontalPath = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(start.x, 0, start.z),
+      new THREE.Vector3(start.x, 0, start.z + 5.5),
+      new THREE.Vector3(finalPosition.x, 0, finalPosition.z),
+    );
+    const startTarget = new THREE.Vector3(0.1, 1.55, 0.5);
+    const total = 5600;
+    const hold = 0.06;
     const begin = performance.now();
     const position = new THREE.Vector3();
     const look = new THREE.Vector3();
     let phase = "";
     camera.fov = 58;
     camera.updateProjectionMatrix();
+
     return new Promise((resolve) => {
       function frame(now) {
         const elapsed = now - begin;
         const raw = Math.min(1, elapsed / total);
-        let index = 0;
-        while (index < shots.length - 2 && raw > shots[index + 1].t) index += 1;
-        const from = shots[index];
-        const to = shots[index + 1];
-        const segment = Math.min(1, Math.max(0, (raw - from.t) / (to.t - from.t)));
-        const eased = easeInOut(segment);
-        position.fromArray(from.pos).lerp(new THREE.Vector3().fromArray(to.pos), eased);
-        look.fromArray(from.look).lerp(new THREE.Vector3().fromArray(to.look), eased);
-        if (raw < 0.16) {
-          position.x += Math.sin(elapsed * 0.0011) * 0.035;
-          position.y += Math.sin(elapsed * 0.0021) * 0.012;
-        }
+        const travel = Math.min(1, Math.max(0, (raw - hold) / (1 - hold)));
+        const eased = smoothstep(travel);
+        const ground = horizontalPath.getPoint(eased);
+        position.set(
+          ground.x,
+          THREE.MathUtils.lerp(start.y, finalPosition.y, eased) + Math.sin(Math.PI * eased) * arcLift,
+          ground.z,
+        );
+        look.copy(startTarget).lerp(finalTarget, eased);
+
+        // A small handheld drift that dies away as the camera climbs.
+        const drift = (1 - travel) ** 2;
+        position.x += Math.sin(elapsed * 0.0012) * 0.04 * drift;
+        position.y += Math.sin(elapsed * 0.0021) * 0.015 * drift;
+
         camera.position.copy(position);
         camera.lookAt(look);
-        camera.fov = THREE.MathUtils.lerp(from.fov, to.fov, eased);
+        const fovTravel = smoothstep(Math.min(1, Math.max(0, (travel - 0.16) / 0.84)));
+        camera.fov = THREE.MathUtils.lerp(58, 30, fovTravel);
         camera.updateProjectionMatrix();
-        const nextPhase = raw < 0.18 ? phases[0] : raw < 0.82 ? phases[1] : phases[2];
+        const nextPhase = travel < 0.2 ? phases[0] : travel < 0.84 ? phases[1] : phases[2];
         if (nextPhase !== phase) {
           phase = nextPhase;
           onPhase?.(phase);

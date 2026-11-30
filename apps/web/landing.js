@@ -262,6 +262,19 @@ class FlowField {
   }
 }
 
+// Carry the dark stage through the page change instead of cutting to a white shell.
+for (const link of document.querySelectorAll('a[href^="/workbench"]')) {
+  link.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target && link.target !== "_self") return;
+    if (reduceMotion) return;
+    event.preventDefault();
+    document.body.classList.add("page-leaving");
+    window.setTimeout(() => location.assign(link.href), 250);
+  });
+}
+window.addEventListener("pageshow", () => document.body.classList.remove("page-leaving"));
+
 new FlowField(document.querySelector("#hero-flow"), {
   count: 96,
   dark: true,
