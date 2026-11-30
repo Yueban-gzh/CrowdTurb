@@ -1,6 +1,7 @@
 "use strict";
 
 import { requestLiveWorkbench } from "./workbench-api.js";
+import { createCity } from "./workbench-city.js";
 import { bindSoundToggle, installTactileFeedback, workbenchSound } from "./workbench-sound.js";
 
 const byId = (id) => document.getElementById(id);
@@ -12,6 +13,13 @@ const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
 const draftRequests = new Map();
 const readyEditors = new Set();
 const viewer = byId("viewer");
+const cityHome = byId("city-home");
+const cityCanvas = byId("city-canvas");
+const cityMarkers = byId("city-markers");
+const cityHomeButton = byId("city-home-button");
+const cityTransition = byId("city-transition");
+const cityTransitionTitle = byId("city-transition-title");
+const cityTransitionNote = byId("city-transition-note");
 const stageHud = byId("stage-hud");
 const stageExit = byId("stage-exit");
 const stageClock = byId("stage-clock");
@@ -56,6 +64,8 @@ let replayPose;
 let comparisonPlayback;
 let stageMode = false;
 let stageKind = "REPLAY";
+let city;
+let cityBusy = false;
 const runLabels = {queued: "排队中", running: "评估中", succeeded: "已完成", failed: "失败"};
 
 function setStageMode(value, kind = stageKind) {
@@ -616,6 +626,96 @@ async function editedScene() {
   return {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair};
 }
 
+const cityPhases = {
+  street: ["街头视角", "第一视角 / 城市街道"],
+  rise: ["镜头脱离", "第三人称 / 正在拉升"],
+  city: ["城市总览", "四个功能区已就位"],
+};
+
+function showCityPhase(phase) {
+  const [title, note] = cityPhases[phase] || cityPhases.city;
+  cityTransition.dataset.phase = phase;
+  cityTransitionTitle.textContent = title;
+  cityTransitionNote.textContent = note;
+}
+
+async function openCityHome(animateEnter = false) {
+  if (cityBusy) return;
+  if (liveSession) closeLiveView();
+  cityHome.hidden = false;
+  document.body.classList.add("city-home");
+  document.body.classList.remove("city-ready");
+  cityHomeButton.hidden = true;
+  cityTransition.classList.remove("is-done");
+  try {
+    if (!city) {
+      city = createCity(cityCanvas, { onSelect: enterDistrict, markerLayer: cityMarkers });
+    }
+    city.setActive(true);
+    if (animateEnter) {
+      document.body.classList.add("city-transitioning");
+      cityTransition.hidden = false;
+      showCityPhase("street");
+      await city.startEnterTransition(showCityPhase);
+      cityTransition.classList.add("is-done");
+      await new Promise((resolve) => window.setTimeout(resolve, 560));
+      cityTransition.hidden = true;
+      document.body.classList.remove("city-transitioning");
+    } else {
+      city.reset();
+      cityTransition.hidden = true;
+      document.body.classList.remove("city-transitioning");
+    }
+    cityHome.classList.remove("is-fallback");
+    document.body.classList.add("city-ready");
+  } catch (error) {
+    cityHome.classList.add("is-fallback");
+    status("城市视图不可用", error.message || "WebGL 初始化失败，请直接进入布局。", "error");
+    workbenchSound.error();
+  }
+  await refreshHistory().catch(() => {});
+}
+
+async function enterDistrict(id) {
+  if (!city || cityBusy) return;
+  cityBusy = true;
+  try {
+    await city.focusDistrict(id);
+  } catch {
+    // Keep the district usable even if the camera animation is interrupted.
+  }
+  if (id === "live") {
+    showTab("view");
+  } else if (id === "compare") {
+    showTab("compare");
+    byId("history").open = true;
+    status("方案比较", currentRun ? "选择候选或同屏对比。" : "先评估一个布局，或从运行记录打开一次结果。");
+  } else if (id === "archive") {
+    showTab("edit");
+    byId("history").open = true;
+    status("运行记录", "最近的双层运行保存在右侧记录中。");
+  } else {
+    showTab("edit");
+    status("布局编辑", "修改楼梯或楼层后，评估当前布局。");
+  }
+  cityHomeButton.hidden = false;
+  document.body.classList.remove("city-home");
+  cityHome.classList.add("is-leaving");
+  await new Promise((resolve) => window.setTimeout(resolve, 430));
+  cityHome.hidden = true;
+  cityHome.classList.remove("is-leaving");
+  document.body.classList.remove("city-ready");
+  city.setActive(false);
+  cityBusy = false;
+  if (id === "live") await startOrApplyLive(false);
+}
+
+cityHome.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-district]");
+  if (target) enterDistrict(target.dataset.district);
+});
+cityHomeButton.addEventListener("click", () => openCityHome(false));
+
 async function startOrApplyLive(update) {
   setBusy(true);
   status(update ? "正在校验新布局" : "正在启动实时仿真", "从当前编辑器读取布局。", "running");
@@ -688,6 +788,10 @@ async function start() {
   loadEditors();
   editor.src = "/editor/index.html";
   upperEditor.src = "/editor/index.html";
+  if (!params.get("run") && !params.get("live")) {
+    await openCityHome(params.get("enter") === "1");
+    return;
+  }
   if (params.get("live")) {
     try {
       openLive(await requestLiveWorkbench(params.get("live")));
