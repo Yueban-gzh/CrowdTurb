@@ -24,41 +24,6 @@ def replace_once(source, old, new):
 
 
 def viewer_script(source):
-    source = (
-        'import { loadWorkbenchView, readWorkbenchPose, requestLiveWorkbench } from "./workbench-api.js";\n'
-        'import { buildingProjection, drawBuildingLabels } from "./workbench-building.js";\n'
-        'import { connectLiveViewer } from "./workbench-live.js";\n'
-        + source
-    )
-    source = replace_once(source, "adaptAnalysis, adaptTrajectoryScene", "adaptAnalysis, adaptDerivedField, adaptTrajectoryScene")
-    source = replace_once(
-        source, "  const dataset = DATASETS[datasetId];",
-        """  const liveId = params.get('live');
-  const live = liveId ? await requestLiveWorkbench(liveId) : null;
-  const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = live
-    ? {scene: live.layout, trajectory: {source: live.source, scene_id: live.layout.scene_id,
-      scene_revision: live.layout.scene_revision, frames: [live.frame]}}
-    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
-  document.querySelector('.mock-banner').textContent =
-    live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
-  const dataset = {label: live ? 'CrowdTurb 实时仿真' : 'CrowdTurb 预演',
-    scene: {format: 'bundle'}, playback: {format: 'trajectory'}};""",
-    )
-    source = replace_once(
-        source,
-        """  const [rawScene, rawPlayback, rawAnalysis] = await Promise.all([
-    loadJson(dataset.scene.url),
-    loadJson(dataset.playback.url),
-    dataset.analysis ? loadJson(dataset.analysis.url).catch(() => null) : Promise.resolve(null),
-  ]);
-""",
-        "",
-    )
-    source = replace_once(
-        source,
-        "  const fieldForHeat = playback.kind === 'trajectory'\n    ? trajectoryToField(playback, scene)\n    : playback;",
-        "  const fieldForHeat = adaptDerivedField(field);",
-    )
     return viewer_building_live(viewer_comparison(source))
 
 
@@ -153,7 +118,6 @@ function initPairedPlan(scene, playback, field, analysis, route) {
 
 def viewer_building_live(source):
     changes = (
-        ("? adaptSceneBundle(rawScene)", "? {...adaptSceneBundle(rawScene), building: rawScene.building}"),
         ("  const worldD = ny * dy;", "  const projection = buildingProjection(scene);\n  const worldD = projection?.depth ?? ny * dy;"),
         ("  buildStaticStructure(scene, sceneRoot, exitCells);",
          "  if (projection) projection.structure(sceneRoot, buildStaticStructure);\n"
@@ -162,8 +126,6 @@ def viewer_building_live(source):
         ("  sceneRoot.add(heat);", "  projection?.projectHeat(heat);\n  sceneRoot.add(heat);"),
         ("  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）",
          "  drawBuildingLabels(ctx, scene, srcGrid, ox, oy, cs);\n  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）"),
-        ("  const fieldForHeat = adaptDerivedField(field);",
-         "  const fieldForHeat = live ? trajectoryToField(playback, scene) : adaptDerivedField(field);"),
         ("const dMax = robustDensityMax(scaleSource.frames);",
          "const dMax = live ? Math.max(live.threshold, 1 / (scene.grid.dx * scene.grid.dy)) : robustDensityMax(scaleSource.frames);"),
         ("  init3d(scene, playback, fieldForHeat, dMax, analysis, route, readWorkbenchPose(params));",

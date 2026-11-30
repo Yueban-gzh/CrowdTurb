@@ -5,10 +5,9 @@
 // 新数据格式只改本文件的适配函数，不动渲染与交互代码。
 //
 // 支持的数据形态：
-//   1. W1 旧 Mock：历史适配，仅保留兼容函数；产品入口已移除（格子密度/速度）
-//   2. A 导出：<name>.bundle.json（场景体素化后的 geometry + initial_density）
-//   3. C 输出：trajectory（contracts/trajectory.schema.json，逐人轨迹）
-//   4. D 输出：derived-field（格子密度）+ analysis（指标/序列/热点）
+//   1. A 导出：<name>.bundle.json（场景体素化后的 geometry + initial_density）
+//   2. C 输出：trajectory（contracts/trajectory.schema.json，逐人轨迹）
+//   3. D 输出：derived-field（格子密度）+ analysis（指标/序列/热点）
 //
 // 坐标约定（所有来源一致，来自 contracts/README.md）：
 //   x 右、y 上，米；数组 [iy][ix]，行 y 从小到大；
@@ -71,30 +70,7 @@ function emptyMatrix(ny, nx, fill) {
 // 场景适配
 // ---------------------------------------------------------------------------
 
-// W1 旧格式：contracts/scene.schema.json
-export function adaptLegacyScene(scene) {
-  const grid = gridOf(scene);
-  const walkable = scene.walkable.map((row) => row.map(Boolean));
-  return {
-    sceneId: scene.scene_id,
-    revision: scene.revision,
-    grid,
-    walkable,
-    obstacle: obstacleFromWalkable(walkable),
-    initialDensity: scene.initial_density
-      ? scene.initial_density.map((row) => row.map(Number))
-      : emptyMatrix(grid.ny, grid.nx, 0),
-    exits: (scene.exits || []).map((e) => ({
-      exitId: e.exit_id,
-      cells: e.cells.map(([ix, iy]) => [ix, iy]),
-      widthM: e.width_m ?? null,
-    })),
-    kind: 'legacy-scene',
-    provenance: { source: 'mock', schemaVersion: scene.schema_version },
-  };
-}
-
-// A 导出：tools/export_scene_bundle.py 产出的 scene-bundle
+// A 导出：工作台运行产物中的 scene-bundle
 export function adaptSceneBundle(bundle) {
   const grid = gridOf(bundle);
   const walkable = bundle.walkable.map((row) => row.map(Boolean));
@@ -179,22 +155,7 @@ function deriveExitsFromTrajectory(traj, grid, walkable) {
 // 播放数据适配
 // ---------------------------------------------------------------------------
 
-// W1 旧格式：contracts/field-result.schema.json
-export function adaptLegacyField(field) {
-  return {
-    kind: 'field',
-    source: field.source,
-    sceneId: field.scene_id,
-    sceneRevision: field.scene_revision,
-    frames: field.frames.map((f) => ({
-      timeS: f.time_s,
-      density: f.density.map((row) => row.map(Number)),
-      velocity: f.velocity.map((row) => row.map((v) => [Number(v[0]), Number(v[1])])),
-    })),
-  };
-}
-
-// D 输出：derived-field（格子密度/速度），结构接近旧 field-result
+// D 输出：derived-field（格子密度/速度）
 export function adaptDerivedField(df, sourceLabel) {
   return {
     kind: 'field',
