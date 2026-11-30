@@ -12,7 +12,7 @@
 - `python -m unittest discover -s packages/analysis/tests -v`：39 项通过。
 - `python -m unittest discover -s tests/solver -v`：4 项通过，1 项需外部权重跳过。
 - `python -m unittest discover -s tests/system -v`：9 项通过；设置本地 ONNX 权重时包含真实双层评估、实时会话和随机目的地检查，未设置时只跳过 3 项真实推理用例。
-- `tests/e2e/workbench.mjs`：有真实权重时通过双层评估、楼梯候选、刷新、B 回放和实时随机目的地；无权重时通过双层外壳检查。
+- `tests/e2e/workbench.mjs`：从着陆页进入 `/workbench`；有真实权重时通过双层评估、楼梯候选、刷新、B 回放和实时随机目的地，无权重时通过双层外壳检查。
 
 2026-11-30 之前的 W1、单层和 Mock 证据保留在 [证据目录](evidence/README.md)，只作历史记录，不代表当前产品能力。
 

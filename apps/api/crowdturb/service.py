@@ -82,6 +82,7 @@ class AppService:
             "error": None,
             "scene_name": meta.get("name") or "未命名双层布局",
             "scene_revision": meta.get("revision"),
+            "scene_version": scene.get("version"),
             "views": [],
         }
         self.store.save_run(record, {"scene": scene, "views": {}})
@@ -124,15 +125,11 @@ class AppService:
         })
 
     def list_previews(self) -> list[dict]:
-        records = []
-        for run in self.store.list_runs():
-            if not _is_workbench(run):
-                continue
-            stored = self.store.get_run(run["run_id"])
-            if stored is None or stored[1].get("scene", {}).get("version") != BUILDING_VERSION:
-                continue
-            records.append({"status": "succeeded", "error": None, **run})
-        return records
+        return [
+            {"status": "succeeded", "error": None, **run}
+            for run in self.store.list_runs()
+            if _is_workbench(run) and run.get("scene_version") == BUILDING_VERSION
+        ]
 
     def get_preview(self, run_id: str) -> tuple[dict, dict]:
         run = self.store.get_run(run_id)

@@ -19,9 +19,14 @@ WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 STATIC_FILES = {
-    "/": ("workbench.html", "text/html; charset=utf-8"),
-    "/index.html": ("workbench.html", "text/html; charset=utf-8"),
+    "/": ("landing.html", "text/html; charset=utf-8"),
+    "/index.html": ("landing.html", "text/html; charset=utf-8"),
+    "/landing": ("landing.html", "text/html; charset=utf-8"),
+    "/landing.html": ("landing.html", "text/html; charset=utf-8"),
+    "/landing.css": ("landing.css", "text/css; charset=utf-8"),
+    "/landing.js": ("landing.js", "text/javascript; charset=utf-8"),
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
+    "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
     "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
     "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),

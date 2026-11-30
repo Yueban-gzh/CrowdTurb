@@ -51,7 +51,9 @@ try {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto(address);
-
+  await page.getByRole("heading", {name: /让每一层/}).waitFor();
+  await page.getByRole("link", {name: /进入工作台/}).first().click();
+  await page.waitForURL("**/workbench");
   await page.getByText("双层展厅", {exact: false}).waitFor();
   assert.equal(await page.locator("#layout-mode").count(), 0, "single/double switch must be removed");
   assert.equal(await page.locator("#parameter").count(), 0, "single-floor parameter selector must be removed");
@@ -75,7 +77,7 @@ try {
     const accepted = await queued;
     assert.equal(accepted.status(), 202);
     const {run} = await accepted.json();
-    await page.waitForURL(`**/?run=${run.run_id}`, {timeout: 120000});
+    await page.waitForURL(`**/workbench?run=${run.run_id}`, {timeout: 120000});
     await page.getByRole("heading", {name: "ONNX 评估完成"}).waitFor({timeout: 120000});
     const saved = await (await page.request.get(`/api/workbench/runs/${run.run_id}`)).json();
     assert.equal(saved.scene.stair.width_m, 2.5);

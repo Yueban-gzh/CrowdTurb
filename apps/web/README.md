@@ -6,12 +6,13 @@
 
 | 路径 | 负责人 | 内容 |
 | --- | --- | --- |
-| `/`、`/workbench` | E | 双层工作台：楼层编辑、楼梯、评估、实时会话、方案比较 |
+| `/` | E | 双层人流沙盘着陆页：场景化介绍、实时目的地与工作台入口 |
+| `/workbench` | E | 双层工作台：楼层编辑、楼梯、评估、实时会话、方案比较 |
 | `/editor/index.html` | A | 嵌入工作台的楼层场景编辑器；两楼共用同一编辑器 |
 | `/viewer/index.html` | B | 双层 3D / 2D 回放；由工作台按 `run` 或 `live` 加载 |
 | `scene-config/editor/editor.html` | A | A 的独立编辑器；仍用于楼层场景模板 |
 
-工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
+着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench`。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
 
 ## A：楼层场景与编辑
 

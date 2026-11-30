@@ -12,7 +12,8 @@ export async function loadWorkbenchView(runId, view = "baseline") {
   if (manifest.schema_version !== "1.0.0" || manifest.run_id !== runId || manifest.view !== view) {
     throw new Error("回放清单与所选运行不一致。");
   }
-  const names = ["scene", "trajectory", "field", "analysis"];
+  const names = ["scene", "trajectory", "analysis"];
+  if (manifest.artifacts.field) names.push("field");
   if (manifest.artifacts.route) names.push("route");
   const values = await Promise.all(names.map((name) => read(manifest.artifacts[name])));
   return {manifest, ...Object.fromEntries(names.map((name, index) => [name, values[index]]))};

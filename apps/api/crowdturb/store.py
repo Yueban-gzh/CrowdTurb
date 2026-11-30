@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import OrderedDict
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._runs: OrderedDict[str, tuple[dict, dict]] = OrderedDict()
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -40,6 +42,7 @@ class Store:
             )
 
     def save_run(self, record: dict, artifacts: dict) -> None:
+        self._runs.pop(record["run_id"], None)
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 "INSERT INTO review_runs VALUES (?, ?, ?, ?)",
@@ -54,6 +57,7 @@ class Store:
         return [json.loads(row["record_json"]) for row in rows]
 
     def update_run(self, record: dict, artifacts: dict | None = None) -> None:
+        self._runs.pop(record["run_id"], None)
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
@@ -64,10 +68,18 @@ class Store:
             )
 
     def get_run(self, run_id: str) -> tuple[dict, dict] | None:
+        cached = self._runs.get(run_id)
+        if cached is not None:
+            self._runs.move_to_end(run_id)
+            return cached
         with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT record_json, artifacts_json FROM review_runs WHERE run_id = ?", (run_id,)
             ).fetchone()
         if row is None:
             return None
-        return json.loads(row["record_json"]), json.loads(row["artifacts_json"])
+        result = json.loads(row["record_json"]), json.loads(row["artifacts_json"])
+        self._runs[run_id] = result
+        while len(self._runs) > 4:
+            self._runs.popitem(last=False)
+        return result

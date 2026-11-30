@@ -26,7 +26,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe tools/start_workbench.py
 ```
 
-打开 `http://127.0.0.1:8770`，默认数据库为 `data/workbench.sqlite3`。启动器默认读取 `data/models/eth-hotel-joint.onnx`；没有权重时必须用 `--onnx-model "<本地 ONNX 路径>"` 指定，否则拒绝启动。模型权重不入库。
+打开 `http://127.0.0.1:8770` 进入着陆页，点「进入工作台」或直接访问 `/workbench`。默认数据库为 `data/workbench.sqlite3`。启动器默认读取 `data/models/eth-hotel-joint.onnx`；没有权重时必须用 `--onnx-model "<本地 ONNX 路径>"` 指定，否则拒绝启动。模型权重不入库。
 
 ## 本地检查
 

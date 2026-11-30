@@ -129,12 +129,13 @@ def build_building_preview(scene, load_layout, simulate):
             initial_agents=agents, seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
             connections=layout["connections"],
         ))
-        field, analysis = analyze(trajectory, threshold, basis)
+        _, analysis = analyze(trajectory, threshold, basis)
         bundle = {"schema_version": "1.0.0", "scene_id": trajectory["scene_id"], "scene_revision": revision,
                   "grid": layout["grid"], "walkable": layout["walkable"], "initial_density": layout["density"],
                   "exits": layout["exits"], "building": layout["building"],
                   "provenance": {"input_hash": input_hash, "mask_hash": mask_hash}}
-        return {"scene": bundle, "trajectory": trajectory, "field": field, "analysis": analysis}
+        # The viewer derives display heat from the trajectory; D's metrics stay authoritative.
+        return {"scene": bundle, "trajectory": trajectory, "analysis": analysis}
 
     views = {"baseline": artifacts(baseline, "baseline")}
     metrics = views["baseline"]["analysis"]["metrics"]
