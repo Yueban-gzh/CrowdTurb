@@ -1,9 +1,25 @@
-"""Build a real-time double-floor scene from validated A layouts."""
+"""Build a real-time double-floor scene with walkable destinations."""
 
 import math
 
 from .building_workbench import BUILDING_VERSION, _layout
 from .simulation_input import initial_agents
+
+
+def _nearest_walkable(raster, point):
+    walkable = raster["walkable"]
+    ny, nx = walkable.shape
+    ix = min(max(int(point[0] / raster["res"]), 0), nx - 1)
+    iy = min(max(int(point[1] / raster["res"]), 0), ny - 1)
+    for radius in range(0, 8):
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                if max(abs(dx), abs(dy)) != radius:
+                    continue
+                x, y = ix + dx, iy + dy
+                if 0 <= x < nx and 0 <= y < ny and walkable[y][x]:
+                    return [x, y]
+    return None
 
 
 def prepare_live_layout(raw, load_layout):
@@ -37,7 +53,8 @@ def prepare_live_layout(raw, load_layout):
     if len(lanes) < 2:
         raise ValueError("双向楼梯至少需要两列通行栅格，请增大楼梯宽度或减小栅格尺寸。")
     split = len(lanes) // 2
-    exit_routes = [exits_for(level, offset) for level, offset in enumerate(offsets)]
+    # Only the lower floor has external exits; the upper floor uses the stairs.
+    exit_routes = [exits_for(0, offsets[0])]
     connections = [[list(a), list(b)] for a, b in layout["connections"].items()]
     route_lanes = [lanes[split:], lanes[:split]]
     raw = {"version": BUILDING_VERSION, "meta": {"name": "双层展厅"}, "floors": floors,
@@ -45,19 +62,55 @@ def prepare_live_layout(raw, load_layout):
     grid, walkable, density = (layout[key] for key in ("grid", "walkable", "density"))
     bundle = {"building": building}
 
+    destinations = []
+    used_cells = {0: set(), 1: set()}
+
+    def add_destination(level, identifier, label, kind, cell):
+        if cell is None:
+            return
+        x, y = cell
+        if not (0 <= x < rasters[level]["Nx"] and 0 <= y < rasters[level]["Ny"]):
+            return
+        if not rasters[level]["walkable"][y][x] or (x, y) in used_cells[level]:
+            return
+        used_cells[level].add((x, y))
+        destinations.append({
+            "id": f"F{level + 1}-{identifier}", "label": label, "kind": kind,
+            "floor": level, "cell": [int(x), int(y) + offsets[level]],
+        })
+
+    def add_area(level, identifier, label, kind, center, spread=1.5):
+        for suffix, (dx, dy) in enumerate(((0, 0), (spread, 0), (-spread, 0), (0, spread), (0, -spread))):
+            add_destination(level, f"{identifier}-{suffix}", label, kind,
+                            _nearest_walkable(rasters[level], [center[0] + dx, center[1] + dy]))
+
+    for level, (floor, raster) in enumerate(zip(floors, rasters)):
+        if level == 0:
+            for exit_id, cells in sorted(raster["exit_cells"].items()):
+                add_destination(level, exit_id, exit_id, "exit", cells[len(cells) // 2])
+        for facility in floor["geometry"].get("facilities", []):
+            add_area(level, facility["id"], facility.get("name", facility["id"]), "facility",
+                     facility["center"])
+        for zone in floor["crowd"]["zones"]:
+            polygon = zone["polygon"]
+            center = [sum(point[0] for point in polygon) / len(polygon),
+                      sum(point[1] for point in polygon) / len(polygon)]
+            add_area(level, zone["id"], zone.get("name", zone["id"]), "zone", center)
+    if not destinations:
+        raise ValueError("实时仿真没有可用的目的地。")
+
     openings = []
     agents = []
     for level, (floor, raster, offset) in enumerate(zip(floors, rasters, offsets)):
-        route = 1 - level
         people = sum(zone["count"] for zone in floor["crowd"]["zones"])
         for agent in initial_agents(raster, people, id_prefix=f"F{level + 1}"):
             agent["position_m"][1] += offset * resolution
-            agents.append({**agent, "route": route})
+            agents.append({**agent, "floor": level, "route": destinations[0]["id"]})
         openings.append([[int(x), int(y) + offset] for y, x in np.argwhere(raster["rho0"] > 0)])
 
     bundle.update(schema_version="1.0.0", scene_id="workbench-live", scene_revision=1,
                   grid=grid, walkable=walkable, initial_density=density,
                   exits=[item for route in exit_routes for item in route])
     return {"scene": raw, "bundle": bundle, "speed": speed, "threshold": threshold,
-            "agents": agents, "openings": openings, "routes": exit_routes,
+            "agents": agents, "openings": openings, "destinations": destinations,
             "connections": connections, "stair_rows": list(stair_rows), "route_lanes": route_lanes}

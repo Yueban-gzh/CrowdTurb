@@ -20,6 +20,7 @@ class LiveSession:
     crowd: object
     dt: float
     capacity: int
+    seed: int
     lock: Lock = field(default_factory=Lock)
     version: int = 1
     layout_version: int = 1
@@ -29,7 +30,7 @@ class LiveSession:
     def snapshot(self, *, include_layout=False):
         payload = {"schema_version": "1.0.0", "live_id": self.identifier, "source": "stddn",
                    "model_sha256": self.crowd.model.model_sha256, "version": self.version,
-                   "layout_version": self.layout_version,
+                   "layout_version": self.layout_version, "seed": self.seed,
                    "dt": self.dt, "capacity": self.capacity, "running": self.running,
                    "rates": self.crowd.rates, "frame": self.crowd.frame()}
         if include_layout:
@@ -76,12 +77,13 @@ class LiveWorkbench:
         model = self._load_model()
         from packages.solver.live import DT, MAX_PEOPLE, LiveCrowd
 
+        seed = uuid4().int & 0xFFFFFFFF
         try:
-            crowd = LiveCrowd(model, definition, rates=payload.get("rates"))
+            crowd = LiveCrowd(model, definition, rates=payload.get("rates"), seed=seed)
         except ValueError as error:
             raise ApiError(422, "invalid_live_scene", str(error)) from error
         identifier = uuid4().hex
-        session = LiveSession(identifier, crowd, DT, MAX_PEOPLE)
+        session = LiveSession(identifier, crowd, DT, MAX_PEOPLE, seed)
         with self._lock:
             self._prune(monotonic())
             self._sessions[identifier] = session, monotonic()

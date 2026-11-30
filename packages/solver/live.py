@@ -1,6 +1,7 @@
 """Incremental STDDN motion, arrivals and cross-floor transfers."""
 
 from itertools import cycle, islice
+import random
 
 import numpy as np
 
@@ -28,22 +29,47 @@ class LiveLayout:
             self.sections.append((start, start + self.stair["rows"]))
 
         self.routes = {}
+        self.routes_by_floor = {0: [], 1: []}
+        self.destinations = {item["id"]: item for item in definition["destinations"]}
         connections = [(tuple(a), tuple(b)) for a, b in definition["connections"]]
-        for destination, exits in enumerate(definition["routes"]):
+        for identifier, destination in self.destinations.items():
             allowed = self.bundle["walkable"]
-            lanes = set(definition["route_lanes"][destination])
+            lanes = set(definition["route_lanes"][destination["floor"]])
             if self.stair:
                 allowed = allowed.copy()
                 for y in definition["stair_rows"]:
                     allowed[y] = [free and x in lanes for x, free in enumerate(allowed[y])]
-            self.routes[destination] = Navigation(allowed, grid,
-                                                  {item["exit_id"]: item["cells"] for item in exits},
-                                                  {a: b for a, b in connections if a[0] in lanes})
+            route = Navigation(allowed, grid, {identifier: [destination["cell"]]},
+                               {a: b for a, b in connections if a[0] in lanes})
+            route.destination = destination
+            route.is_exit = destination["kind"] == "exit"
+            if not route.is_exit:
+                # A waypoint route stops at the destination instead of emitting an exit event.
+                route.exits = {}
+            self.routes[identifier] = route
+            self.routes_by_floor.setdefault(destination["floor"], []).append(identifier)
         self.sources = []
         for floor, cells in enumerate(definition["openings"]):
-            route_id = 1 - floor if self.stair else 0
+            route_id = self.routes_by_floor[floor][0]
             route = self.routes[route_id]
             self.sources.append([route.center(tuple(cell)) for cell in cells if tuple(cell) in route.next_cell])
+
+    def pick_route(self, floor, rng, exclude=None):
+        same_floor = [key for key in self.routes_by_floor.get(floor, []) if key != exclude]
+        # Upper-floor people may go down to the external exit; lower-floor people stay downstairs.
+        other_floors = [key for key, item in self.destinations.items()
+                        if floor == 1 and item["floor"] == 0 and item["kind"] == "exit" and key != exclude]
+        candidates = same_floor
+        if other_floors and rng.random() < 0.2:
+            candidates = same_floor + other_floors
+        if not candidates:
+            candidates = [key for key in self.routes if key != exclude] or list(self.routes)
+        return rng.choice(candidates)
+
+    def pick_exit(self, floor, rng, exclude=None):
+        exits = [key for key, item in self.destinations.items()
+                 if item["kind"] == "exit" and key != exclude]
+        return rng.choice(exits) if exits else self.pick_route(floor, rng, exclude)
 
     def zone(self, position):
         row = position[1] / self.dy
@@ -60,8 +86,10 @@ class LiveLayout:
 
 
 class LiveCrowd:
-    def __init__(self, model, definition, rates=None):
+    def __init__(self, model, definition, rates=None, seed=0):
         self.model = model
+        self.seed = seed
+        self.random = random.Random(seed)
         self.layout = LiveLayout(definition)
         if rates is None:
             rates = [rate if source else 0 for rate, source in zip(DEFAULT_RATES, self.layout.sources)]
@@ -69,16 +97,19 @@ class LiveCrowd:
         self.reset()
 
     def reset(self):
+        self.random = random.Random(self.seed)
         layout = self.layout
         agents = layout.definition["agents"]
         if len(agents) > MAX_PEOPLE:
             raise ValueError(f"实时仿真最多支持 {MAX_PEOPLE} 名同时在场的行人。")
         motion = CrowdMotion(self.model, layout.routes, layout.radius)
         for agent in agents:
-            route = layout.routes[agent["route"]]
+            floor = agent.get("floor", 0)
+            route_id = layout.pick_route(floor, self.random)
+            route = layout.routes[route_id]
             if route.cell(agent["position_m"]) not in route.next_cell:
-                raise ValueError("人群区域与目标出口不连通，请检查楼梯与布局。")
-            motion.admit(agent["agent_id"], agent["position_m"], agent["velocity_mps"], agent["route"], layout.speed)
+                raise ValueError("人群区域与目标目的地不连通，请检查楼梯与布局。")
+            motion.admit(agent["agent_id"], agent["position_m"], agent["velocity_mps"], route_id, layout.speed)
         self.motion = motion
         self.tick = 0
         self.entered = len(agents)
@@ -86,6 +117,7 @@ class LiveCrowd:
         self.crossings = [0] * len(self.rates)
         self.credit = [0.0] * len(self.rates)
         self.next_source = [0] * len(self.rates)
+        self.visits = {}
 
     def set_rates(self, values):
         self.rates = self.layout.normalize_rates(values)
@@ -124,6 +156,11 @@ class LiveCrowd:
         self.motion.routes = layout.routes
         self.motion.radius = layout.radius
         self.motion.speeds[:] = layout.speed
+        for index, (position, route_id) in enumerate(zip(self.motion.state[:, :2], self.motion.route_ids)):
+            if route_id in layout.routes:
+                continue
+            floor = layout.zone(position)
+            self.motion.route_ids[index] = layout.pick_route(floor if floor is not None else 0, self.random)
         self.layout = layout
         self.next_source = [0] * len(self.rates)
 
@@ -139,11 +176,34 @@ class LiveCrowd:
                 distances = np.linalg.norm(self.motion.state[:, :2] - point, axis=1)
                 if np.all(distances >= layout.radius * 2):
                     self.entered += 1
-                    route_id = 1 - floor if layout.stair else 0
+                    route_id = layout.pick_route(floor, self.random)
                     self.motion.admit(f"live-{self.entered}", point, (0, 0), route_id, layout.speed)
                     self.credit[floor] -= 1
                     break
             self.next_source[floor] = start + 1
+
+    def _retarget(self):
+        if not self.motion.ids:
+            return
+        for index, route_id in enumerate(list(self.motion.route_ids)):
+            route = self.layout.routes.get(route_id)
+            if route is None or route.is_exit:
+                continue
+            destination = route.destination
+            point = self.motion.state[index, :2]
+            center = route.center(tuple(destination["cell"]))
+            if (route.cell(point) == tuple(destination["cell"])
+                    or np.linalg.norm(point - center) <= max(route.dx, route.dy) * 0.9):
+                floor = self.layout.zone(point)
+                if floor not in (0, 1):
+                    floor = destination["floor"]
+                agent_id = self.motion.ids[index]
+                visits = self.visits.get(agent_id, 0) + 1
+                self.visits[agent_id] = visits
+                self.motion.route_ids[index] = (
+                    self.layout.pick_exit(floor, self.random, exclude=route_id) if visits >= 2
+                    else self.layout.pick_route(floor, self.random, exclude=route_id)
+                )
 
     def advance(self):
         time = round((self.tick + 1) * DT, 8)
@@ -154,10 +214,15 @@ class LiveCrowd:
             floor = self.layout.zone(destination)
             if self.layout.zone(start) == 2 and floor in (0, 1):
                 self.crossings[floor] += 1
+        self._retarget()
         self._admit()
 
     def frame(self):
         frame = self.motion.frame(round(self.tick * DT, 8))
+        for agent, route_id in zip(frame["agents"], self.motion.route_ids):
+            destination = self.layout.destinations.get(route_id)
+            if destination:
+                agent["destination"] = destination["label"]
         counts = [0] * len(self.layout.sections)
         for agent in frame["agents"]:
             zone = self.layout.zone(agent["position_m"])
