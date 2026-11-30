@@ -38,6 +38,8 @@ python -m unittest discover -s tests/system -v
 
 For the double-floor workbench, also start `python tools/start_workbench.py --onnx-model "<local ONNX>"` and verify the relevant user-visible flow. A file existing, a Schema passing, or a screenshot alone is not product acceptance.
 
+Before changing a running workbench, stop the service first. After the change, restart it and verify the relevant user-visible flow; do not leave a stale server process serving old code.
+
 ## AI assistance
 
 - AI-generated changes are drafts. The person submitting them remains responsible for correctness, scope, licensing, and review.
