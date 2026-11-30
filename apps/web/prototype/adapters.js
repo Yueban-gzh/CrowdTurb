@@ -5,7 +5,7 @@
 // 新数据格式只改本文件的适配函数，不动渲染与交互代码。
 //
 // 支持的数据形态：
-//   1. W1 旧 Mock：scene.mock.json + field.mock.json（格子密度/速度）
+//   1. W1 旧 Mock：历史适配，仅保留兼容函数；产品入口已移除（格子密度/速度）
 //   2. A 导出：<name>.bundle.json（场景体素化后的 geometry + initial_density）
 //   3. C 输出：trajectory（contracts/trajectory.schema.json，逐人轨迹）
 //   4. D 输出：derived-field（格子密度）+ analysis（指标/序列/热点）
