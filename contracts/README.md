@@ -5,7 +5,7 @@
 ## 轨迹、聚合场与分析
 
 - [trajectory.schema.json](trajectory.schema.json)：`0.2.0`，固定初始人群的逐人轨迹、退出事件、网格、模型哈希与运行设置。
-- [derived-field.schema.json](derived-field.schema.json)：`0.3.0`，从轨迹聚合的密度 / 速度场。
+- [derived-field.schema.json](derived-field.schema.json)：`0.3.0`，从轨迹聚合的密度 / 速度场；D CLI 可输出，工作台 viewer 直接从轨迹生成显示热力。
 - [analysis.schema.json](analysis.schema.json)：`0.3.0`，指标、时间序列和热点。
 - [comparison.schema.json](comparison.schema.json)：`0.1.0`，候选状态、可比性检查和比较结果。
 - [trajectory-analysis.md](trajectory-analysis.md)：轨迹、聚合与分析的语义约定。

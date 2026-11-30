@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="CrowdTurb 双层人流沙盘：把场馆、楼梯和人群放进一个可操作的实时仿真场。">
+  <title>CrowdTurb — 双层人流沙盘</title>
+  <link rel="stylesheet" href="/landing.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <a class="brand" href="#top" aria-label="CrowdTurb 首页">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="brand-word">CROWDTURB</span>
+      <span class="brand-sub">DOUBLE-FLOOR / STDDN</span>
+    </a>
+    <nav class="scene-nav" aria-label="场景导航">
+      <a href="#scene-flow"><span>01</span> FLOW</a>
+      <a href="#scene-stair"><span>02</span> STAIR</a>
+      <a href="#scene-live"><span>03</span> LIVE</a>
+      <a href="#scene-compare"><span>04</span> COMPARE</a>
+      <a href="#scene-enter"><span>05</span> ENTER</a>
+    </nav>
+    <a class="nav-cta" href="/workbench">进入工作台 <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero" aria-labelledby="hero-title">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> INDIVIDUAL SIMULATION / 2026</p>
+          <h1 id="hero-title" class="hero-title">
+            <span>让每一层</span>
+            <span class="hero-title-accent">人流</span>
+            <span>成为可见的</span>
+            <span class="hero-title-serif">路径。</span>
+          </h1>
+          <p class="hero-lede">CrowdTurb 把双层场馆、楼梯与人群放进一个可操作的实时沙盘。每一次推理、每一次转向、每一次离场，都有迹可循。</p>
+          <div class="hero-actions">
+            <a class="button button--acid" href="/workbench">进入工作台 <span aria-hidden="true">↗</span></a>
+            <a class="button button--ghost" href="#scene-live">看实时沙盘</a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>FLOORS</dt><dd>02</dd></div>
+            <div><dt>TICK</dt><dd>0.08<small>s</small></dd></div>
+            <div><dt>CAPACITY</dt><dd>120</dd></div>
+            <div><dt>FLOW</dt><dd>45<small>°</small></dd></div>
+          </dl>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="visual-topline"><span>SECTION / 01—02</span><span>LIVE FIELD</span></div>
+          <canvas id="hero-flow" class="hero-canvas"></canvas>
+          <svg class="building" viewBox="0 0 820 760" focusable="false">
+            <g class="building-grid">
+              <path d="M40 620H780M40 540H780M40 460H780M40 380H780M40 300H780"/>
+              <path d="M110 260V680M230 220V640M350 180V600M470 140V560M590 100V520M710 60V480"/>
+            </g>
+            <polygon class="building-slab building-slab--lower" points="92,560 610,560 730,500 212,500"/>
+            <polygon class="building-slab building-slab--upper" points="92,390 610,390 730,330 212,330"/>
+            <path class="building-wall" d="M92 390V560M610 390V560M730 330V500M212 330V500M92 390L212 330M610 390L730 330"/>
+            <path class="building-wall building-wall--soft" d="M92 560L212 500H730M92 390L212 330H730"/>
+            <path class="building-stair" d="M560 520V500H590V480H620V460H650V440H680V420H710V400"/>
+            <path class="building-gate" d="M686 500V444H736V500"/>
+            <path class="building-gate building-gate--glow" d="M694 496V452H728V496"/>
+            <g class="building-labels">
+              <text x="222" y="356">L2 / UPPER</text>
+              <text x="222" y="526">L1 / LOWER</text>
+              <text x="742" y="474">EXIT</text>
+            </g>
+            <g class="building-dots">
+              <circle r="4"><animateMotion dur="7s" repeatCount="indefinite" path="M160 540 L560 540 L686 500"/></circle>
+              <circle r="3"><animateMotion dur="9s" begin="-2s" repeatCount="indefinite" path="M250 520 L560 520 L610 500"/></circle>
+              <circle r="5"><animateMotion dur="8s" begin="-4s" repeatCount="indefinite" path="M300 370 L620 370 L680 345"/></circle>
+              <circle r="3"><animateMotion dur="6.5s" begin="-1s" repeatCount="indefinite" path="M180 380 L480 380 L560 400 L610 440"/></circle>
+              <circle r="4"><animateMotion dur="10s" begin="-5s" repeatCount="indefinite" path="M380 540 L620 540 L700 500"/></circle>
+              <circle r="3"><animateMotion dur="8.5s" begin="-3s" repeatCount="indefinite" path="M420 350 L640 350 L700 330"/></circle>
+            </g>
+            <g class="building-rings">
+              <circle cx="410" cy="430" r="210"/>
+              <circle cx="410" cy="430" r="250"/>
+              <circle cx="410" cy="430" r="290"/>
+            </g>
+          </svg>
+          <div class="visual-bottomline"><span>FIELD NOTE / 8×12</span><span>STDDN / ONNX</span></div>
+        </div>
+      </div>
+
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>DOUBLE FLOOR</span><span>STDDN</span><span>0.08S TICK</span><span>45° FLOW</span><span>LIVE DESTINATIONS</span><span>ONNX / CPU</span>
+          <span>DOUBLE FLOOR</span><span>STDDN</span><span>0.08S TICK</span><span>45° FLOW</span><span>LIVE DESTINATIONS</span><span>ONNX / CPU</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="scene-flow" class="scene scene--bone" data-scene="flow" aria-labelledby="flow-title">
+      <div class="scene-head reveal">
+        <p class="scene-index" aria-hidden="true">01</p>
+        <div class="scene-heading">
+          <p class="kicker">FLOW FIELD / 轨迹</p>
+          <h2 id="flow-title">人流不是一条线，<br><em>是一张场。</em></h2>
+        </div>
+        <p class="scene-note">场里有方向、密度和犹豫。把每一个个体画出来，才能看见通道在哪里变窄。</p>
+      </div>
+      <div class="scene-body scene-body--split">
+        <div class="scene-copy reveal">
+          <p class="lede">不是把人群平均成一片颜色，而是保留每一个人的位置、速度和目标。</p>
+          <p>STDDN 每 0.08 秒推进一次，个体在场馆里寻找出口、绕开障碍、穿过楼梯。轨迹叠加后，才成为可解释的密度与拥堵。</p>
+          <ul class="data-list">
+            <li><span>TRACE</span><strong>096</strong><small>条流线</small></li>
+            <li><span>VECTOR</span><strong>45°</strong><small>斜向通行</small></li>
+            <li><span>TICK</span><strong>0.08s</strong><small>推理步进</small></li>
+          </ul>
+        </div>
+        <div class="canvas-panel reveal" aria-label="人流流场可视化">
+          <canvas id="flow-canvas"></canvas>
+          <div class="panel-hud"><span>LIVE VECTOR FIELD</span><span>POINTER = PRESSURE</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="scene-stair" class="scene scene--green" data-scene="stair" aria-labelledby="stair-title">
+      <div class="scene-head reveal">
+        <p class="scene-index" aria-hidden="true">02</p>
+        <div class="scene-heading">
+          <p class="kicker">STAIR / 双层之间</p>
+          <h2 id="stair-title">两层之间，<br><em>只有一段楼梯。</em></h2>
+        </div>
+        <p class="scene-note">跨层不是换一张图。ID、速度、目标和在场状态，都要沿着楼梯继续。</p>
+      </div>
+      <div class="scene-body scene-body--split scene-body--reverse">
+        <div class="stair-stage reveal" aria-label="双层楼梯与人流示意">
+          <svg class="stair-svg" viewBox="0 0 900 620" focusable="false" aria-hidden="true">
+            <g class="stair-grid">
+              <path d="M60 540H840M60 460H840M60 380H840M60 300H840M60 220H840"/>
+              <path d="M100 180V580M220 140V540M340 100V500M460 60V460M580 20V420M700 -20V380M820 -60V340"/>
+            </g>
+            <polygon class="stair-slab stair-slab--lower" points="90,470 570,470 760,380 280,380"/>
+            <polygon class="stair-slab stair-slab--upper" points="90,300 570,300 760,210 280,210"/>
+            <path class="stair-wall" d="M90 300V470M570 300V470M760 210V380M280 210V380M90 300L280 210M570 300L760 210"/>
+            <path class="stair-steps" d="M560 450V430H590V410H620V390H650V370H680V350H710V330H740V310H760"/>
+            <path class="stair-flow" d="M180 440H520L560 450V430H590V410H620V390H650V370H680V350H710V330H740V310H760V250"/>
+            <circle class="stair-dot stair-dot--a" r="5"><animateMotion dur="8s" repeatCount="indefinite" path="M160 440H520L560 450V430H590V410H620V390H650V370H680V350H710V330H740V310H760V250H760"/></circle>
+            <circle class="stair-dot stair-dot--b" r="4"><animateMotion dur="10s" begin="-3s" repeatCount="indefinite" path="M320 250H600L650 270V330H600V350H560V380H500V410H430V440H320"/></circle>
+            <circle class="stair-dot stair-dot--c" r="3"><animateMotion dur="6s" begin="-1s" repeatCount="indefinite" path="M120 440H480L560 450V430H620V410H680V390H740V360H760V300"/></circle>
+            <g class="stair-labels">
+              <text x="300" y="250">L2 / UPPER</text>
+              <text x="300" y="420">L1 / LOWER</text>
+              <text x="778" y="272">EXIT</text>
+            </g>
+          </svg>
+        </div>
+        <div class="scene-copy reveal">
+          <p class="lede">二楼的人群沿着楼梯下行，一楼的人群在场内移动。出口只有一个，路径却不止一条。</p>
+          <p>实时会话里，每个人会随机获得展台、人群区或出口作为目的地；到达之后换下一个点。人不会永远停在同一个地方。</p>
+          <div class="pill-row">
+            <span>02 FLOORS</span><span>01 STAIR</span><span>45° DESCENT</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="scene-live" class="scene scene--ink" data-scene="live" aria-labelledby="live-title">
+      <div class="scene-head reveal">
+        <p class="scene-index" aria-hidden="true">03</p>
+        <div class="scene-heading">
+          <p class="kicker">LIVE / 实时沙盘</p>
+          <h2 id="live-title">演练不是播放，<br><em>是现在进行时。</em></h2>
+        </div>
+        <p class="scene-note">暂停、继续、调流量、改楼梯。界面上的每一帧，都来自同一次会话。</p>
+      </div>
+      <div class="console reveal">
+        <div class="console-top"><span><i class="live-dot" aria-hidden="true"></i> LIVE SESSION / 045</span><span>STDDN · ONNX · CPU</span></div>
+        <div class="console-grid">
+          <div class="metric"><span class="metric-label">在场</span><strong data-count="96">0</strong><small>people</small></div>
+          <div class="metric"><span class="metric-label">楼梯</span><strong data-count="12">0</strong><small>in transit</small></div>
+          <div class="metric"><span class="metric-label">累计离场</span><strong data-count="48">0</strong><small>exited</small></div>
+          <div class="metric metric--accent"><span class="metric-label">步进</span><strong>0.08</strong><small>seconds</small></div>
+        </div>
+        <div class="destination-strip">
+          <span class="destination-label">DESTINATION</span>
+          <span class="destination-chip">出口 E1</span>
+          <span class="destination-chip">展台 F1</span>
+          <span class="destination-chip">人群区 Z1</span>
+          <span class="destination-chip destination-chip--muted">到达后换点</span>
+        </div>
+        <div class="bars" aria-hidden="true">
+          <span class="bar bar-1"></span><span class="bar bar-2"></span><span class="bar bar-3"></span><span class="bar bar-4"></span>
+          <span class="bar bar-5"></span><span class="bar bar-6"></span><span class="bar bar-7"></span><span class="bar bar-8"></span>
+          <span class="bar bar-9"></span><span class="bar bar-10"></span><span class="bar bar-11"></span><span class="bar bar-12"></span>
+        </div>
+        <div class="console-bottom"><span>FLOOR 01 / 02</span><span>FLOW 45°</span><span>SEED / RECORDED</span></div>
+      </div>
+    </section>
+
+    <section id="scene-compare" class="scene scene--bone" data-scene="compare" aria-labelledby="compare-title">
+      <div class="scene-head reveal">
+        <p class="scene-index" aria-hidden="true">04</p>
+        <div class="scene-heading">
+          <p class="kicker">COMPARE / 同条件对照</p>
+          <h2 id="compare-title">只改一个变量，<br><em>其余全部锁定。</em></h2>
+        </div>
+        <p class="scene-note">楼梯宽度、初始人群、模型、步长、阈值。比较不是并排截图，是同一条件下的两次运行。</p>
+      </div>
+      <div class="compare-grid">
+        <article class="compare-card reveal">
+          <div class="compare-top"><span>BASELINE</span><span>02.0 m</span></div>
+          <div class="compare-visual compare-visual--base" aria-hidden="true">
+            <span class="compare-line compare-line--1"></span>
+            <span class="compare-line compare-line--2"></span>
+            <span class="compare-line compare-line--3"></span>
+            <span class="compare-block compare-block--1"></span>
+            <span class="compare-block compare-block--2"></span>
+          </div>
+          <dl class="compare-stats"><div><dt>在场</dt><dd>034</dd></div><div><dt>拥堵</dt><dd>17.08</dd></div></dl>
+          <p>保留基准。不是每个候选都值得替换。</p>
+        </article>
+        <article class="compare-card compare-card--candidate reveal">
+          <div class="compare-top"><span>CANDIDATE</span><span>02.5 m</span></div>
+          <div class="compare-visual compare-visual--candidate" aria-hidden="true">
+            <span class="compare-line compare-line--1"></span>
+            <span class="compare-line compare-line--2"></span>
+            <span class="compare-line compare-line--3"></span>
+            <span class="compare-block compare-block--1"></span>
+            <span class="compare-block compare-block--2"></span>
+            <span class="compare-arrow"></span>
+          </div>
+          <dl class="compare-stats"><div><dt>在场</dt><dd>021</dd></div><div><dt>拥堵</dt><dd>11.06</dd></div></dl>
+          <p>改善、变差、持平、不可比。结果如实呈现，不替你做决定。</p>
+        </article>
+      </div>
+      <a class="text-link reveal" href="/workbench">打开同条件比较 <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section id="scene-enter" class="scene scene--enter" data-scene="enter" aria-labelledby="enter-title">
+      <div class="enter-portal" aria-hidden="true">
+        <span class="portal-ring portal-ring--1"></span>
+        <span class="portal-ring portal-ring--2"></span>
+        <span class="portal-ring portal-ring--3"></span>
+        <span class="portal-core"></span>
+      </div>
+      <div class="enter-copy reveal">
+        <p class="kicker">05 / ENTER</p>
+        <h2 id="enter-title">把下一层，<br><em>走成路。</em></h2>
+        <p>打开双层工作台，编辑楼梯、调节流量、运行一次真实推理。你看到的不是演示视频，而是这一秒的场馆。</p>
+        <a class="button button--ink" href="/workbench">进入工作台 <span aria-hidden="true">↗</span></a>
+      </div>
+      <footer class="site-footer">
+        <div class="footer-brand">
+          <span class="footer-mark" aria-hidden="true">CT</span>
+          <div><strong>CROWDTURB</strong><span>双层人流沙盘 · 课程原型</span></div>
+        </div>
+        <div class="footer-meta">
+          <span>STDDN / ONNX</span><span>02 FLOORS</span><span>0.08s TICK</span><span>2026</span>
+        </div>
+        <div class="signal-map" aria-hidden="true" title="field map">
+          <span class="signal-node signal-1"></span><span class="signal-node signal-2"></span>
+          <span class="signal-node signal-3"></span><span class="signal-node signal-4"></span>
+          <span class="signal-node signal-5"></span>
+        </div>
+        <a class="footer-top" href="#top">回到顶部 <span aria-hidden="true">↑</span></a>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="/landing.js"></script>
+</body>
+</html>

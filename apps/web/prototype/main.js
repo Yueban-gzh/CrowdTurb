@@ -1264,7 +1264,7 @@ async function main() {
   const analysis = rawAnalysis ? adaptAnalysis(rawAnalysis) : emptyAnalysis();
 
   // 热力图数据：实时帧按格子聚合；运行产物直接使用 D 的聚合场。
-  const fieldForHeat = live ? trajectoryToField(playback, scene) : adaptDerivedField(field);
+  const fieldForHeat = live || !field ? trajectoryToField(playback, scene) : adaptDerivedField(field);
 
   const { fatal, warnings, info } = validate(scene, playback, analysis);
   statusEl.innerHTML = '';

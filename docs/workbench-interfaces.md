@@ -10,7 +10,7 @@ E 提供双层场景、评估运行和回放加载接口。C 提供轨迹与实�
 
 1. `GET /api/workbench/runs/{run}` 返回场景快照和运行状态。
 2. `GET /api/workbench/runs/{run}/views/{view}` 返回版本为 `1.0.0` 的清单，含运行编号、方案键、来源和可用产物地址。运行未完成时返回 409，方案不存在时返回 404。
-3. 从 `artifacts` 读取 `scene`、`trajectory`、`field` 和 `analysis`。依次用于双层几何与出口、逐人回放、D 聚合热力及指标。双层运行不提供单层参考路线 `route`。B 可复用 [ES 模块加载器](../apps/web/workbench-api.js) 的 `loadWorkbenchView(run, view)`。
+3. 从 `artifacts` 读取 `scene`、`trajectory` 和 `analysis`。依次用于双层几何与出口、逐人回放和 D 指标；显示热力由 B 从轨迹聚合，避免传输整张密度场。双层运行不提供单层参考路线 `route`。B 可复用 [ES 模块加载器](../apps/web/workbench-api.js) 的 `loadWorkbenchView(run, view)`。
 
 ## 创建与读取评估
 
@@ -41,7 +41,7 @@ python -m pip install -r requirements-stddn.txt
 python tools/start_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-model "<本地路径>/eth-hotel-joint.onnx"
 ```
 
-打开 [工作台](http://127.0.0.1:8773/)，确认顶栏显示 `STDDN / ONNX`，点击「评估当前布局」。运行详情和轨迹会记录 `source: stddn` 及模型 SHA-256，权重从本地读取。ONNX 运行失败时会记录失败状态和错误信息。
+打开 [着陆页](http://127.0.0.1:8773/)，点「进入工作台」到 `/workbench`；确认顶栏显示 `STDDN / ONNX`，点击「评估当前布局」。运行详情和轨迹会记录 `source: stddn` 及模型 SHA-256，权重从本地读取。ONNX 运行失败时会记录失败状态和错误信息。
 
 ## 回归入口
 
