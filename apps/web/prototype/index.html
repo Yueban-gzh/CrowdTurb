@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CrowdTurb — B 模块可视化原型（Mock 数据）</title>
+  <title>CrowdTurb — 双层人流回放</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
@@ -19,24 +19,16 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">CrowdTurb</span>
-      <span class="brand-sub">B 模块 · 场馆人流 3D 可视化</span>
+      <span class="brand-sub">B 模块 · 双层人流 3D 回放</span>
     </div>
     <div class="header-badges">
-      <select id="dataset-select" aria-label="数据集" title="切换数据集">
-        <option value="gym">示例体育馆（A 场景 + Mock 轨迹）</option>
-        <option value="legacy-mock">W1 Mock 小样例（4×3）</option>
-      </select>
-      <span class="badge badge-w1">W1 原型 · BOOT-03</span>
-      <span class="badge badge-mock">Mock 数据</span>
+      <span class="badge badge-w1">STDDN</span>
     </div>
   </header>
 
   <div class="mock-banner" role="note">
     <span class="mock-banner-icon" aria-hidden="true">⚠</span>
-    <span>
-      场馆与场结果均为 <code>examples/</code> 中的合成数据（<code>source=mock</code>），不来自真实 PDE / FNO 求解；
-      示意粒子仅为连续场的可视化，粒子数量与路径不代表真实人数，也不构成个体疏散结论。
-    </span>
+    <span>工作台载入双层 STDDN 运行产物；未从工作台打开时没有独立演示数据。</span>
   </div>
 
   <main class="layout">
@@ -53,6 +45,13 @@
       </div>
 
       <div id="viewport-3d" class="viewport-3d" role="tabpanel" aria-label="3D 场馆视图"></div>
+      <div class="map-meta" aria-hidden="true">
+        <span class="map-north">N</span>
+        <span class="map-scale"></span>
+        <span>5 m</span>
+        <span class="map-floors">L1 地面 · L2 挑台 / 叠加</span>
+        <span class="map-density"><i></i>0–4 人/m²</span>
+      </div>
 
       <div id="view-2d-pane" class="view-2d-pane hidden" role="tabpanel">
         <canvas id="view-2d" width="1200" height="900"></canvas>
@@ -61,6 +60,38 @@
     </section>
 
     <aside class="sidebar">
+      <section class="panel live-panel" id="live-panel" hidden>
+        <div class="panel-head-row">
+          <h2>实时会话</h2>
+          <span id="live-panel-state" class="status-badge ok">运行中</span>
+        </div>
+        <div class="live-panel-grid">
+          <div><span>仿真时间</span><strong id="live-panel-time">0.00 s</strong></div>
+          <div><span>在场</span><strong id="live-panel-present">0 人</strong><small id="live-panel-split" class="live-panel-split">一楼 0 · 二楼 0</small></div>
+          <div><span>楼梯</span><strong id="live-panel-stair">0 人</strong></div>
+          <div><span>累计离场</span><strong id="live-panel-exited">0 人</strong></div>
+          <div class="wide"><span>跨层完成</span><strong id="live-panel-crossed">上行 0 · 下行 0</strong></div>
+        </div>
+        <div class="live-trend">
+          <div class="live-trend-head"><span>在场人数</span><span>最近 30 s</span></div>
+          <canvas id="live-trend" width="320" height="124"></canvas>
+        </div>
+        <div class="live-rate-row">
+          <label for="live-panel-rate-0">一楼入场 <output id="live-panel-out-0">2.0 人/秒</output></label>
+          <input id="live-panel-rate-0" type="range" min="0" max="6" step="0.1" value="2">
+          <small>0 – 6 人/秒</small>
+        </div>
+        <div class="live-rate-row">
+          <label for="live-panel-rate-1">二楼入场 <output id="live-panel-out-1">2.0 人/秒</output></label>
+          <input id="live-panel-rate-1" type="range" min="0" max="6" step="0.1" value="2">
+          <small>0 – 6 人/秒</small>
+        </div>
+        <div class="live-panel-actions">
+          <button id="live-panel-reset" type="button">重置人流</button>
+        </div>
+        <p class="hint">实时帧由 STDDN 计算；暂停与继续在底部播放条，重置会清空当前人流。</p>
+      </section>
+
       <div class="panel">
         <h2>图例</h2>
         <div class="legend-gradient">
@@ -74,9 +105,10 @@
         <div class="legend-items">
           <div class="legend-item"><span class="swatch exit"></span>出口</div>
           <div class="legend-item"><span class="swatch obstacle"></span>障碍 / 不可通行</div>
-          <div class="legend-item"><span class="swatch particle"></span>个体 / 示意粒子</div>
-          <div class="legend-item"><span class="swatch hotspot"></span>分析热点</div>
+          <div class="legend-item"><span class="swatch particle"></span>个体</div>
+          <div class="legend-item" id="legend-hotspot"><span class="swatch hotspot"></span>分析热点</div>
         </div>
+        <p id="legend-current" class="legend-current">当前最高 —</p>
       </div>
 
       <div class="panel" id="analysis-panel">
@@ -89,19 +121,26 @@
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head-row">
-          <h2>数据与契约自检</h2>
+      <section class="panel stage-meta" aria-label="运行信息">
+        <h2>运行信息</h2>
+        <dl>
+          <div><dt>场景</dt><dd id="stage-scene">双层展厅</dd></div>
+          <div><dt>时长</dt><dd id="stage-duration">60.00 s</dd></div>
+          <div><dt>数据源</dt><dd>STDDN / ONNX</dd></div>
+        </dl>
+        <div class="stage-check">
+          <span>数据自检</span>
           <span id="status-summary" class="status-badge ok">…</span>
           <button id="status-toggle" type="button" class="btn-ghost" aria-expanded="false">详情</button>
         </div>
-        <ul id="status" class="status-list hidden"><li class="pending">正在加载 Mock 数据…</li></ul>
-      </div>
+        <ul id="status" class="status-list hidden"><li class="pending">正在加载运行产物…</li></ul>
+      </section>
     </aside>
   </main>
 
   <div class="controls-bar">
     <button id="btn-play" type="button" class="btn-primary">暂停</button>
+    <span id="live-stream-note" class="live-stream-note" hidden>实时帧流 · 0.33 s / 帧 · 密度 0–4 人/m²</span>
     <span id="time-min" class="time-bound">0.0 s</span>
     <input id="timeline" type="range" min="0" max="1000" step="1" value="0" aria-label="时间轴" />
     <span id="time-max" class="time-bound">1.0 s</span>
@@ -115,7 +154,7 @@
   </div>
 
   <footer class="page-footer">
-    CrowdTurb · B 模块 W1 原型（BOOT-03 / REQ-03）· 技术栈待 BOOT-08 评审，当前为原生 ES Module + Three.js（本地 vendored，无构建步骤）
+    CrowdTurb · B 模块双层回放 · 原生 ES Module + Three.js（本地 vendored，无构建步骤）
   </footer>
 
   <script type="module" src="./main.js"></script>

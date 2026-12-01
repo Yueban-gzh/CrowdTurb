@@ -27,6 +27,8 @@ jobs:
         run: python tools/check_repository.py
       - name: Reject invalid integration payloads
         run: python -m unittest discover -s tests/contracts -v
+      - name: Check C solver routing and pure ONNX acceleration
+        run: python -m unittest discover -s tests/solver -v
       - name: Check A geometry and passage candidates
         run: python -m unittest discover -s apps/web/scene-config/tests -v
       - name: Check D analysis and comparison

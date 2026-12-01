@@ -1,4 +1,4 @@
-"""Prepare the viewer from this checkout and start the integrated workbench."""
+"""Prepare the viewer from this checkout and start the double-floor workbench."""
 
 import argparse
 import shutil
@@ -20,13 +20,15 @@ def prepare_viewer(source_root):
     main = viewer_script((source / "main.js").read_text(encoding="utf-8"))
     html = viewer_page((source / "index.html").read_text(encoding="utf-8"))
     target.mkdir(parents=True, exist_ok=True)
-    for name in B_FILES.keys() - {"main.js", "index.html", "workbench-api.js"}:
+    bridge_modules = {"workbench-api.js", "workbench-building.js", "workbench-live.js"}
+    for name in B_FILES.keys() - {"main.js", "index.html"} - bridge_modules:
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, destination)
     (target / "main.js").write_text(main, encoding="utf-8")
     (target / "index.html").write_text(html, encoding="utf-8")
-    shutil.copyfile(ROOT / "apps/web/workbench-api.js", target / "workbench-api.js")
+    for name in bridge_modules:
+        shutil.copyfile(ROOT / "apps/web" / name, target / name)
     return target_root
 
 
@@ -35,9 +37,14 @@ def main():
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--db", type=Path, default=ROOT / "data/workbench.sqlite3")
     parser.add_argument("--native-viewer", type=Path, help="B checkout with native workbench API support")
-    parser.add_argument("--onnx-model", type=Path, help="Enable single-floor STDDN with a local ONNX file")
+    parser.add_argument("--onnx-model", "--stddn-model", type=Path, help="Local STDDN ONNX file")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare assets and print environment assignments")
     args = parser.parse_args()
+    local_model = ROOT / "data/models/eth-hotel-joint.onnx"
+    if args.onnx_model is None and local_model.is_file():
+        args.onnx_model = local_model
+    if not args.prepare_only and args.onnx_model is None:
+        parser.error("双层工作台需要 --onnx-model，或把权重放到 data/models/eth-hotel-joint.onnx。")
     try:
         import numpy
 
@@ -55,7 +62,7 @@ def main():
         if not (viewer / "apps/web/prototype/index.html").is_file():
             raise ValueError(f"B 页面缺失：{viewer}")
     except ImportError as error:
-        requirements = "requirements-stddn.txt" if args.onnx_model else "requirements-workbench.txt"
+        requirements = "requirements-workbench.txt"
         parser.exit(1, f"{error}。请先安装 {requirements} 中的依赖。\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"工作台准备失败：{error}\n")
@@ -66,9 +73,8 @@ def main():
     argv = [
         sys.executable, "-m", "apps.api.crowdturb", "--port", str(args.port),
         "--db", str(args.db.resolve()), "--team-fixtures", str(team), "--viewer-root", str(viewer),
+        "--onnx-model", str(args.onnx_model.resolve()),
     ]
-    if args.onnx_model:
-        argv += ["--onnx-model", str(args.onnx_model.resolve())]
     try:
         return subprocess.run(argv, cwd=ROOT, check=False).returncode
     except KeyboardInterrupt:
