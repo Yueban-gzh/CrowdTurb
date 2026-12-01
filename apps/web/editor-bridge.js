@@ -4,10 +4,52 @@
 const editorMain = document.querySelector("main");
 const editorPanel = document.getElementById("panel");
 const editorToolbar = editorPanel.querySelector(".toolbar");
-editorMain.before(editorToolbar);
+const toolSeg = editorToolbar.querySelector(".seg");
+const checkButton = document.getElementById("btnCheck");
+[...toolSeg.querySelectorAll("button")].forEach((button, index) => {
+  button.textContent = ["选择", "人群区", "障碍", "展台"][index] || button.textContent;
+});
+toolSeg.classList.add("rail-seg");
+checkButton.classList.add("rail-check");
+const toolRail = document.createElement("aside");
+toolRail.className = "editor-tool-rail";
+toolRail.setAttribute("aria-label", "地图工具");
+toolRail.append(toolSeg, checkButton);
+editorMain.insertBefore(toolRail, editorMain.firstElementChild);
+editorToolbar.remove();
 const selectionBox = document.getElementById("selBox");
 const geometryHeading = document.getElementById("geoBox").previousElementSibling;
 geometryHeading.before(selectionBox.previousElementSibling, selectionBox);
+
+// Venue geometry is advanced; collapse it so exits and objects stay above the fold.
+const geometryGroup = document.createElement("details");
+geometryGroup.className = "param-group";
+const geometrySummary = document.createElement("summary");
+geometrySummary.textContent = "场馆参数";
+geometryHeading.replaceWith(geometryGroup);
+geometryGroup.append(geometrySummary, document.getElementById("geoBox"));
+
+function collapseParameterGroup(boxId, title) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const heading = box.previousElementSibling;
+  const group = document.createElement("details");
+  group.className = "param-group";
+  const summary = document.createElement("summary");
+  summary.textContent = title;
+  heading.replaceWith(group);
+  group.append(summary, box);
+}
+collapseParameterGroup("passageBox", "通道 · 可调参数");
+collapseParameterGroup("facilityBox", "可移动设施");
+collapseParameterGroup("zoneBox", "人群区列表");
+
+const layers = document.querySelector(".layers");
+const legend = document.querySelector(".legend");
+if (layers && legend) {
+  layers.classList.add("legend-layers");
+  legend.append(layers);
+}
 
 const rangeNotice = document.createElement("p");
 rangeNotice.className = "action-notice";
@@ -83,6 +125,17 @@ window.addEventListener("message", (event) => {
     }
     window.parent.postMessage({type: "crowdturb:scene", scene: snapshot}, location.origin);
   }
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  button.classList.add("is-tapped");
+  window.setTimeout(() => button.classList.remove("is-tapped"), 500);
+  window.parent.postMessage({
+    type: "crowdturb:sound",
+    kind: button.classList.contains("primary") ? "press" : "tick",
+  }, location.origin);
 });
 
 window.parent.postMessage({type: "crowdturb:editor-ready"}, location.origin);

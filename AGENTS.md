@@ -25,17 +25,20 @@ This file applies to the whole repository unless a deeper `AGENTS.md` overrides 
 - D owns metrics, hotspots, candidate generation, ranking, and fair comparison.
 - E owns the service shell, persistence, task orchestration, API, integration, deployment, and acceptance coordination.
 
-Do not implement another member's core capability inside E just to make a demo look complete. Use explicit Mock or placeholder data, label its source, and keep replaceable boundaries.
+Do not implement another member's core capability inside E just to make a demo look complete. Use explicit contract fixtures or placeholder data, label its source, and keep replaceable boundaries.
 
 ## Validation
 
 ```powershell
 python tools/check_repository.py
 python -m unittest discover -s tests/contracts -v
+python -m unittest discover -s tests/solver -v
 python -m unittest discover -s tests/system -v
 ```
 
-For the W1 system shell, also start `python -m apps.api.crowdturb` and verify the relevant user-visible flow. A file existing, a Schema passing, or a screenshot alone is not product acceptance.
+For the double-floor workbench, also start `python tools/start_workbench.py --onnx-model "<local ONNX>"` and verify the relevant user-visible flow. A file existing, a Schema passing, or a screenshot alone is not product acceptance.
+
+Before changing a running workbench, stop the service first. After the change, restart it and verify the relevant user-visible flow; do not leave a stale server process serving old code.
 
 ## AI assistance
 
@@ -49,5 +52,5 @@ For the W1 system shell, also start `python -m apps.api.crowdturb` and verify th
 
 - Use `Issue → short branch → focused PR → review → checks → merge` when the user or team requests Git actions.
 - Do not commit unless asked. Do not rewrite history or discard unrelated work.
-- Keep Mock and STDDN provenance distinct in code, UI, tests, and reports; retain PDE/FNO labels only for their actual historical or independent runs.
+- Keep contract `mock` fixtures and STDDN provenance distinct in code, UI, tests, and reports; retain PDE/FNO labels only for their actual historical or independent runs.
 - Prefer Chinese product documentation and English identifiers, matching the existing repository style.

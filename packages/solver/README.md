@@ -1,5 +1,17 @@
-# C 完整个体仿真模块预留
+# C 仿真模块
 
-C 负责 STDDN 推理、状态积分、路径规划、碰撞、边界与出入场。用户 2026-11-25 确认改用个体路线，见 [ADR 0002](../../docs/decisions/0002-stddn-trajectory-and-passage.md)。本目录尚无完整实现，外部 ONNX 文件没有被复制或伪装为已集成服务。
+## STDDN 双层与实时
 
-输出对齐 [轨迹提案](../../contracts/trajectory-analysis.md)，提供独立运行入口、数值/几何验证和实际运行记录。密度/速度聚合与指标由 D 实现；C 必须证明 A 最终掩码/通道变化进入规划和碰撞。模型和训练数据记录来源及摘要，不自动提交 Git。
+`stddn.py` 管理独立 ONNX CPU 推理，`trajectory.py` 消费 A 的双层通行栅格、楼梯连接和出口，输出 D 契约要求的版本化轨迹与退出事件，`live.py` 管理实时人流状态。E 在双层异步评估或实时会话中调用；两条路径共用同一份 `StddnModel`。实时人员在本层展台、人群区和一楼出口之间随机选择目的地，到达后换点，避免所有人只追一个出口。
+
+单层产品流程已移除。工作台只接受 `crowdturb-building-1` 双层场景，评估上限为 120 人、128 秒；加速度只取模型输出（保留数值限幅），寻路、楼梯连接和碰撞作为仿真约束，尚未用真实人流数据校准。
+
+## 使用
+
+将产品运行所用的 ONNX 放入 `data/models/`，或启动时传入 `--onnx-model`。训练项目和 Demo 不参与产品运行。使用每步 0.08 秒的加速度模型，输入最近八帧、期望速度、目标及邻居。轨迹定期采样，抵达一楼指定出口后产生退出事件。
+
+```powershell
+$env:CROWDTURB_STDDN_MODEL = 'data/models/eth-hotel-joint.onnx'
+python -m packages.solver.stddn --model $env:CROWDTURB_STDDN_MODEL
+python -m unittest discover -s tests/solver -v
+```
