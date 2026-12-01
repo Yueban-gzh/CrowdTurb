@@ -53,6 +53,27 @@ export function buildingProjection(scene) {
         plane.material.transparent = true;
         plane.material.opacity = 0.33;
         plane.material.depthWrite = false;
+        const {nx, ny, dx, dy, origin} = local.grid;
+        const glass = new THREE.MeshPhysicalMaterial({
+          color: 0x2f8d76, transparent: true, opacity: 0.2,
+          roughness: 0.25, metalness: 0.1, side: THREE.DoubleSide,
+        });
+        const railMat = new THREE.MeshStandardMaterial({color: 0x8a6a3a, roughness: 0.5, metalness: 0.3});
+        const width = nx * dx;
+        const depth = ny * dy;
+        for (const [sx, sz, x, z] of [
+          [width, 0.04, origin[0] + width / 2, -origin[1]],
+          [width, 0.04, origin[0] + width / 2, -(origin[1] + depth)],
+          [0.04, depth, origin[0], -(origin[1] + depth / 2)],
+          [0.04, depth, origin[0] + width, -(origin[1] + depth / 2)],
+        ]) {
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(sx, 1, sz), glass);
+          panel.position.set(x, 0.5, z);
+          group.add(panel);
+          const hand = new THREE.Mesh(new THREE.BoxGeometry(sx + (sz < 0.1 ? 0.06 : 0), 0.05, sz + (sx < 0.1 ? 0.06 : 0)), railMat);
+          hand.position.set(x, 1.02, z);
+          group.add(hand);
+        }
       }
       root.add(group);
     });

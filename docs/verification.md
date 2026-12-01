@@ -12,7 +12,8 @@
 - `python -m unittest discover -s packages/analysis/tests -v`：39 项通过。
 - `python -m unittest discover -s tests/solver -v`：4 项通过，1 项需外部权重跳过。
 - `python -m unittest discover -s tests/system -v`：9 项通过；设置本地 ONNX 权重时包含真实双层评估、实时会话和随机目的地检查，未设置时只跳过 3 项真实推理用例。
-- `tests/e2e/workbench.mjs`：等待着陆页打字/放大开场结束，从着陆页进入 `/workbench` 并播放城市升降转场；确认等距城市首页渲染后点击布局分区进入工作台。有真实权重时通过双层评估、楼梯候选、刷新、B 回放、全屏实时 Stage、暂停/继续和实时随机目的地，无权重时通过双层外壳检查。
+- `tests/e2e/workbench.mjs`：等待着陆页打字/放大开场结束，从着陆页进入 `/workbench` 并播放城市升降转场；确认等距城市首页渲染后点击建筑上的布局标签进入工作台。有真实权重时通过双层评估、楼梯候选、刷新、B 回放、全屏实时 Stage、暂停/继续和实时随机目的地，无权重时通过双层外壳检查。
+- 2026-12-01 实际执行：浏览器用例新增“新标签页直接访问 `/workbench` 必须返回 `/` 着陆页”的入口检查；着陆页 `?enter=1`、城市建筑标签、评估、比较、全屏回放/实时、记录页均通过。有真实权重与无权重两轮均通过。
 
 2026-11-30 之前的 W1、单层和 Mock 证据保留在 [证据目录](evidence/README.md)，只作历史记录，不代表当前产品能力。
 

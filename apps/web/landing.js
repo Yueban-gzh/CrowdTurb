@@ -265,6 +265,11 @@ class FlowField {
 // Carry the dark stage through the page change instead of cutting to a white shell.
 for (const link of document.querySelectorAll('a[href^="/workbench"]')) {
   link.addEventListener("click", (event) => {
+    try {
+      sessionStorage.setItem("crowdturb.entered", "1");
+    } catch {
+      // The workbench falls back to ?enter=1 when storage is unavailable.
+    }
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.target && link.target !== "_self") return;
     if (reduceMotion) return;

@@ -58,6 +58,12 @@ function initPairedPlan(scene, playback, field, analysis, route) {
   document.documentElement.classList.add('ct-paired-view');
   document.getElementById('view-2d-pane').classList.remove('hidden');
   const canvas = document.getElementById('view-2d');
+  canvas.width = 760;
+  canvas.height = 460;
+  const full = document.createElement('canvas');
+  full.width = 2800;
+  full.height = 1800;
+  const { nx, ny, dx, dy, origin } = scene.grid;
   const exitCells = new Set(scene.exits.flatMap((exit) => exit.cells.map(([x, y]) => `${x},${y}`)));
   const start = field.frames[0].timeS;
   const end = field.frames.at(-1).timeS;
@@ -67,14 +73,108 @@ function initPairedPlan(scene, playback, field, analysis, route) {
     const sampled = field.frames.findLast((frame) => frame.timeS <= time) || field.frames[0];
     const people = playback.frames.findLast((frame) => frame.timeS <= time) || playback.frames[0];
     if (sampled === lastField && people === lastPeople && scale === lastScale) return;
-    draw2d(canvas, scene, sampled.density, sampled.velocity, scale, null, exitCells,
+    draw2d(full, scene, sampled.density, sampled.velocity, scale, null, exitCells,
       analysis, sampled.timeS, people.agents, scene.grid, route?.points_m);
+    const ctx = canvas.getContext('2d');
+    const {nx, ny, dx, dy, origin} = scene.grid;
+    const fw = full.width;
+    const fh = full.height;
+    const cs = Math.min((fw - 70) / nx, (fh - 70) / ny);
+    const ox = (fw - cs * nx) / 2 + 25;
+    const oy = (fh - cs * ny) / 2 + 25;
+    const stair = scene.stair;
+    const cx = ox + (((stair?.x_m ?? origin[0] + nx * dx / 2) - origin[0]) / dx) * cs;
+    const cy = oy + (ny - 1 - (((stair?.lower_y_m ?? origin[1] + ny * dy / 2) - origin[1]) / dy)) * cs;
+    const cropW = Math.min(fw, stair ? 16 / dx * cs : fw);
+    const cropH = Math.min(fh, stair ? 10 / dy * cs : fh);
+    const sx = Math.max(0, Math.min(fw - cropW, cx - cropW / 2));
+    const sy = Math.max(0, Math.min(fh - cropH, cy - cropH / 2));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(full, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+    if (stair) {
+      const width = Number(stair.width_m) || 2;
+      const widthPx = (width / dx) * cs * (canvas.width / cropW);
+      const depthPx = (3 / dy) * cs * (canvas.height / cropH);
+      const mx = canvas.width / 2;
+      const my = canvas.height / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(180, 86, 46, .18)';
+      ctx.strokeStyle = '#b4562e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(mx - widthPx / 2, my - depthPx / 2, widthPx, depthPx);
+      ctx.strokeRect(mx - widthPx / 2, my - depthPx / 2, widthPx, depthPx);
+      ctx.fillStyle = 'rgba(243, 236, 221, .94)';
+      ctx.fillRect(10, 10, 168, 24);
+      ctx.fillStyle = '#5d574a';
+      ctx.font = '600 11px "Cascadia Mono", monospace';
+      ctx.fillText(`楼梯局部 · ${width.toFixed(1)} m`, 18, 26);
+      ctx.strokeStyle = '#b4562e';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(mx - widthPx / 2, my + depthPx / 2 + 12);
+      ctx.lineTo(mx + widthPx / 2, my + depthPx / 2 + 12);
+      ctx.stroke();
+      ctx.fillStyle = '#7b3a22';
+      ctx.font = '10px "Cascadia Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${width.toFixed(1)} m`, mx, my + depthPx / 2 + 26);
+      ctx.restore();
+    }
     lastField = sampled;
     lastPeople = people;
     lastScale = scale;
   }
-  window.crowdTurbPairedPlan = {start, end, densityMax, drawAt};
+  let focusTime = start;
+  let focusCount = -1;
+  const focusX = scene.stair?.x_m ?? origin[0] + nx * dx / 2;
+  const focusY = scene.stair?.lower_y_m ?? origin[1] + ny * dy / 2;
+  for (const frame of playback.frames) {
+    let count = 0;
+    for (const agent of frame.agents) {
+      if (Math.abs(agent.x - focusX) <= 8 && Math.abs(agent.y - focusY) <= 5) count++;
+    }
+    if (count > focusCount) {
+      focusCount = count;
+      focusTime = frame.timeS;
+    }
+  }
+  window.crowdTurbPairedPlan = {start, end, densityMax, drawAt, focusTime};
   window.parent.postMessage({type: 'crowdturb:pair-ready'}, location.origin);
+}
+
+function drawStairMarker(canvas, scene) {
+  const stair = scene.stair;
+  if (!stair || !Number.isFinite(stair.x_m) || !Number.isFinite(stair.lower_y_m)) return;
+  const ctx = canvas.getContext('2d');
+  const {nx, ny, dx, dy, origin} = scene.grid;
+  const W = canvas.width;
+  const H = canvas.height;
+  const cs = Math.min((W - 70) / nx, (H - 70) / ny);
+  const ox = (W - cs * nx) / 2 + 25;
+  const oy = (H - cs * ny) / 2 + 25;
+  const width = Number(stair.width_m) || 2;
+  const depth = 3;
+  const ix0 = (stair.x_m - width / 2 - origin[0]) / dx;
+  const ix1 = (stair.x_m + width / 2 - origin[0]) / dx;
+  const iy0 = (stair.lower_y_m - depth / 2 - origin[1]) / dy;
+  const iy1 = (stair.lower_y_m + depth / 2 - origin[1]) / dy;
+  const x = ox + ix0 * cs;
+  const y = oy + (ny - 1 - iy1) * cs;
+  const w = Math.max(8, (ix1 - ix0) * cs);
+  const h = Math.max(8, (iy1 - iy0) * cs);
+  ctx.save();
+  ctx.fillStyle = 'rgba(180, 86, 46, .2)';
+  ctx.strokeStyle = '#b4562e';
+  ctx.lineWidth = 2;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
+  ctx.font = '600 20px "Cascadia Mono", monospace';
+  ctx.strokeStyle = '#f3ecdd';
+  ctx.lineWidth = 4;
+  ctx.strokeText(`楼梯 ${width.toFixed(1)} m`, x, y - 7);
+  ctx.fillStyle = '#7b3a22';
+  ctx.fillText(`楼梯 ${width.toFixed(1)} m`, x, y - 7);
+  ctx.restore();
 }
 """
     source = replace_once(source, "function init3d(scene, playback, fieldForHeat, dMax, analysis) {",
@@ -140,13 +240,15 @@ def viewer_building_live(source):
         ("  sceneRoot.add(heat);", "  projection?.projectHeat(heat);\n  sceneRoot.add(heat);"),
         ("  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）",
          "  drawBuildingLabels(ctx, scene, srcGrid, ox, oy, cs);\n  // 单元（canvas 行号 = ny-1-iy，保证 y 向上）"),
-        ("const dMax = robustDensityMax(scaleSource.frames);",
-         "const dMax = live ? Math.max(live.threshold, 1 / (scene.grid.dx * scene.grid.dy)) : robustDensityMax(scaleSource.frames);"),
+        ("const dMax = Math.max(robustDensityMax(scaleSource.frames), thresholdValue);",
+         "const dMax = Math.max(robustDensityMax(scaleSource.frames), thresholdValue, live ? 1 / (scene.grid.dx * scene.grid.dy) : 0);"),
         ("  init3d(scene, playback, fieldForHeat, dMax, analysis, route, readWorkbenchPose(params));",
          "  if (live) document.getElementById('analysis-panel').hidden = true;\n"
          "  init3d(scene, playback, fieldForHeat, dMax, analysis, route, readWorkbenchPose(params), live);"),
         ("function init3d(scene, playback, fieldForHeat, dMax, analysis, route, pose) {",
          "function init3d(scene, playback, fieldForHeat, dMax, analysis, route, pose, live) {"),
+        ("  const warningThreshold = analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD;",
+         "  const warningThreshold = live?.threshold ?? analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD;"),
         ("function createTrajectoryFigures(playback) {", "function createTrajectoryFigures(playback, capacity = 0) {"),
         ("frames.reduce((m, f) => Math.max(m, f.agents.length), 0);",
          "frames.reduce((m, f) => Math.max(m, f.agents.length), capacity);"),

@@ -18,7 +18,7 @@ const PALETTE = {
   copper: 0xb4562e,
   teal: 0x1d6b58,
   tealLight: 0x2f8d76,
-  red: 0xd94a35,
+  red: 0xb4562e,
   asphalt: 0x0e1410,
 };
 
@@ -30,10 +30,10 @@ const HOME = {
 };
 
 const DISTRICTS = [
-  { id: "layout", name: "LAYOUT", cn: "布局编辑", x: -5.6, z: -4.6 },
-  { id: "live", name: "LIVE", cn: "实时舞台", x: 5.7, z: -4.8 },
-  { id: "compare", name: "COMPARE", cn: "方案比较", x: 5.7, z: 4.8 },
-  { id: "archive", name: "ARCHIVE", cn: "运行记录", x: -5.6, z: 4.8 },
+  { id: "layout", name: "布局", cn: "编辑平面与楼梯", x: -5.6, z: -4.6 },
+  { id: "live", name: "舞台", cn: "回放与实时", x: 5.7, z: -4.8 },
+  { id: "compare", name: "比较", cn: "对照候选与基准", x: 5.7, z: 4.8 },
+  { id: "archive", name: "记录", cn: "查找历史运行", x: -5.6, z: 4.8 },
 ];
 
 function easeInOut(value) {
@@ -485,7 +485,7 @@ export function createCity(canvas, { onSelect, markerLayer } = {}) {
     }
     lightStrip(group, 0.9, 1.1, 0.03, PALETTE.ink, 0, 1.24, 2.37);
     lightStrip(group, 0.05, 0.8, 0.02, PALETTE.amberHot, 0, 1.24, 2.39);
-    group.userData.anchor = new THREE.Vector3(0, 6.3, 0);
+    group.userData.anchor = new THREE.Vector3(2.4, 7.4, -1.2);
     return group;
   }
 
@@ -768,10 +768,15 @@ export function createCity(canvas, { onSelect, markerLayer } = {}) {
       marker.type = "button";
       marker.className = "city-marker";
       marker.dataset.district = entry.data.id;
+      marker.title = `${entry.data.cn} · ${entry.data.name}`;
+      marker.setAttribute("aria-label", `${entry.data.cn} · ${entry.data.name}`);
       marker.innerHTML = `
         <span class="city-marker-chip">
           <b>${String(index + 1).padStart(2, "0")}</b>
-          <span><strong>${entry.data.name}</strong><small>${entry.data.cn}</small></span>
+          <span class="city-marker-label">
+            <strong>${entry.data.name}</strong>
+            <small id="city-${entry.data.id}-state">${entry.data.id === "layout" ? "可编辑" : entry.data.id === "archive" ? "暂无记录" : entry.data.id === "compare" ? "无候选" : "待评估"}</small>
+          </span>
         </span>
         <i class="city-marker-stem" aria-hidden="true"></i>
         <i class="city-marker-dot" aria-hidden="true"></i>

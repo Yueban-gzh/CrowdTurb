@@ -7,12 +7,12 @@
 | 路径 | 负责人 | 内容 |
 | --- | --- | --- |
 | `/` | E | 双层人流沙盘着陆页：场景化介绍、实时目的地与工作台入口 |
-| `/workbench` | E | 双层工作台：等距城市首页、楼层编辑、楼梯、评估、实时会话、方案比较 |
+| `/workbench` | E | 双层工作台：只从着陆页 `?enter=1` 进入；直接访问会返回 `/`。城市首页、楼层编辑、楼梯、评估、实时会话、方案比较 |
 | `/editor/index.html` | A | 嵌入工作台的楼层场景编辑器；两楼共用同一编辑器 |
 | `/viewer/index.html` | B | 双层 3D / 2D 回放；由工作台按 `run` 或 `live` 加载 |
 | `scene-config/editor/editor.html` | A | A 的独立编辑器；仍用于楼层场景模板 |
 
-着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench`。开场先逐字输入两行标题，再放大到首屏尺度；可跳过、按 Esc 或按 `prefers-reduced-motion` 直接进入，会话内只播放一次。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
+着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench?enter=1`。这是进入工作台的唯一前门，直接访问 `/workbench` 会被送回着陆页；进入后同标签页的刷新与深链保持可用。开场先逐字输入两行标题，再放大到首屏尺度；可跳过、按 Esc 或按 `prefers-reduced-motion` 直接进入，会话内只播放一次。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
 
 ## A：楼层场景与编辑
 
@@ -50,7 +50,7 @@ lib/           Three.js r169 与 OrbitControls（本地 vendored）
 
 实时仿真与回放支持**全屏 Stage**：`viewer-stage` 把 B 回放铺满视口，`live-stage` 额外浮出模式/时间 HUD、实时指标、两层流量、暂停/继续、重置、应用布局和退出按钮；`Esc` 可退出。Stage 使用 8×12 等距网格与暖墨/琥珀控制台语言。
 
-城市首页由 `workbench-city.js` 渲染：四座建筑对应布局、实时、比较、记录，围绕测绘广场和南部街道布置；支持拖拽旋转、滚轮缩放、建筑/编号标记点击和镜头拉近。默认 `/workbench` 打开城市首页；`?run=` 与 `?live=` 深链直接进入工作区，顶部「城市总览」可随时返回。从着陆页带 `?enter=1` 进入时播放“街道第一视角 → 镜头脱离人物 → 城市总览”的 5.6 秒转场，使用单条缓动和后拉弧线，并以深色入场帘遮住首帧；`prefers-reduced-motion` 直接落到城市。
+城市首页由 `workbench-city.js` 渲染：四座建筑对应布局、实时、比较、记录，围绕测绘广场和南部街道布置；支持拖拽旋转、滚轮缩放、建筑标签点击和镜头拉近。工作台只从着陆页的 `?enter=1` 入口进入；直接访问 `/workbench` 会返回着陆页，进入后同标签页的刷新与 `?run=` / `?live=` 深链保持可用，顶部「城市总览」可随时返回。从着陆页带 `?enter=1` 进入时播放“街道第一视角 → 镜头脱离人物 → 城市总览”的 5.6 秒转场，使用单条缓动和后拉弧线，并以深色入场帘遮住首帧；`prefers-reduced-motion` 直接落到城市。
 
 工作台只接受双层场景；没有 ONNX 权重时拒绝启动或评估。接口细节见 [双层工作台联调接口](../../docs/workbench-interfaces.md)。
 
