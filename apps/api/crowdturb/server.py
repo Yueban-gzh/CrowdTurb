@@ -294,6 +294,7 @@ def main() -> int:
         model_path=args.stddn_model,
     )
     print(f"CrowdTurb workbench: {server.url}")
+    print(f"Entry: open {server.url} and choose Enter Workbench; direct /workbench visits return here.")
     print(f"SQLite: {Path(args.db).resolve()}")
     print("Workbench source: STDDN ONNX")
     try:
