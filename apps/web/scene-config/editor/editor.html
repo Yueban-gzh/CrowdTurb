@@ -1804,7 +1804,7 @@ function renderFloorplan(){
     <div class="range-row" style="margin-top:9px"><span class="param-label">原图透明度</span><input type="range" id="fpOpacity" min="0" max="100" value="${Math.round(imageOpacity*100)}"><output id="fpOpacityOut">${Math.round(imageOpacity*100)}%</output></div>
     ${actions('<button id="fpScale">标定比例尺</button>',`<button id="fpOrigin" ${cal?"":"disabled"}>设置场地原点</button>`,'<button id="fpCrop">裁剪原图</button>','<button id="fpResetCrop">重置裁剪</button>')}
     <div class="calibration-points"><span>${points[0]}</span><span>${points[1]}</span></div>
-    ${scalePoints.length===2?`<div class="param-form">${param("真实长度（m）",`<input type="number" id="fpDistance" min="0.1" step="0.1" value="${cal&&cal.real_distance_m?cal.real_distance_m:""}" placeholder="例如 5">`)}</div>${actions('<button id="fpApplyScale" class="primary">应用比例尺</button>')}`:'<div class="hint">点击“标定比例尺”，然后在图上选择两个端点。</div>'}
+    ${scalePoints.length===2?`<div class="param-form">${param("真实长度（m）",`<input type="number" id="fpDistance" min="1" step="0.1" value="${cal&&cal.real_distance_m?cal.real_distance_m:""}" placeholder="例如 5">`)}</div>${actions('<button id="fpApplyScale" class="primary">应用比例尺</button>')}`:'<div class="hint">点击“标定比例尺”，然后在图上选择两个端点。</div>'}
     <div class="param-form" style="margin-top:9px">${param("场景 X 轴旋转（°）",`<input type="number" id="fpRotation" step="1" value="${cal?cal.rotation_deg:floorplanDraftRotation}" ${cal?"":"disabled"}>`)}</div>
     ${actions('<button id="fpApplyRotation" '+(cal?"":"disabled")+'>应用旋转</button>','<button id="fpRotate90" '+(cal?"":"disabled")+'>+90°</button>')}
     <div class="hint" style="margin-top:8px">${cal?`比例 1 m = ${cal.pixels_per_meter.toFixed(2)} px · 原点 (${cal.origin_px.map(v=>v.toFixed(1)).join(", ")})`:"未标定前只显示临时比例，不能作为米制仿真输入。"}</div>
@@ -1822,6 +1822,7 @@ function renderFloorplan(){
   $("fpResetCrop").addEventListener("click",()=>{fp.crop_px=[0,0,fp.width_px,fp.height_px];if(fp.calibration)normalizeFloorplan();invalidate();fitView();notify("已恢复整张原图。","success");});
   if($("fpApplyScale"))$("fpApplyScale").addEventListener("click",()=>{
     const distance=Number($("fpDistance").value);
+    if(!(distance>=1)){notify("比例尺参照长度至少 1 米，请选择更长的已知长度后重新填写。","error");return;}
     try{
       const ppm=Floorplan.pixelsPerMeter(scalePoints[0],scalePoints[1],distance);
       const origin=cal?cal.origin_px:[crop[0],crop[3]];
