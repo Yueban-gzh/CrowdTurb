@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrowdTurb — B 模块 · 场景预览（无仿真数据）</title>
+  <link rel="stylesheet" href="./scene-preview.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./prototype/lib/three.module.js",
+        "three/addons/": "./prototype/lib/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">CrowdTurb</span>
+      <span class="brand-sub">B 模块 · 纯场景预览</span>
+    </div>
+    <div class="header-actions">
+      <span id="version-chip" class="chip" hidden></span>
+      <button id="btn-sample" type="button">加载内置样例</button>
+      <button id="btn-open" type="button">打开场景 JSON…</button>
+      <button id="btn-floorplan" type="button" hidden
+        title="在俯视图上叠加识别底图（场景需带 meta.floorplan）；琥珀色为待确认对象">叠加原图</button>
+      <input id="file-input" type="file" accept=".json,application/json" hidden />
+      <span class="view-toggle" role="group" aria-label="视图切换">
+        <button id="btn-view-3d" type="button" class="active">3D</button>
+        <button id="btn-view-top" type="button">俯视</button>
+      </span>
+    </div>
+  </header>
+
+  <div class="mode-banner" role="note">
+    <span class="banner-icon" aria-hidden="true">ℹ</span>
+    <span>
+      本页只渲染 <code>scene v0.3</code> 场景文件本身（墙体、出口、障碍、设施、通道、人群区域），
+      <strong>不包含任何仿真轨迹、热力或指标</strong>。几何校验归 A 模块，本页不做合法性判定；
+      坐标约定：x 右、y 上（米），Three.js 中映射为 <code>(x, height, -y)</code>。
+    </span>
+  </div>
+
+  <main class="layout">
+    <section class="stage" id="stage">
+      <div id="canvas-3d" class="view-3d"></div>
+      <canvas id="canvas-top" class="view-top" hidden></canvas>
+
+      <div id="empty-state" class="empty-state">
+        <p class="empty-title">尚未加载场景</p>
+        <p>把场景 JSON 拖到本页任意位置，或点击右上角按钮加载。<br />
+        内置样例：<code>apps/web/scene-config/scenes/passage_optimization_example.json</code></p>
+      </div>
+
+      <div id="drop-hint" class="drop-hint" hidden>松开以加载场景 JSON</div>
+
+      <div class="stage-legend">
+        <span><i class="sw sw-exit"></i>出口</span>
+        <span><i class="sw sw-wall"></i>墙体</span>
+        <span><i class="sw sw-obstacle"></i>固定障碍</span>
+        <span><i class="sw sw-facility-movable"></i>可移动设施</span>
+        <span><i class="sw sw-facility-fixed"></i>固定设施</span>
+        <span><i class="sw sw-passage"></i>通道净宽</span>
+        <span><i class="sw sw-barrier"></i>通道隔挡</span>
+        <span><i class="sw sw-crowd"></i>初始人群区域</span>
+        <span><i class="sw sw-review"></i>识别待确认</span>
+      </div>
+    </section>
+
+    <aside class="info-panel" id="info-panel">
+      <p class="panel-hint">加载场景后，此处显示场景摘要、对象清单与可变参数。</p>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="./scene-preview.js"></script>
+</body>
+</html>
