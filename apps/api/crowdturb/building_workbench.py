@@ -145,7 +145,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None):
             ix, iy = math.floor(x / grid["dx"]), math.floor(y / grid["dy"])
             if not layout["walkable"][iy][ix] or layout["density"][iy][ix] <= 0:
                 raise ValueError("候选覆盖初始人员或改变了其初始支撑区域。")
-        revision = max(f["meta"].get("revision", 1) for f in raw["floors"])
+        revision = raw["meta"]["revision"]
         cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
         trajectory = simulate(SimulationInput(
             result_id=result_id, scene_id="workbench-building", revision=revision, input_hash=input_hash,

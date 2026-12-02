@@ -936,8 +936,9 @@ function archiveTitle(run) {
   const candidate = archiveCandidate(run);
   const width = Number(candidate?.changes?.find((change) => change.stair_width_m)?.stair_width_m);
   if (Number.isFinite(width)) {
-    const base = Number(currentScene?.stair?.width_m) || 2;
-    return `${run.scene_name} · 楼梯 ${base.toFixed(1)} → ${width.toFixed(1)} m`;
+    const base = run.baseline_stair_width_m;
+    const label = Number.isFinite(base) ? `${base.toFixed(1)} → ${width.toFixed(1)}` : width.toFixed(1);
+    return `${run.scene_name} · 楼梯 ${label} m`;
   }
   return `${run.scene_name} · ${candidate?.changes?.map(changeLabel).join(" / ") || "基准评估"}`;
 }
