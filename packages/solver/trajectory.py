@@ -1,0 +1,219 @@
+"""STDDN trajectories on CrowdTurb's rasterized floor plans."""
+
+from collections import deque
+from hashlib import sha256
+import json
+from math import ceil, floor
+
+import numpy as np
+
+from .stddn import HISTORY_STEPS
+
+
+DT = 0.08
+OBSERVE_EVERY = 5
+MAX_STEPS = 1600
+MAX_PEOPLE = 120
+
+
+class Navigation:
+    def __init__(self, walkable, grid, exits, connections):
+        self.walkable = walkable
+        self.ny, self.nx = len(walkable), len(walkable[0])
+        self.dx, self.dy = grid["dx"], grid["dy"]
+        self.ox, self.oy = grid["origin"]
+        self.connections = connections
+        self.exits = {(x, y): exit_id for exit_id, cells in sorted(exits.items(), reverse=True) for x, y in cells}
+        self.next_cell = dict.fromkeys(self.exits)
+        pending = deque(self.exits)
+        while pending:
+            x, y = pending.popleft()
+            adjacent = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+            if (x, y) in connections:
+                adjacent.append(connections[x, y])
+            for cell in adjacent:
+                if cell not in self.next_cell and self.free(cell):
+                    self.next_cell[cell] = x, y
+                    pending.append(cell)
+
+    def free(self, cell):
+        x, y = cell
+        return 0 <= x < self.nx and 0 <= y < self.ny and self.walkable[y][x]
+
+    def cell(self, xy):
+        x, y = xy
+        return floor((x - self.ox) / self.dx), floor((y - self.oy) / self.dy)
+
+    def center(self, cell):
+        x, y = cell
+        return np.array([self.ox + (x + 0.5) * self.dx, self.oy + (y + 0.5) * self.dy], dtype=np.float32)
+
+    def permits(self, start, end):
+        divisions = max(1, ceil(max(abs(end[0] - start[0]) / self.dx, abs(end[1] - start[1]) / self.dy) * 2))
+        a = self.cell(start)
+        for part in range(1, divisions + 1):
+            b = self.cell(start + (end - start) * (part / divisions))
+            if not (self.free(a) and self.free(b) and self.free((a[0], b[1])) and self.free((b[0], a[1]))):
+                return False
+            a = b
+        return True
+
+    def goal(self, position):
+        cell = self.cell(position)
+        following = self.next_cell.get(cell)
+        if following is None:
+            return self.center(cell) if cell in self.exits else position
+        if self.connections.get(cell) == following:
+            return self.center(cell)
+        # Extend an axis-aligned segment so the model aims beyond the next cell.
+        dx, dy = following[0] - cell[0], following[1] - cell[1]
+        target = following
+        for _ in range(7):
+            candidate = target[0] + dx, target[1] + dy
+            if self.next_cell[target] != candidate:
+                break
+            target = candidate
+        goal = self.center(target)
+        if not self.permits(position, self.center(following)):
+            return self.center(cell)
+        return goal
+
+    def transition(self, point):
+        cell = self.cell(point)
+        target = self.connections.get(cell)
+        if target is not None and self.next_cell.get(cell) == target:
+            if np.linalg.norm(point - self.center(cell)) <= min(self.dx, self.dy) * 0.9:
+                return self.center(target)
+        return None
+
+
+def _digest(data):
+    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+class CrowdMotion:
+    """Advance a working population over one or more destination routing maps."""
+
+    def __init__(self, model, routes, radius):
+        self.model = model
+        self.routes = routes
+        self.radius = radius
+        self.ids = []
+        self.route_ids = []
+        self.state = np.empty((0, 6), dtype=np.float32)
+        self.history = np.empty((0, HISTORY_STEPS, 6), dtype=np.float32)
+        self.speeds = np.empty(0, dtype=np.float32)
+
+    def admit(self, identifier, position, velocity, route_id, speed):
+        row = np.array([*position, *velocity, 0, 0], dtype=np.float32)
+        self.ids.append(identifier)
+        self.route_ids.append(route_id)
+        self.state = np.concatenate((self.state, row[None]))
+        self.history = np.concatenate((self.history, np.repeat(row[None, None], HISTORY_STEPS, axis=1)))
+        self.speeds = np.append(self.speeds, np.float32(speed))
+
+    def frame(self, time):
+        return {"time_s": time, "agents": [
+            {"agent_id": identifier, "position_m": row[:2].tolist(), "velocity_mps": row[2:4].tolist()}
+            for identifier, row in zip(self.ids, self.state)
+        ]}
+
+    def advance(self, elapsed, time):
+        if not self.ids:
+            return [], []
+        rows = self.state.copy()
+        points = rows[:, :2].copy()
+        navigation = [self.routes[key] for key in self.route_ids]
+        goals = np.array([route.goal(point) for route, point in zip(navigation, points)], dtype=np.float32)
+        acceleration = self.model.predict(rows, self.history, goals, self.speeds).clip(-3, 3)
+        velocity = rows[:, 2:4] + elapsed * acceleration
+        velocity *= np.minimum(1, self.speeds[:, None] * 1.5 / np.maximum(np.linalg.norm(velocity, axis=1, keepdims=True), 1e-7))
+        proposed = points + elapsed * velocity
+        accepted = points.copy()
+        jumped = np.zeros(len(self.ids), dtype=bool)
+        live = np.ones(len(self.ids), dtype=bool)
+        events, transfers = [], []
+        for local_index, route in enumerate(navigation):
+            start, end, goal = points[local_index], proposed[local_index], goals[local_index]
+            goal_delta = goal - start
+            goal_distance = np.linalg.norm(goal_delta)
+            if goal_distance < np.linalg.norm(end - start):
+                end = goal
+            elif not route.permits(start, end) or float(np.dot(end - start, goal_delta)) <= 0:
+                end = start + goal_delta * min(1, elapsed * self.speeds[local_index] / max(goal_distance, 1e-6))
+            if route.permits(start, end):
+                distances = np.linalg.norm(accepted - end, axis=1)
+                distances[local_index] = np.inf
+                initial_distances = np.linalg.norm(accepted - start, axis=1)
+                if np.all(distances >= np.minimum(self.radius * 2, initial_distances)):
+                    accepted[local_index] = end
+            point = accepted[local_index]
+            destination = route.transition(point)
+            if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= self.radius * 2):
+                transfers.append((point.tolist(), destination.tolist()))
+                accepted[local_index] = destination
+                jumped[local_index] = True
+                continue
+            cell = route.cell(point)
+            if cell in route.exits:
+                events.append({"agent_id": self.ids[local_index], "exit_id": route.exits[cell], "time_s": time})
+                live[local_index] = False
+        actual_velocity = (accepted - points) / elapsed
+        actual_velocity[jumped] = 0
+        rows[:, 4:6] = ((actual_velocity - rows[:, 2:4]) / elapsed).clip(-3, 3)
+        rows[jumped, 4:6] = 0
+        rows[:, 2:4] = actual_velocity
+        rows[:, :2] = accepted
+        history = self.history
+        history[:, :-1] = history[:, 1:]
+        history[:, -1] = rows
+        history[jumped] = rows[jumped, None]
+        self.state, self.history, self.speeds = rows[live], history[live], self.speeds[live]
+        self.ids = [identifier for identifier, keep in zip(self.ids, live) if keep]
+        self.route_ids = [route_id for route_id, keep in zip(self.route_ids, live) if keep]
+        return events, transfers
+
+
+class TrajectorySolver:
+    def __init__(self, model):
+        self.model = model
+
+    def __call__(self, request):
+        ticks = max(1, ceil(round(request.horizon_s / DT, 10)))
+        if ticks > MAX_STEPS or len(request.initial_agents) > MAX_PEOPLE:
+            raise ValueError(f"STDDN 单次评估支持至多 {MAX_PEOPLE} 人和 {MAX_STEPS * DT:g} 秒。")
+        grid = request.grid
+        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
+        initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
+        speed = float(request.scene["params"]["walk_speed"])
+        radius = min(0.16, grid["dx"] * 0.3, grid["dy"] * 0.3)
+        crowd = CrowdMotion(self.model, {0: navigation}, radius)
+        for agent in initial:
+            position = agent["position_m"]
+            if request.connections and navigation.cell(position) not in navigation.next_cell:
+                raise ValueError("楼层人群起点与楼梯或一楼出口不连通。")
+            crowd.admit(agent["agent_id"], position, agent["velocity_mps"], 0, speed)
+        frames, events = [{"time_s": 0.0, "agents": initial}], []
+        for step in range(1, ticks + 1):
+            time = min(step * DT, request.horizon_s)
+            exits, _ = crowd.advance(time - (step - 1) * DT, time)
+            events.extend(exits)
+            if step % OBSERVE_EVERY == 0 or step == ticks:
+                frames.append(crowd.frame(time))
+
+        initial_hash_rows = [{"agent_id": item["agent_id"],
+                              "position_m": [float(v) if v else 0.0 for v in item["position_m"]],
+                              "velocity_mps": [float(v) if v else 0.0 for v in item["velocity_mps"]]} for item in initial]
+        return {
+            "schema_version": "0.2.0", "result_id": request.result_id,
+            "scene_id": request.scene_id, "scene_revision": request.revision, "input_hash": request.input_hash,
+            "source": "stddn", "population_mode": "fixed_closed", "model_sha256": self.model.model_sha256,
+            "initial_state_hash": _digest(initial_hash_rows),
+            "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius}),
+            "reproducibility_record": "packages/solver/README.md#stddn-workbench",
+            "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
+                                    "planner_version": "grid-four-neighbor-1", "collision_version": "local-separation-1"},
+            "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
+            "frames": frames, "exit_events": events,
+        }

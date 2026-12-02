@@ -1,12 +1,10 @@
-// CrowdTurb — B 模块可视化原型（BOOT-03 / REQ-03，W2 接入 A/C/D 数据）
+// CrowdTurb — B 模块双层回放视图（REQ-03）
+//
+// 由 E 工作台通过 /viewer/ 提供，读取运行产物或实时会话；独立单层演示已移除。
 //
 // 分层：
 //   adapters.js  数据适配层：把多种来源统一成内部表示（新格式只改那里）
 //   main.js      渲染与交互：只消费内部表示，不关心原始格式
-//
-// 支持的数据集（见 DATASETS）：
-//   · legacy-mock  W1 的 4×3 小样例（scene + field），用于单元测试与回归
-//   · gym          A 的体育馆场景（120×80）+ 轨迹演示数据 + 分析结果
 //
 // 坐标映射约定（与 contracts/README.md 一致，不得改变传输中的轴含义）：
 //   · 计算平面为 x/y，长度米；网格原点是左下角单元的左下角
@@ -17,45 +15,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import {
-  adaptLegacyScene, adaptLegacyField, adaptSceneBundle, adaptTrajectory,
-  adaptAnalysis, adaptTrajectoryScene, trajectoryToField, emptyAnalysis,
+  adaptSceneBundle, adaptTrajectory,
+  adaptAnalysis, adaptDerivedField, adaptTrajectoryScene, trajectoryToField, emptyAnalysis,
   sourceLabel, statusLabel, cellCenter,
 } from './adapters.js';
-
-// ---------------------------------------------------------------------------
-// 数据集清单：每个数据集声明自己的文件与格式
-// ---------------------------------------------------------------------------
-
-const DATASETS = {
-  'legacy-mock': {
-    label: 'W1 Mock 小样例（4×3）',
-    scene: { url: '../../../examples/scene.mock.json', format: 'scene' },
-    playback: { url: '../../../examples/field.mock.json', format: 'field' },
-    analysis: null,
-  },
-  gym: {
-    label: '示例体育馆（A 场景 + Mock 轨迹）',
-    scene: { url: './data/gym.bundle.json', format: 'bundle' },
-    playback: { url: './data/gym.trajectory.mock.json', format: 'trajectory' },
-    analysis: { url: './data/gym.analysis.mock.json', format: 'analysis' },
-  },
-};
-
-const DEFAULT_DATASET = 'gym';
+import { loadWorkbenchView, readWorkbenchPose, requestLiveWorkbench } from './workbench-api.js';
+import { buildingProjection, drawBuildingLabels } from './workbench-building.js';
+import { connectLiveViewer } from './workbench-live.js';
 
 const EPS = 1e-9;
-
-// ---------------------------------------------------------------------------
-// 数据加载与校验（契约层，与表现无关）
-// ---------------------------------------------------------------------------
-
-async function loadJson(url) {
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`加载 ${url} 失败：HTTP ${resp.status}`);
-  }
-  return resp.json();
-}
 
 // 稳健色标上限：取“有人的格子”密度的 85 分位数。
 // 人群密度分布高度偏态，用最大值会撑满色标；85 分位让常见高密度区落在红段，
@@ -250,12 +218,12 @@ function sampleNearest(frames, timeS) {
 // 密度 → 颜色（数据编码，3D / 2D / 图例共用同一色标）
 // ---------------------------------------------------------------------------
 
-const HEAT_LOW = [38, 68, 120];     // #264478 深蓝（低密度）
-const HEAT_MID = [235, 190, 70];    // #EBBE46 黄（中密度）
-const HEAT_HIGH = [205, 45, 35];    // #CD2D23 红（高密度，浓郁配色）
-const HEAT_ALARM = [255, 72, 61];   // 更亮的警示色：仅超过阈值的部分向它过渡
+const HEAT_LOW = [232, 220, 199];   // 纸面（零密度，与实体模型同材质）
+const HEAT_MID = [217, 154, 50];    // 琥珀（中密度）
+const HEAT_HIGH = [164, 74, 45];    // 铜红（高密度）
+const HEAT_ALARM = [168, 58, 45];   // 更亮的警示色：仅超过阈值的部分向它过渡
 const DENSITY_WARNING_THRESHOLD = 3.0; // 人/m²：警示阈值（暂取常用参考值，待 BOOT-06 与 D 确认）
-const EXIT_COLOR = [57, 214, 160];  // #39D6A0 出口色
+const EXIT_COLOR = [47, 141, 118];  // #39D6A0 出口色
 
 function densityColor(d, dMax) {
   // 用平方根映射而不是线性：人群密度分布高度偏态（多数格子低、少数极高），
@@ -293,17 +261,17 @@ function makeExitLabel(text, scale = 2.2) {
   canvas.width = 256;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = 'rgba(10, 14, 20, 0.82)';
+  ctx.fillStyle = 'rgba(29, 107, 88, 0.94)';
   ctx.beginPath();
-  ctx.roundRect(6, 10, 244, 44, 22);
+  ctx.roundRect(6, 10, 244, 44, 4);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(57, 214, 160, 0.9)';
+  ctx.strokeStyle = 'rgba(243, 236, 221, 0.85)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(6, 10, 244, 44, 22);
+  ctx.roundRect(6, 10, 244, 44, 4);
   ctx.stroke();
-  ctx.fillStyle = '#8ff0cd';
-  ctx.font = '600 34px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#f3ecdd';
+  ctx.font = '600 30px "Microsoft YaHei", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 33);
@@ -314,8 +282,210 @@ function makeExitLabel(text, scale = 2.2) {
   return sprite;
 }
 
+
 // 粒子圆形贴图：纯白实心 + 深色描边环。
 // 描边确保粒子落在任何热力底色（蓝黄红）上都能分辨。
+function makeMallFloorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#d8c9b2';
+  ctx.fillRect(0, 0, 512, 512);
+  const tile = 128;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const shade = 206 + ((x * 7 + y * 11) % 5) * 4;
+      ctx.fillStyle = `rgb(${shade + 10}, ${shade + 2}, ${shade - 14})`;
+      ctx.fillRect(x * tile + 2, y * tile + 2, tile - 4, tile - 4);
+      ctx.strokeStyle = 'rgba(121, 104, 78, .18)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x * tile + 2.5, y * tile + 2.5, tile - 5, tile - 5);
+    }
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, .12)';
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 83) % 512;
+    const y = (i * 47) % 512;
+    ctx.fillRect(x, y, 1, 1);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+const STORE_NAMES = ["城市书店", "咖啡", "运动", "生活", "花艺", "展厅", "儿童", "餐室"];
+let mallStorefrontBase;
+const mallSignCache = new Map();
+
+function makeMallStorefrontTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#17140f';
+  ctx.fillRect(0, 0, 512, 256);
+  for (let pane = 0; pane < 4; pane++) {
+    const x = 10 + pane * 126;
+    const gradient = ctx.createLinearGradient(0, 24, 0, 218);
+    gradient.addColorStop(0, '#f4dfb4');
+    gradient.addColorStop(0.55, '#d8b675');
+    gradient.addColorStop(1, '#8d6b3f');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, 24, 112, 194);
+    ctx.fillStyle = 'rgba(48, 39, 27, .72)';
+    ctx.fillRect(x + 12, 150, 88, 8);
+    ctx.fillRect(x + 22, 132, 10, 26);
+    ctx.fillRect(x + 50, 124, 28, 34);
+    ctx.fillRect(x + 86, 140, 8, 18);
+    ctx.fillStyle = 'rgba(255, 245, 220, .35)';
+    ctx.fillRect(x + 14, 36, 2, 176);
+    ctx.fillStyle = '#17140f';
+    ctx.fillRect(x + 120, 0, 6, 256);
+  }
+  ctx.fillStyle = '#0e0b08';
+  ctx.fillRect(0, 0, 512, 20);
+  ctx.fillRect(0, 236, 512, 20);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+}
+
+function makeMallSignTexture(name) {
+  if (mallSignCache.has(name)) return mallSignCache.get(name);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f3ecdd';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = '#a18d6f';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, 250, 58);
+  ctx.fillStyle = '#191c15';
+  ctx.font = '600 24px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 128, 33);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  mallSignCache.set(name, texture);
+  return texture;
+}
+
+function addMallFacade(root, x, z, width, rotation, index) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = rotation;
+  const texture = mallStorefrontBase.clone();
+  texture.needsUpdate = true;
+  texture.repeat.set(Math.max(1, width / 3), 1);
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, 2.1),
+    new THREE.MeshStandardMaterial({
+      map: texture,
+      emissiveMap: texture,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.12,
+      roughness: 0.35,
+      metalness: 0.05,
+    }),
+  );
+  glass.position.set(0, 1.1, 0.025);
+  group.add(glass);
+  const canopy = new THREE.Mesh(
+    new THREE.BoxGeometry(width, 0.1, 0.3),
+    new THREE.MeshStandardMaterial({color: 0x2a241a, roughness: 0.65}),
+  );
+  canopy.position.set(0, 2.25, 0.16);
+  group.add(canopy);
+  const strip = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.9, 0.035, 0.06),
+    new THREE.MeshBasicMaterial({color: 0xe0a23a, toneMapped: false}),
+  );
+  strip.position.set(0, 2.18, 0.31);
+  group.add(strip);
+  if (width >= 2.4) {
+    const name = STORE_NAMES[index % STORE_NAMES.length];
+    const signWidth = Math.min(2.8, width * 0.62);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(signWidth, signWidth / 4),
+      new THREE.MeshBasicMaterial({map: makeMallSignTexture(name), transparent: true, toneMapped: false}),
+    );
+    sign.position.set(0, 2.56, 0.2);
+    group.add(sign);
+  }
+  root.add(group);
+}
+
+function buildMallFrontage(scene, root, exitCells) {
+  if (!mallStorefrontBase) mallStorefrontBase = makeMallStorefrontTexture();
+  const {nx, ny, dx, dy, origin} = scene.grid;
+  const vertical = new Map();
+  const horizontal = new Map();
+  const isWalkable = (x, y) => x >= 0 && y >= 0 && x < nx && y < ny && scene.walkable[y][x];
+  const add = (map, key, value) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(value);
+  };
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      if (scene.walkable[iy][ix]) continue;
+      if (isWalkable(ix + 1, iy) && !exitCells.has(`${ix + 1},${iy}`)) add(vertical, `p:${ix}`, iy);
+      if (isWalkable(ix - 1, iy) && !exitCells.has(`${ix - 1},${iy}`)) add(vertical, `m:${ix}`, iy);
+      if (isWalkable(ix, iy + 1) && !exitCells.has(`${ix},${iy + 1}`)) add(horizontal, `p:${iy}`, ix);
+      if (isWalkable(ix, iy - 1) && !exitCells.has(`${ix},${iy - 1}`)) add(horizontal, `m:${iy}`, ix);
+    }
+  }
+  const runs = (values) => {
+    values.sort((a, b) => a - b);
+    const out = [];
+    let start = values[0];
+    let prev = values[0];
+    for (let i = 1; i < values.length; i++) {
+      if (values[i] === prev + 1) prev = values[i];
+      else { out.push([start, prev]); start = prev = values[i]; }
+    }
+    if (start !== undefined) out.push([start, prev]);
+    return out;
+  };
+  let index = 0;
+  const addRun = (center, width, rotation) => {
+    if (width < 1.2) return;
+    const modules = Math.max(1, Math.round(width / 5));
+    const moduleWidth = width / modules;
+    for (let m = 0; m < modules; m++) {
+      const offset = -width / 2 + (m + 0.5) * moduleWidth;
+      const [x, z] = center(offset);
+      addMallFacade(root, x, z, moduleWidth - 0.08, rotation, index++);
+    }
+  };
+  for (const [key, values] of vertical) {
+    const [side, ixText] = key.split(':');
+    const ix = Number(ixText);
+    const x = origin[0] + (side === 'p' ? ix + 1 : ix) * dx;
+    const rotation = side === 'p' ? Math.PI / 2 : -Math.PI / 2;
+    for (const [start, end] of runs(values)) {
+      const width = (end - start + 1) * dy;
+      const z0 = -(origin[1] + (start + (end - start + 1) / 2) * dy);
+      addRun((offset) => [x, z0 + offset], width, rotation);
+    }
+  }
+  for (const [key, values] of horizontal) {
+    const [side, iyText] = key.split(':');
+    const iy = Number(iyText);
+    const z = -(origin[1] + (side === 'p' ? iy + 1 : iy) * dy);
+    const rotation = side === 'p' ? Math.PI : 0;
+    for (const [start, end] of runs(values)) {
+      const width = (end - start + 1) * dx;
+      const x0 = origin[0] + (start + (end - start + 1) / 2) * dx;
+      addRun((offset) => [x0 + offset, z], width, rotation);
+    }
+  }
+}
+
 function makeCircleTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
@@ -361,7 +531,7 @@ function buildHeatSurface(scene) {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 4), 4));
   geometry.setIndex(indices);
   return geometry;
 }
@@ -379,8 +549,11 @@ function updateHeatSurface(mesh, scene, density, dMax) {
         sum += density[cj][ci];
         n++;
       }
-      const c = n > 0 ? densityColor(sum / n, dMax) : [0.08, 0.09, 0.11];
-      colorAttr.setXYZ(j * (nx + 1) + i, c[0], c[1], c[2]);
+      const densityValue = n > 0 ? sum / n : 0;
+      const c = densityColor(densityValue, dMax);
+      const t = dMax > 0 ? Math.min(1, densityValue / dMax) : 0;
+      const alpha = t <= 0.001 ? 0 : Math.min(0.82, 0.12 + t * 0.75);
+      colorAttr.setXYZW(j * (nx + 1) + i, c[0], c[1], c[2], alpha);
     }
   }
   colorAttr.needsUpdate = true;
@@ -391,47 +564,46 @@ function buildStaticStructure(scene, root, exitCells) {
   const maxDim = Math.max(nx * dx, ny * dy);
   const wallH = 1.8;
 
-  // 地面（接收阴影）
+  // 地面（接收阴影）：商场石材地面，4 个铺装单元循环一次。
+  const floorTexture = makeMallFloorTexture();
+  floorTexture.repeat.set((nx * dx + 14) / 4, (ny * dy + 14) / 4);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(nx * dx + 14, ny * dy + 14),
-    new THREE.MeshStandardMaterial({ color: 0x0e1218, roughness: 0.96, metalness: 0 })
+    new THREE.MeshStandardMaterial({ map: floorTexture, color: 0xffffff, roughness: 0.9, metalness: 0 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(origin[0] + (nx * dx) / 2, -0.01, -(origin[1] + (ny * dy) / 2));
   ground.receiveShadow = true;
   root.add(ground);
 
-  // 网格线（计算网格的直观参照）。密集网格（如 120×80）下逐格线会把热力颜色冲淡，
-  // 因此按步长抽稀，保证任意网格规模下线条密度大致稳定（约 40 条）。
-  if (nx * ny <= 4000) {
-    const stepI = Math.max(1, Math.ceil(nx / 40));
-    const stepJ = Math.max(1, Math.ceil(ny / 40));
-    const linePts = [];
-    for (let i = 0; i <= nx; i += stepI) {
-      const x = origin[0] + i * dx;
-      linePts.push(x, 0.008, -origin[1], x, 0.008, -(origin[1] + ny * dy));
-    }
-    for (let j = 0; j <= ny; j += stepJ) {
-      const y = origin[1] + j * dy;
-      linePts.push(origin[0], 0.008, -y, origin[0] + nx * dx, 0.008, -y);
-    }
-    const lineGeom = new THREE.BufferGeometry();
-    lineGeom.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
-    root.add(new THREE.LineSegments(lineGeom, new THREE.LineBasicMaterial({
-      color: 0x243043, transparent: true, opacity: 0.35,
-    })));
+  // 5 m 主网格：保留建筑制图的尺度感，用大格代替逐格线，避免透视摩尔纹。
+  const stepI = Math.max(1, Math.round(5 / dx));
+  const stepJ = Math.max(1, Math.round(5 / dy));
+  const linePts = [];
+  for (let i = 0; i <= nx; i += stepI) {
+    const x = origin[0] + i * dx;
+    linePts.push(x, 0.012, -origin[1], x, 0.012, -(origin[1] + ny * dy));
   }
+  for (let j = 0; j <= ny; j += stepJ) {
+    const y = origin[1] + j * dy;
+    linePts.push(origin[0], 0.012, -y, origin[0] + nx * dx, 0.012, -y);
+  }
+  const lineGeom = new THREE.BufferGeometry();
+  lineGeom.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
+  root.add(new THREE.LineSegments(lineGeom, new THREE.LineBasicMaterial({
+    color: 0x7b6a4f, transparent: true, opacity: 0.2,
+  })));
 
   // 墙体：半透明玻璃壳 + 描边，任意角度都能看到馆内（出口侧留空）
   const wallMat = new THREE.MeshPhysicalMaterial({
-    color: 0xaac4de,
+    color: 0xe8dcc7,
     transparent: true,
     opacity: 0.22,
     roughness: 0.35,
     metalness: 0,
     depthWrite: false,
   });
-  const wallEdgeMat = new THREE.LineBasicMaterial({ color: 0x7f95ab, transparent: true, opacity: 0.5 });
+  const wallEdgeMat = new THREE.LineBasicMaterial({ color: 0x9b8a6b, transparent: true, opacity: 0.5 });
   const thin = 0.14;
   // 边界墙按连续段合并：同一侧连续的格子合成一个长条，
   // 避免密集网格（120×80）产生数千个独立 Mesh 拖慢渲染。
@@ -488,8 +660,8 @@ function buildStaticStructure(scene, root, exitCells) {
   }
 
   // 障碍：不可通行单元。按行合并连续段，避免密集网格产生大量 Mesh。
-  const obstacleMat = new THREE.MeshStandardMaterial({ color: 0x363f4b, roughness: 0.85, metalness: 0.05 });
-  const obstacleEdgeMat = new THREE.LineBasicMaterial({ color: 0x55606c, transparent: true, opacity: 0.7 });
+  const obstacleMat = new THREE.MeshStandardMaterial({ color: 0xd8cbb4, roughness: 0.88, metalness: 0.02 });
+  const obstacleEdgeMat = new THREE.LineBasicMaterial({ color: 0x8a7a5c, transparent: true, opacity: 0.55 });
   for (let iy = 0; iy < ny; iy++) {
     let runStart = null;
     for (let ix = 0; ix <= nx; ix++) {
@@ -511,10 +683,12 @@ function buildStaticStructure(scene, root, exitCells) {
     }
   }
 
+  buildMallFrontage(scene, root, exitCells);
+
   // 出口：地面高亮垫 + 边界门洞光片 + 标签
-  const exitPadMat = new THREE.MeshBasicMaterial({ color: 0x39d6a0, toneMapped: false });
+  const exitPadMat = new THREE.MeshBasicMaterial({ color: 0x2f8d76, toneMapped: false });
   const doorMat = new THREE.MeshBasicMaterial({
-    color: 0x39d6a0,
+    color: 0x2f8d76,
     transparent: true,
     opacity: 0.3,
     side: THREE.DoubleSide,
@@ -565,10 +739,11 @@ function buildStaticStructure(scene, root, exitCells) {
       }
     }
     // 标签尺寸随场馆缩放：约 9% 场馆长边，保证小展厅和大体育馆都易读
-    const label = makeExitLabel(exit.exitId, Math.max(2.6, maxDim * 0.09));
-    label.position.set(sx / exit.cells.length, 2.1, -(sy / exit.cells.length));
+    const label = makeExitLabel(`出口 ${exit.exitId}`, Math.max(2.6, maxDim * 0.09));
+    label.position.set(sx / exit.cells.length, 2.35, -(sy / exit.cells.length));
     root.add(label);
   }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -645,15 +820,18 @@ function createTrajectoryFigures(playback) {
   const bodyGeo = new THREE.LatheGeometry(
     profile.map(([x, y]) => new THREE.Vector2(x, y)), 14);
   const headGeo = new THREE.SphereGeometry(0.14, 10, 8);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xf2ede2,          // 暖白：在蓝/黄/红热力底色上都有明度对比
-    roughness: 0.5,
-    metalness: 0.05,
-    emissive: 0x55503f,       // 自发光提亮，避免被热力色吞掉
-    emissiveIntensity: 0.45,
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.6,
+    metalness: 0.02,
+    emissive: 0x1a1510,
+    emissiveIntensity: 0.12,
   });
-  const bodyMesh = new THREE.InstancedMesh(bodyGeo, material, Math.max(maxAgents, 1));
-  const headMesh = new THREE.InstancedMesh(headGeo, material, Math.max(maxAgents, 1));
+  const headMaterial = new THREE.MeshStandardMaterial({color: 0xd6b48f, roughness: 0.72});
+  const bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMaterial, Math.max(maxAgents, 1));
+  const headMesh = new THREE.InstancedMesh(headGeo, headMaterial, Math.max(maxAgents, 1));
+  bodyMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(maxAgents, 1) * 3).fill(1), 3);
+  bodyMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   for (const mesh of [bodyMesh, headMesh]) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = true;
@@ -670,7 +848,8 @@ function createTrajectoryFigures(playback) {
 
   const dummy = new THREE.Object3D();
   const headY = 1.26;          // 头心略嵌入颈部，衔接自然
-  return { bodyMesh, headMesh, dummy, maxAgents, count: 0, frames, idIndexPerFrame, headY };
+  const clothing = [0x2b3a4a, 0x6b3f2a, 0x3f4a35, 0x4a4550, 0x1d6b58, 0x8a6a3a].map((color) => new THREE.Color(color));
+  return { bodyMesh, headMesh, dummy, maxAgents, count: 0, frames, idIndexPerFrame, headY, clothing };
 }
 
 // 在 playback.frames 上采样 t 时刻的全部个体位置，写入实例矩阵（身体 + 头同步）
@@ -699,6 +878,10 @@ function updateTrajectoryFigures(holder, timeS) {
       dummy.position.set(x, holder.headY, -y);
       dummy.updateMatrix();
       headMesh.setMatrixAt(n, dummy.matrix);
+      const idSeed = typeof agent.id === "number"
+        ? agent.id
+        : String(agent.id).split("").reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      bodyMesh.setColorAt(n, holder.clothing[(idSeed >>> 0) % holder.clothing.length]);
       n++;
     }
   }
@@ -706,6 +889,7 @@ function updateTrajectoryFigures(holder, timeS) {
   headMesh.count = n;
   bodyMesh.instanceMatrix.needsUpdate = true;
   headMesh.instanceMatrix.needsUpdate = true;
+  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
   holder.count = n;
 }
 
@@ -799,9 +983,10 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   const cs = Math.min((W - 70) / nx, (H - 70) / ny); // 留出坐标轴空间
   const ox = (W - cs * nx) / 2 + 25;
   const oy = (H - cs * ny) / 2 + 25; // canvas 顶部留轴标签
+  const paperView = document.documentElement.classList.contains('ct-paired-view');
 
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#0b0e14';
+  ctx.fillStyle = paperView ? '#f3ecdd' : '#0b100c';
   ctx.fillRect(0, 0, W, H);
 
   // 出口单元在“当前显示网格”上的位置。
@@ -826,29 +1011,57 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
       const px = ox + ix * cs;
       const py = oy + (ny - 1 - iy) * cs;
       if (exitCellsShown.has(`${ix},${iy}`)) {
-        ctx.save();
-        ctx.shadowColor = `rgba(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]}, 0.8)`;
-        ctx.shadowBlur = 8;
+        if (!paperView) {
+          ctx.save();
+          ctx.shadowColor = `rgba(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]}, 0.8)`;
+          ctx.shadowBlur = 8;
+        }
         ctx.fillStyle = `rgb(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]})`;
         ctx.fillRect(px, py, cs, cs);
-        ctx.restore();
+        if (!paperView) ctx.restore();
       } else if (scene.walkable[iy][ix]) {
-        const [r, g, b] = densityColor(density[iy][ix], dMax);
-        ctx.fillStyle = `rgb(${r * 255 | 0}, ${g * 255 | 0}, ${b * 255 | 0})`;
+        if (paperView) {
+          const t = dMax > 0 ? Math.sqrt(Math.min(1, Math.max(0, density[iy][ix] / dMax))) : 0;
+          const low = [247, 240, 226];
+          const high = [189, 91, 48];
+          const mid = [217, 154, 50];
+          let r, g, b;
+          if (t < 0.5) {
+            const u = t / 0.5;
+            r = low[0] + (mid[0] - low[0]) * u;
+            g = low[1] + (mid[1] - low[1]) * u;
+            b = low[2] + (mid[2] - low[2]) * u;
+          } else {
+            const u = (t - 0.5) / 0.5;
+            r = mid[0] + (high[0] - mid[0]) * u;
+            g = mid[1] + (high[1] - mid[1]) * u;
+            b = mid[2] + (high[2] - mid[2]) * u;
+          }
+          ctx.fillStyle = `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
+        } else {
+          const [r, g, b] = densityColor(density[iy][ix], dMax);
+          ctx.fillStyle = `rgb(${r * 255 | 0}, ${g * 255 | 0}, ${b * 255 | 0})`;
+        }
         ctx.fillRect(px, py, cs, cs);
       } else {
-        ctx.fillStyle = '#39434f';
+        ctx.fillStyle = paperView ? '#cdbfa7' : '#2a3328';
         ctx.fillRect(px, py, cs, cs);
       }
-      ctx.strokeStyle = 'rgba(4, 6, 10, 0.4)';
+      ctx.strokeStyle = paperView ? 'rgba(90, 74, 48, 0.14)' : 'rgba(6, 10, 7, 0.45)';
       ctx.lineWidth = 1;
       ctx.strokeRect(px + 0.5, py + 0.5, cs - 1, cs - 1);
     }
   }
 
+  if (paperView) {
+    ctx.strokeStyle = '#a18d6f';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(ox, oy, nx * cs, ny * cs);
+  }
+
   // 速度箭头
-  ctx.strokeStyle = 'rgba(233, 241, 250, 0.92)';
-  ctx.fillStyle = 'rgba(233, 241, 250, 0.92)';
+  ctx.strokeStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
+  ctx.fillStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.lineWidth = 1.4;
   for (let iy = 0; iy < ny; iy++) {
     for (let ix = 0; ix < nx; ix++) {
@@ -878,9 +1091,30 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
     }
   }
 
+  const stair = scene.building?.stair;
+  if (paperView && stair) {
+    const sx0 = ox + (stair.left_m / dx) * cs;
+    const sx1 = ox + (stair.right_m / dx) * cs;
+    const sy0 = oy + (ny - (stair.row + stair.rows)) * cs;
+    const sy1 = oy + (ny - stair.row) * cs;
+    ctx.save();
+    ctx.fillStyle = 'rgba(217, 154, 50, 0.14)';
+    ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+    ctx.strokeStyle = '#b4562e';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(sx0 + 0.5, sy0 + 0.5, sx1 - sx0 - 1, sy1 - sy0 - 1);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#7b3a22';
+    ctx.font = '600 10px "Cascadia Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`STAIR ${stair.width_m}m`, (sx0 + sx1) / 2, sy0 - 5);
+    ctx.restore();
+  }
+
   // 坐标轴指示（方向自检的直观参照）
-  ctx.strokeStyle = '#38bdf8';
-  ctx.fillStyle = '#38bdf8';
+  ctx.strokeStyle = '#d99a32';
+  ctx.fillStyle = '#d99a32';
   ctx.font = '13px sans-serif';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -894,7 +1128,7 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   ctx.stroke();
   ctx.fillText('y', ox - 22, oy + ny * cs - 46);
   ctx.font = '11px sans-serif';
-  ctx.fillStyle = '#66738a';
+  ctx.fillStyle = paperView ? '#716b5c' : '#978c78';
   ctx.fillText('绿色为出口，速度箭头应指向出口', ox, oy - 8);
 
   // 分析热点叠加：仅显示当前时刻处于持续区间内的热点。
@@ -911,9 +1145,9 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
       const py = oy + (ny - 1 - (h.iy * ratio + cellW - 1)) * cs;
       const w = cellW * cs;
       // 热点只描边 + 极淡填充：避免密集时把个体点和热力色完全盖住
-      ctx.fillStyle = 'rgba(255, 72, 61, 0.10)';
+      ctx.fillStyle = paperView ? 'rgba(180, 86, 46, 0.08)' : 'rgba(255, 72, 61, 0.10)';
       ctx.fillRect(px, py, w, w);
-      ctx.strokeStyle = 'rgba(255, 72, 61, 0.85)';
+      ctx.strokeStyle = paperView ? 'rgba(180, 86, 46, 0.55)' : 'rgba(255, 72, 61, 0.85)';
       ctx.lineWidth = Math.max(1, cs * 0.14);
       ctx.strokeRect(px, py, w, w);
     }
@@ -929,9 +1163,9 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
       if (px < ox - cs || px > ox + nx * cs + cs || py < oy - cs || py > oy + ny * cs + cs) continue;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = paperView ? '#b4562e' : '#ffffff';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(20, 26, 36, 0.9)';
+      ctx.strokeStyle = paperView ? 'rgba(251, 247, 237, 0.95)' : 'rgba(20, 26, 36, 0.9)';
       ctx.lineWidth = Math.max(1, r * 0.35);
       ctx.stroke();
     }
@@ -939,9 +1173,9 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
 
   // 悬停高亮
   if (hover) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillStyle = paperView ? 'rgba(180, 86, 46, 0.08)' : 'rgba(255, 255, 255, 0.1)';
     ctx.fillRect(ox + hover.ix * cs, oy + (ny - 1 - hover.iy) * cs, cs, cs);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = paperView ? '#b4562e' : '#ffffff';
     ctx.lineWidth = 2;
     ctx.strokeRect(ox + hover.ix * cs, oy + (ny - 1 - hover.iy) * cs, cs, cs);
   }
@@ -1073,30 +1307,54 @@ function renderAnalysisPanel(scene, analysis) {
       card.className = 'metric-card';
       const s = statusLabel(m.status);
       card.innerHTML = `
-        <div class="metric-value">${formatNum(m.value)}<span class="metric-unit">${escapeHtml(m.unit)}</span></div>
+        <div class="metric-value">${formatNum(m.value)}<span class="metric-unit">${escapeHtml(unitLabel(m.unit))}</span></div>
         <div class="metric-label">${escapeHtml(metricLabel(m.id))}</div>
         <div class="metric-meta"><span class="dot-inline ${s.kind}"></span>${s.text} · ${sourceLabel(m.source)}</div>`;
       if (m.definition) card.title = m.definition;
       grid.appendChild(card);
     }
-    body.appendChild(grid);
+    const values = Object.fromEntries(analysis.metrics.map((metric) => [metric.id, metric.value]));
+    const sample = (Number(values.exited_people) || 0) + (Number(values.remaining_at_end) || 0);
+    const note = document.createElement('p');
+    note.className = 'analysis-note';
+    if (values.remaining_at_end === 0 && values.congestion_area_time === 0 && values.exited_people > 0) {
+      note.textContent = `全部 ${formatNum(sample)} 人已在 60 s 内离场；结束时无在场人数与拥堵。样本仅 ${formatNum(sample)} 人，细微几何差异可能不会反映在指标上。`;
+    } else {
+      note.textContent = `样本 ${formatNum(sample)} 人 · 60 s；指标由 STDDN 轨迹聚合，显示阈值以上行为。`;
+    }
+    body.append(note, grid);
   }
 
-  // --- 时间序列 ---
+  // --- 时间序列：一张可切换的主图，共享坐标与播放头 ---
   if (analysis.series.length > 0) {
+    const switchRow = document.createElement('div');
+    switchRow.className = 'series-tabs';
     const wrap = document.createElement('div');
     wrap.className = 'series-wrap';
-    for (const s of analysis.series) {
+    const rows = [];
+    analysis.series.forEach((s, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'series-tab';
+      button.textContent = metricLabel(s.id);
+      button.setAttribute('aria-pressed', String(index === 0));
       const row = document.createElement('div');
       row.className = 'series-row';
+      row.hidden = index !== 0;
       const title = document.createElement('div');
       title.className = 'series-title';
-      title.textContent = `${metricLabel(s.id)}（${s.unit}）`;
+      title.textContent = `${metricLabel(s.id)}（${unitLabel(s.unit)}）`;
       row.appendChild(title);
-      row.appendChild(makeSparkline(s));
+      row.appendChild(makeSparkline(s, analysis.threshold?.value));
+      rows.push(row);
+      button.addEventListener('click', () => {
+        rows.forEach((item, i) => { item.hidden = i !== index; });
+        switchRow.querySelectorAll('.series-tab').forEach((item, i) => item.setAttribute('aria-pressed', String(i === index)));
+      });
+      switchRow.appendChild(button);
       wrap.appendChild(row);
-    }
-    body.appendChild(wrap);
+    });
+    body.append(switchRow, wrap);
   }
 
   // --- 热点 ---
@@ -1110,22 +1368,27 @@ function renderAnalysisPanel(scene, analysis) {
   if (analysis.threshold) {
     const th = document.createElement('p');
     th.className = 'hint';
-    th.textContent = `阈值 ${analysis.threshold.value} ${analysis.threshold.unit}（${analysis.threshold.basis || '来源未注明'}）`;
+    const thresholdUnit = analysis.threshold.unit === 'person/m2' ? '人/m²' : analysis.threshold.unit;
+    th.textContent = `阈值 ${analysis.threshold.value} ${thresholdUnit}（${analysis.threshold.basis || '来源未注明'}）`;
     body.appendChild(th);
   }
 }
 
 function metricLabel(id) {
   const map = {
-    remaining_at_end: '剩余人数',
-    congestion_area_time: '累计拥堵量',
-    exited_people: '已疏散人数',
-    remaining_people: '剩余人数',
+    remaining_at_end: '结束时在场人数',
+    congestion_area_time: '累计拥堵面积时间',
+    exited_people: '已离开人数',
+    remaining_people: '在场人数',
     congested_area: '拥堵面积',
   };
   if (map[id]) return map[id];
   if (id.startsWith('exit_cumulative:')) return `${id.split(':')[1]} 累计疏散`;
   return id;
+}
+
+function unitLabel(unit) {
+  return { person: '人', 'm2*s': 'm²·s', 'm2': 'm²' }[unit] || unit;
 }
 
 function formatNum(v) {
@@ -1140,9 +1403,9 @@ function escapeHtml(s) {
 
 // 迷你折线图：纯 Canvas，不引第三方图表库。
 // 只画一次基础内容；时间标记由 updateAnalysisTimeMarker 在播放时叠加。
-function makeSparkline(series) {
-  const W = 280;
-  const H = 46;
+function makeSparkline(series, threshold) {
+  const W = 300;
+  const H = 200;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -1154,6 +1417,7 @@ function makeSparkline(series) {
     ts: series.timeS.slice(),
     vs: series.values.slice(),
     unit: series.unit,
+    threshold: Number.isFinite(threshold) ? threshold : null,
     markerX: null,
   };
   analysisUi.sparklines.push(holder);
@@ -1162,40 +1426,95 @@ function makeSparkline(series) {
 }
 
 function drawSparkline(holder, markerTimeS) {
-  const { canvas, ts, vs } = holder;
+  const { canvas, ts, vs, threshold } = holder;
   const W = canvas.width;
   const H = canvas.height;
   const ctx = canvas.getContext('2d');
+  const pad = { left: 42, right: 20, top: 20, bottom: 30 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
   ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#fbf7ed';
+  ctx.fillRect(0, 0, W, H);
   if (ts.length < 2) return;
-  const t0 = ts[0];
+  const dataStart = ts[0];
+  const t0 = 0;
   const t1 = ts[ts.length - 1];
-  const vMax = Math.max(...vs, 1e-9);
-  const xOf = (t) => 4 + ((t - t0) / Math.max(t1 - t0, 1e-9)) * (W - 8);
-  const yOf = (v) => H - 6 - (v / vMax) * (H - 12);
+  const rawMax = Math.max(...vs, threshold || 0, 1e-9);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const vMax = Math.ceil(rawMax / magnitude) * magnitude;
+  const xOf = (t) => pad.left + ((t - t0) / Math.max(t1 - t0, 1e-9)) * plotW;
+  const yOf = (v) => pad.top + plotH - (v / vMax) * plotH;
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.strokeStyle = 'rgba(90, 74, 48, 0.13)';
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(4, H - 6);
-  ctx.lineTo(W - 4, H - 6);
-  ctx.stroke();
+  for (const ratio of [0, 0.5, 1]) {
+    const y = pad.top + plotH * ratio;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(W - pad.right, y);
+    ctx.stroke();
+  }
+  for (const t of [t0, (t0 + t1) / 2, t1]) {
+    const x = xOf(t);
+    ctx.beginPath();
+    ctx.moveTo(x, pad.top);
+    ctx.lineTo(x, pad.top + plotH);
+    ctx.stroke();
+  }
+  if (dataStart > t0) {
+    ctx.strokeStyle = 'rgba(217, 154, 50, 0.55)';
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(xOf(dataStart), pad.top);
+    ctx.lineTo(xOf(dataStart), pad.top + plotH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
+  ctx.fillStyle = '#978c78';
+  ctx.font = '11px "Cascadia Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(formatNum(vMax), pad.left - 7, pad.top + 3);
+  ctx.fillText(formatNum(vMax / 2), pad.left - 7, pad.top + plotH / 2 + 3);
+  ctx.fillText('0', pad.left - 7, pad.top + plotH + 3);
+  ctx.textAlign = 'center';
+  ctx.fillText(`${t0.toFixed(0)}s`, pad.left, H - 9);
+  ctx.fillText(`${((t0 + t1) / 2).toFixed(0)}s`, pad.left + plotW / 2, H - 9);
+  ctx.fillText(`${t1.toFixed(0)}s`, W - pad.right, H - 9);
+
+  // 阈值参考线：与密度图例共用同一阈值。
+  if (threshold !== null && threshold > 0 && threshold <= vMax) {
+    const y = yOf(threshold);
+    ctx.strokeStyle = 'rgba(217, 154, 50, 0.8)';
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(W - pad.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#8a5a1f';
+    ctx.font = '10px "Cascadia Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`阈值 ${formatNum(threshold)}`, W - pad.right, y + 11);
+  }
+
+  const curve = new Path2D();
   for (let i = 0; i < ts.length; i++) {
     const x = xOf(ts[i]);
     const y = yOf(vs[i]);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    if (i === 0) curve.moveTo(x, y);
+    else curve.lineTo(x, y);
   }
-  ctx.stroke();
-
-  ctx.fillStyle = '#66738a';
-  ctx.font = '10px ui-monospace, monospace';
-  ctx.textAlign = 'right';
-  ctx.fillText(String(vMax), W - 4, 10);
+  ctx.strokeStyle = '#b4562e';
+  ctx.lineWidth = 1.8;
+  ctx.stroke(curve);
+  const area = new Path2D(curve);
+  area.lineTo(xOf(ts[ts.length - 1]), pad.top + plotH);
+  area.lineTo(xOf(ts[0]), pad.top + plotH);
+  area.closePath();
+  ctx.fillStyle = 'rgba(180, 86, 46, 0.08)';
+  ctx.fill(area);
 
   // 当前播放时刻标记（D 口径 previous_sample：取最后一个 ≤ t 的采样值）
   if (markerTimeS !== null && markerTimeS !== undefined) {
@@ -1204,20 +1523,21 @@ function drawSparkline(holder, markerTimeS) {
     for (let i = 0; i < ts.length; i++) if (ts[i] <= t) idx = i;
     const x = xOf(t);
     const y = yOf(vs[idx]);
-    ctx.strokeStyle = 'rgba(245, 176, 76, 0.95)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(180, 86, 46, 0.8)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x, 3);
-    ctx.lineTo(x, H - 6);
+    ctx.moveTo(x, pad.top);
+    ctx.lineTo(x, pad.top + plotH);
     ctx.stroke();
-    ctx.fillStyle = '#f5b04c';
+    ctx.fillStyle = '#b4562e';
     ctx.beginPath();
     ctx.arc(x, y, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f5b04c';
-    ctx.font = '10px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`t=${t.toFixed(1)}s`, 3, 10);
+    ctx.fillStyle = '#7b3a22';
+    ctx.font = '10px "Cascadia Mono", monospace';
+    const alignRight = x > W - pad.right - 76;
+    ctx.textAlign = alignRight ? 'right' : 'left';
+    ctx.fillText(`t ${t.toFixed(1)}s`, x + (alignRight ? -4 : 4), pad.top + 12);
   }
 }
 
@@ -1265,46 +1585,57 @@ main().catch((err) => {
   statusEl.appendChild(li);
   const hint = document.createElement('li');
   hint.className = 'pending';
-  hint.textContent = '提示：请通过 HTTP 服务器打开本页面（在仓库根目录运行 python -m http.server 8000），不能直接双击 index.html（fetch 受 file:// 限制）。';
+  hint.textContent = '提示：请从 E 工作台打开；回放器需要工作台运行产物或实时会话。';
   statusEl.appendChild(hint);
   console.error(err);
 });
 
 async function main() {
   const params = new URLSearchParams(location.search);
-  const datasetId = DATASETS[params.get('dataset')] ? params.get('dataset') : DEFAULT_DATASET;
-  const dataset = DATASETS[datasetId];
-
-  // 数据集切换控件：同步当前选中并支持跳转
-  const select = document.getElementById('dataset-select');
-  if (select) {
-    select.value = datasetId;
-    select.addEventListener('change', () => {
-      const url = new URL(location.href);
-      url.searchParams.set('dataset', select.value);
-      location.href = url.toString();
-    });
+  const liveId = params.get('live');
+  const live = liveId ? await requestLiveWorkbench(liveId) : null;
+  const view = live
+    ? {
+      scene: live.layout,
+      trajectory: {
+        source: live.source, scene_id: live.layout.scene_id,
+        scene_revision: live.layout.scene_revision, frames: [live.frame],
+      },
+      analysis: null, field: null, route: null,
+    }
+    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
+  const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
+  if (live) {
+    document.documentElement.classList.add('live-view');
+    const livePanel = document.getElementById('live-panel');
+    if (livePanel) livePanel.hidden = false;
   }
-
-  const [rawScene, rawPlayback, rawAnalysis] = await Promise.all([
-    loadJson(dataset.scene.url),
-    loadJson(dataset.playback.url),
-    dataset.analysis ? loadJson(dataset.analysis.url).catch(() => null) : Promise.resolve(null),
-  ]);
+  document.querySelector('.mock-banner').textContent =
+    live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
 
   // --- 适配层：原始数据 → 内部表示 ---
-  const scene = dataset.scene.format === 'bundle'
-    ? adaptSceneBundle(rawScene)
-    : adaptLegacyScene(rawScene);
-  const playback = dataset.playback.format === 'trajectory'
-    ? adaptTrajectory(rawPlayback)
-    : adaptLegacyField(rawPlayback);
+  const scene = rawScene.building
+    ? {...adaptSceneBundle(rawScene), building: rawScene.building}
+    : adaptSceneBundle(rawScene);
+  const stair = rawScene.stair || rawScene.building?.stair;
+  if (stair) scene.stair = stair;
+  const playback = adaptTrajectory(rawPlayback);
   const analysis = rawAnalysis ? adaptAnalysis(rawAnalysis) : emptyAnalysis();
+  const sceneName = document.getElementById('stage-scene');
+  if (sceneName) sceneName.textContent = rawScene.meta?.name || rawScene.name || '双层展厅';
+  const stageDuration = document.getElementById('stage-duration');
+  if (stageDuration) {
+    stageDuration.textContent = live
+      ? '实时帧流'
+      : `${Number(playback.frames.at(-1)?.timeS || 0).toFixed(2)} s`;
+  }
+  if (live) {
+    const streamNote = document.getElementById('live-stream-note');
+    if (streamNote) streamNote.hidden = false;
+  }
 
-  // 热力图数据：轨迹先按格子聚合（仅展示用；指标计算归 D）
-  const fieldForHeat = playback.kind === 'trajectory'
-    ? trajectoryToField(playback, scene)
-    : playback;
+  // 热力图数据：实时帧按格子聚合；运行产物直接使用 D 的聚合场。
+  const fieldForHeat = live || !field ? trajectoryToField(playback, scene) : adaptDerivedField(field);
 
   const { fatal, warnings, info } = validate(scene, playback, analysis);
   statusEl.innerHTML = '';
@@ -1314,7 +1645,7 @@ async function main() {
     for (const f of fatal) addStatusItem('fail', f);
     throw new Error('契约校验未通过，请查看状态面板');
   }
-  addStatusItem('ok', `数据集「${dataset.label}」加载完成`);
+  addStatusItem('ok', live ? 'STDDN 实时会话加载完成' : 'STDDN 运行产物加载完成');
 
   const check = directionSelfCheck(scene, playback);
   addStatusItem(check.pass ? 'ok' : 'fail', check.message);
@@ -1339,11 +1670,11 @@ async function main() {
         return { timeS: f.timeS, density: ds.density, velocity: ds.velocity };
       }),
     };
-  const dMax = robustDensityMax(scaleSource.frames);
+  // 回放与实时共用同一条密度量程：以警示阈值为上限，避免切换时色标跳动。
+  const thresholdValue = analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD;
+  const dMax = Math.max(robustDensityMax(scaleSource.frames), thresholdValue);
   const legendDmax = document.getElementById('legend-dmax');
   if (legendDmax) legendDmax.textContent = dMax.toFixed(2);
-  // 警示阈值刻度：优先用 D 分析结果里的阈值，否则用页面默认值
-  const thresholdValue = analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD;
   const notch = document.getElementById('legend-threshold');
   if (notch) {
     if (dMax > thresholdValue) {
@@ -1355,6 +1686,8 @@ async function main() {
     }
   }
 
+  const hotspotLegend = document.getElementById('legend-hotspot');
+  if (hotspotLegend) hotspotLegend.hidden = !(analysis.hotspots?.length > 0);
   renderAnalysisPanel(scene, analysis);
   init3d(scene, playback, fieldForHeat, dMax, analysis);
 }
@@ -1366,6 +1699,7 @@ async function main() {
 function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   const container = document.getElementById('viewport-3d');
   const field = fieldForHeat;          // 热力图与 2D 速度箭头用（轨迹已聚合）
+  const warningThreshold = analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD;
   const { nx, ny, dx, dy, origin } = scene.grid;
   const worldW = nx * dx;
   const worldD = ny * dy;
@@ -1391,7 +1725,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     persp: {
       // 相机距离按场馆尺寸收敛：场馆占满画面且不被裁切，个体点才看得清。
       // 单层体育馆多为宽扁形状，因此相机更偏俯角、距离略放远。
-      pos: [centerX + worldW * 0.30, maxDim * 0.92 + 2, centerZ + worldD * 0.78],
+      pos: [centerX + worldW * 0.24, maxDim * 0.86 + 2, centerZ + worldD * 0.68],
       target: [centerX, 0, centerZ],
     },
     top: {
@@ -1413,8 +1747,8 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   controls.update();
 
   // 灯光：半球环境光 + 投影主光 + 补光
-  sceneRoot.add(new THREE.HemisphereLight(0x93b4d6, 0x11151b, 0.85));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+  sceneRoot.add(new THREE.HemisphereLight(0xffe4ba, 0x100d09, 0.85));
+  const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
   keyLight.position.set(centerX + worldW * 0.4, maxDim * 1.2 + 6, centerZ + worldD * 0.5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
@@ -1427,7 +1761,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   keyLight.shadow.camera.far = maxDim * 4 + 30;
   keyLight.shadow.bias = -0.0005;
   sceneRoot.add(keyLight);
-  const fillLight = new THREE.DirectionalLight(0x88aacc, 0.3);
+  const fillLight = new THREE.DirectionalLight(0x8a6a3a, 0.3);
   fillLight.position.set(centerX - worldW * 0.5, maxDim * 0.8 + 4, centerZ - worldD * 0.6);
   sceneRoot.add(fillLight);
 
@@ -1472,9 +1806,9 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     new THREE.MeshBasicMaterial({
       vertexColors: true,
       toneMapped: false,
-      // 热力面半透明：粒子浮在其上时不会被底色吞掉（问题：热力+粒子互相看不清）
+      // 顶点 alpha：零密度完全透出地面铺装，高密度才出现琥珀热斑。
       transparent: true,
-      opacity: 0.82,
+      opacity: 1,
       depthWrite: false,
     })
   );
@@ -1505,6 +1839,21 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   if (trajectoryFigures) {
     sceneRoot.add(trajectoryFigures.bodyMesh);
     sceneRoot.add(trajectoryFigures.headMesh);
+    const paths = new Map();
+    for (const frame of playback.frames) {
+      for (const agent of frame.agents || []) {
+        if (!paths.has(agent.id)) paths.set(agent.id, []);
+        paths.get(agent.id).push(new THREE.Vector3(agent.x, 0.06, -agent.y));
+      }
+    }
+    for (const points of paths.values()) {
+      if (points.length < 3) continue;
+      const trail = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: 0xd99a32, transparent: true, opacity: 0.2, depthWrite: false }),
+      );
+      sceneRoot.add(trail);
+    }
   }
 
   // --- 视角切换 ---
@@ -1671,6 +2020,16 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     }
 
     timeLabel.textContent = `t = ${tau.toFixed(2)} s`;
+    const legendCurrent = document.getElementById('legend-current');
+    if (legendCurrent) {
+      let currentMax = 0;
+      for (const row of sampleHeat.density) {
+        for (const value of row) if (value > currentMax) currentMax = value;
+      }
+      legendCurrent.textContent = currentMax < warningThreshold
+        ? `当前最高 ${formatNum(currentMax)} 人/m² · 低于 ${formatNum(warningThreshold)} 阈值`
+        : `当前最高 ${formatNum(currentMax)} 人/m² · 达到 ${formatNum(warningThreshold)} 阈值`;
+    }
     if (analysis && analysis.available) updateAnalysisTimeMarker(tau);
     if (hover && activeView === '2d') {
       // 悬停读数对应 2D 视图实际显示的数据（细网格），不是 3D 的聚合结果

@@ -2,7 +2,7 @@
 """ArchFlow AI —— A 模块导出工具（命令行）。
 
 用途：
-    1) C/PDE 侧拿到计算输入：  python export_rho.py ../scenes/gym_example.json
+    1) C/STDDN 侧拿到计算输入： python export_rho.py ../scenes/gym_example.json
        → 输出 output/gym_example_v0.1.npz（rho0 / walkable / zone_id / 参数）
     2) D/优化侧批量评价候选：改 JSON 里的出口宽度等参数后重跑本脚本即可，无需打开编辑器。
     3) 预览图（可选）：        加 --preview，需要 matplotlib。
