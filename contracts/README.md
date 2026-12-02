@@ -4,6 +4,8 @@
 
 ## 轨迹、聚合场与分析
 
+- [双层恢复接入草案](building-restoration.md)：Issue #12，完整双层 JSON、参数/预算请求、D 比较与按需聚合场，待相关成员评审。
+
 - [trajectory.schema.json](trajectory.schema.json)：`0.2.0`，固定初始人群的逐人轨迹、退出事件、网格、模型哈希与运行设置。
 - [derived-field.schema.json](derived-field.schema.json)：`0.3.0`，从轨迹聚合的密度 / 速度场；D CLI 可输出，工作台 viewer 直接从轨迹生成显示热力。
 - [analysis.schema.json](analysis.schema.json)：`0.3.0`，指标、时间序列和热点。
