@@ -162,6 +162,30 @@
   .action-notice:empty { display:none; }
   .action-notice.success { border-color:rgba(119,214,194,.34); background:rgba(119,214,194,.09); color:#b8f2e5; }
   .action-notice.error { border-color:rgba(251,122,143,.4); background:rgba(251,122,143,.1); color:#ffc4d0; }
+  .import-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .import-actions button { justify-content:center; }
+  .floorplan-card { border:1px solid var(--border); border-radius:10px; background:var(--card); padding:10px; }
+  .floorplan-card + .floorplan-card { margin-top:8px; }
+  .floorplan-status { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .floorplan-status b { font-weight:var(--weight-semibold); }
+  .calibration-points { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:7px 0; }
+  .calibration-points span { padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--field); color:var(--muted); font:var(--text-xs)/1.5 var(--font-mono); }
+  .range-row { display:grid; grid-template-columns:74px minmax(0,1fr) 42px; gap:8px; align-items:center; }
+  .range-row output { color:var(--muted); font:var(--text-xs)/1.4 var(--font-mono); text-align:right; }
+  .object-map { display:grid; gap:5px; margin-top:8px; }
+  .object-map .item { margin:0; padding:6px 8px; cursor:default; }
+  .object-map .item.warn { border-color:rgba(252,180,197,.42); }
+  .draft-warnings { margin-top:8px; color:var(--warn); font-size:var(--text-sm); }
+  .draft-warnings summary { cursor:pointer; }
+  .draft-warnings ul { margin:6px 0 0; padding-left:18px; }
+  .range-inputs { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px; align-items:center; width:100%; }
+  .range-inputs span { color:var(--muted); font-size:var(--text-xs); }
+  .variable-head { display:flex; align-items:center; gap:6px; }
+  .variable-head .nm { flex:none; }
+  .variable-head input { flex:1; min-width:0; }
+  .variable-head .iconbtn { flex:none; }
+  .variable-add-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin-top:9px; }
+  .variable-item { cursor:default; }
   @media (max-width:900px) {
     #panel { width:344px; padding-left:12px; padding-right:12px; }
     #canvasWrap { min-width:360px; }
@@ -178,7 +202,7 @@
 <header>
   <span class="logo"></span>
   <h1>CrowdTurb · 场馆与初始场配置</h1>
-  <span class="chip">v0.3 · 成员 A</span>
+  <span class="chip">导图 v0.4 · 场景 0.3 · 成员 A</span>
   <div class="summary" id="summary">—</div>
 </header>
 <main>
@@ -190,6 +214,7 @@
       <div class="sub" id="mapSub">平面布置与初始人群配置</div>
     </div>
     <div class="layers">
+      <label><input type="checkbox" id="layerImage" checked>原图</label>
       <label><input type="checkbox" id="layerZones" checked>人群</label>
       <label><input type="checkbox" id="layerFacilities" checked>设施</label>
       <label><input type="checkbox" id="layerRegions" checked>允许区</label>
@@ -206,6 +231,7 @@
     </div>
     <div class="north"><b>↑</b>N</div>
     <div class="map-tools">
+      <button id="panView" title="平移视图">✥</button>
       <button id="zoomIn" title="放大">+</button>
       <button id="zoomOut" title="缩小">−</button>
       <button id="fitView" title="适应窗口">⌂</button>
@@ -219,6 +245,7 @@
           <button id="btnSelect" class="active" title="单击地图对象进行选择与编辑">选择</button>
           <button id="btnZone" title="切换模式后，在地图上拖拽创建人群区">创建人群区</button>
           <button id="btnObstacle" title="切换模式后，在地图上拖拽创建固定障碍">创建障碍</button>
+          <button id="btnWall" title="切换模式后，在地图上拖拽创建墙段">创建墙体</button>
           <button id="btnFacility" title="切换模式后，在地图上拖拽创建可移动展台">创建展台</button>
         </div>
       </div>
@@ -231,19 +258,34 @@
           <button id="btnReset" class="ghost-danger" title="恢复内置复杂场馆示例，需确认">重置</button>
         </div>
       </div>
+      <div>
+        <div class="toolbar-caption">平面图导入</div>
+        <div class="import-actions">
+          <button id="btnImportImage" class="primary" title="上传 PNG/JPG 单层平面图并创建空白草稿">导入平面图</button>
+          <button id="btnLoadDraft" title="加载 E 输出的图像识别草稿 JSON">加载识别草稿</button>
+        </div>
+      </div>
       <input type="file" id="fileIn" accept=".json" style="display:none">
+      <input type="file" id="imageIn" accept="image/png,image/jpeg,.png,.jpg,.jpeg" style="display:none">
+      <input type="file" id="draftIn" accept=".json" style="display:none">
     </div>
     <div id="modeHint" class="mode-hint" role="status" aria-live="polite"></div>
     <div id="actionNotice" class="action-notice" role="status" aria-live="polite"></div>
+    <h3>平面图标定与叠加校正</h3>
+    <div id="floorplanBox"></div>
     <div id="problemBox"></div>
     <h3>场馆参数</h3>
     <div id="geoBox"></div>
+    <h3>墙体</h3>
+    <div id="wallBox"></div>
     <h3>出口 · D 的可调参数</h3>
     <div id="exitBox"></div>
     <h3>通道 · D 的可调参数</h3>
     <div id="passageBox"></div>
     <h3>可移动设施 · D 的候选输入</h3>
     <div id="facilityBox"></div>
+    <h3>优化变量与允许范围</h3>
+    <div id="variableBox"></div>
     <h3>选中对象</h3>
     <div id="selBox"></div>
     <h3>人群区列表</h3>
@@ -252,6 +294,370 @@
 </main>
 <script>
 "use strict";
+
+// BEGIN FLOORPLAN_CORE
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.Floorplan = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const IMAGE_FORMAT = "crowdturb.floorplan-image.v1";
+  const DRAFT_FORMAT = "crowdturb.floorplan-draft.v1";
+  const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+  const MIN_LONG_SIDE = 1200;
+  const MIN_SHORT_SIDE = 600;
+  const MAX_LONG_SIDE = 6000;
+  const EPS = 1e-9;
+
+  function finite(value) {
+    return typeof value === "number" && Number.isFinite(value);
+  }
+
+  function point(value, label) {
+    if (!Array.isArray(value) || value.length !== 2 || !value.every(finite)) {
+      throw new Error(`${label} 必须是 [x, y] 有限数`);
+    }
+    return [value[0], value[1]];
+  }
+
+  function polygon(value, label, minItems) {
+    if (!Array.isArray(value) || value.length < minItems) {
+      throw new Error(`${label} 至少需要 ${minItems} 个点`);
+    }
+    return value.map((item, index) => point(item, `${label}[${index}]`));
+  }
+
+  function normalizeAngle(value) {
+    return ((value % 360) + 360) % 360;
+  }
+
+  function pixelsPerMeter(a, b, realDistanceM) {
+    const p = point(a, "比例尺起点");
+    const q = point(b, "比例尺终点");
+    if (!finite(realDistanceM) || realDistanceM <= 0) {
+      throw new Error("比例尺真实长度必须是正数（米）");
+    }
+    const distance = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (distance < 2) throw new Error("比例尺两个端点太近，请重新选择");
+    return distance / realDistanceM;
+  }
+
+  function imageToWorld(value, calibration) {
+    const p = point(value, "图片点");
+    const origin = point(calibration.origin_px, "场地原点");
+    const ppm = calibration.pixels_per_meter;
+    if (!finite(ppm) || ppm <= 0) throw new Error("pixels_per_meter 必须是正数");
+    const theta = Number(calibration.rotation_deg || 0) * Math.PI / 180;
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const dx = p[0] - origin[0], dy = p[1] - origin[1];
+    return [(c * dx + s * dy) / ppm, (s * dx - c * dy) / ppm];
+  }
+
+  function worldToImage(value, calibration) {
+    const p = point(value, "场景点");
+    const origin = point(calibration.origin_px, "场地原点");
+    const ppm = calibration.pixels_per_meter;
+    if (!finite(ppm) || ppm <= 0) throw new Error("pixels_per_meter 必须是正数");
+    const theta = Number(calibration.rotation_deg || 0) * Math.PI / 180;
+    const c = Math.cos(theta), s = Math.sin(theta);
+    return [
+      origin[0] + ppm * (c * p[0] + s * p[1]),
+      origin[1] + ppm * (s * p[0] - c * p[1]),
+    ];
+  }
+
+  function bounds(points) {
+    if (!points.length) throw new Error("点集不能为空");
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of points) {
+      minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]);
+      maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]);
+    }
+    return {minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY};
+  }
+
+  function cropCorners(crop) {
+    if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(finite)) {
+      throw new Error("crop_px 必须是 [u0, v0, u1, v1]");
+    }
+    const [u0, v0, u1, v1] = crop;
+    if (u1 <= u0 || v1 <= v0) throw new Error("裁剪区域必须具有正宽度和高度");
+    return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  }
+
+  function shiftOrigin(calibration, minX, minY) {
+    const origin = point(calibration.origin_px, "场地原点");
+    const ppm = calibration.pixels_per_meter;
+    const theta = Number(calibration.rotation_deg || 0) * Math.PI / 180;
+    const c = Math.cos(theta), s = Math.sin(theta);
+    return [
+      origin[0] + ppm * (c * minX + s * minY),
+      origin[1] + ppm * (s * minX - c * minY),
+    ];
+  }
+
+  function normalizeCalibration(calibration, crop) {
+    const world = cropCorners(crop).map((p) => imageToWorld(p, calibration));
+    const box = bounds(world);
+    if (box.width < 1 || box.height < 1) throw new Error("标定后的场地尺寸必须至少为 1m × 1m");
+    const shifted = Object.assign({}, calibration, {origin_px: shiftOrigin(calibration, box.minX, box.minY)});
+    return {
+      calibration: shifted,
+      size: [box.width, box.height],
+      crop_world: world.map((p) => [p[0] - box.minX, p[1] - box.minY]),
+    };
+  }
+
+  function calibrationForBoundary(calibration, boundaryPx) {
+    const world = polygon(boundaryPx, "场地边界").map((p) => imageToWorld(p, calibration));
+    const box = bounds(world);
+    if (box.width < 1 || box.height < 1) throw new Error("识别边界太小，无法生成有效场地");
+    const shifted = Object.assign({}, calibration, {origin_px: shiftOrigin(calibration, box.minX, box.minY)});
+    return {
+      calibration: shifted,
+      size: [box.width, box.height],
+      boundary_world: world.map((p) => [p[0] - box.minX, p[1] - box.minY]),
+    };
+  }
+
+  function cross(o, a, b) {
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  }
+
+  function convexHull(points) {
+    const sorted = points.map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const unique = sorted.filter((p, i) => !i || Math.hypot(p[0] - sorted[i - 1][0], p[1] - sorted[i - 1][1]) > EPS);
+    if (unique.length <= 2) return unique;
+    const lower = [], upper = [];
+    for (const p of unique) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= EPS) lower.pop();
+      lower.push(p);
+    }
+    for (let i = unique.length - 1; i >= 0; i--) {
+      const p = unique[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= EPS) upper.pop();
+      upper.push(p);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
+  }
+
+  function minimumAreaRect(points) {
+    const hull = convexHull(points);
+    if (hull.length < 3) {
+      const box = bounds(points);
+      return {center: [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2],
+        length: box.width, width: box.height, rotation_deg: 0, area: box.width * box.height};
+    }
+    let best = null;
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i], b = hull[(i + 1) % hull.length];
+      const theta = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const c = Math.cos(theta), s = Math.sin(theta);
+      const local = hull.map((p) => [c * p[0] + s * p[1], -s * p[0] + c * p[1]]);
+      const box = bounds(local);
+      const area = box.width * box.height;
+      if (!best || area < best.area - EPS) {
+        const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
+        best = {center: [c * cx - s * cy, s * cx + c * cy], length: box.width,
+          width: box.height, rotation_deg: normalizeAngle(theta * 180 / Math.PI), area};
+      }
+    }
+    return best;
+  }
+
+  function validateImageMetadata(metadata) {
+    const errors = [];
+    const name = String(metadata.file_name || "");
+    const type = String(metadata.media_type || "").toLowerCase();
+    const byExtension = /\.(png|jpe?g)$/i.test(name);
+    if (!(type === "image/png" || type === "image/jpeg" || (!type && byExtension))) {
+      errors.push("仅支持 PNG 或 JPG/JPEG 图片");
+    }
+    if (!finite(metadata.size_bytes) || metadata.size_bytes <= 0) errors.push("文件大小无效");
+    else if (metadata.size_bytes > MAX_IMAGE_BYTES) errors.push("图片不能超过 8 MiB");
+    const width = metadata.width_px, height = metadata.height_px;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+      errors.push("图片尺寸无效");
+    } else {
+      const longSide = Math.max(width, height), shortSide = Math.min(width, height);
+      if (longSide < MIN_LONG_SIDE || shortSide < MIN_SHORT_SIDE) errors.push("图片至少需要 1200 × 600 px");
+      if (longSide > MAX_LONG_SIDE) errors.push("图片长边不能超过 6000 px");
+    }
+    return {ok: errors.length === 0, errors};
+  }
+
+  function validateDraft(draft, calibration) {
+    if (!draft || draft.format !== DRAFT_FORMAT) throw new Error(`草稿 format 必须是 ${DRAFT_FORMAT}`);
+    if (!draft.source || !Array.isArray(draft.objects)) throw new Error("草稿缺少 source 或 objects");
+    const width = draft.source.image_width_px, height = draft.source.image_height_px;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+      throw new Error("草稿 source 图片尺寸无效");
+    }
+    if (calibration && finite(calibration.width_px) && calibration.width_px !== width) {
+      throw new Error("草稿与原图宽度不一致，请确认加载了对应图片");
+    }
+    if (calibration && finite(calibration.height_px) && calibration.height_px !== height) {
+      throw new Error("草稿与原图高度不一致，请确认加载了对应图片");
+    }
+    const ids = new Set();
+    draft.objects.forEach((object, index) => {
+      const label = `草稿对象 #${index}`;
+      if (!object || typeof object !== "object") throw new Error(`${label} 必须是对象`);
+      if (!object.id || typeof object.id !== "string") throw new Error(`${label} 缺少稳定 id`);
+      if (ids.has(object.id)) throw new Error(`草稿 id 重复: ${object.id}`);
+      ids.add(object.id);
+      if (!["boundary", "wall", "opening", "obstacle", "facility", "zone"].includes(object.type)) {
+        throw new Error(`${label} 的 type 不支持: ${object.type}`);
+      }
+      if (object.type === "wall" || object.type === "opening") polygon(object.points, `${label}.points`, 2);
+      else polygon(object.polygon, `${label}.polygon`, 3);
+      if (object.type === "opening" && object.points.length !== 2) throw new Error(`${label} 开口必须有两个端点`);
+      if (object.type === "zone" && (!finite(object.count) || object.count <= 0)) throw new Error(`${label} 人数必须为正数`);
+      if (object.allowed_region_px) polygon(object.allowed_region_px, `${label}.allowed_region_px`, 3);
+      if (!Array.isArray(object.source_region) || object.source_region.length !== 4 || !object.source_region.every(finite)) {
+        throw new Error(`${label} 缺少有效 source_region`);
+      }
+      if (!finite(object.confidence) || object.confidence < 0 || object.confidence > 1) {
+        throw new Error(`${label} confidence 必须在 0~1 之间`);
+      }
+      if (typeof object.needs_review !== "boolean") throw new Error(`${label} needs_review 必须是布尔值`);
+    });
+    return true;
+  }
+
+  function sourceRegion(object) {
+    const region = object.source_region;
+    const points = object.points || object.polygon || [];
+    if (Array.isArray(region) && region.length === 4) return region.slice();
+    const box = bounds(points);
+    return [box.minX, box.minY, box.maxX, box.maxY];
+  }
+
+  function boundarySide(a, b, size) {
+    const [L, H] = size, tol = Math.max(0.25, Math.min(L, H) * 0.01);
+    if (Math.abs(a[1]) <= tol && Math.abs(b[1]) <= tol) return "S";
+    if (Math.abs(a[1] - H) <= tol && Math.abs(b[1] - H) <= tol) return "N";
+    if (Math.abs(a[0]) <= tol && Math.abs(b[0]) <= tol) return "W";
+    if (Math.abs(a[0] - L) <= tol && Math.abs(b[0] - L) <= tol) return "E";
+    return null;
+  }
+
+  function convertDraft(draft, calibration, options) {
+    validateDraft(draft, calibration);
+    const crop = options && options.crop_px ? options.crop_px :
+      [0, 0, draft.source.image_width_px, draft.source.image_height_px];
+    const boundary = draft.objects.find((object) => object.type === "boundary");
+    const normalized = boundary ? calibrationForBoundary(calibration, boundary.polygon) :
+      normalizeCalibration(calibration, crop);
+    const cal = normalized.calibration;
+    const size = normalized.size;
+    const result = {calibration: cal, size, walls: [], obstacles: [], facilities: [], exits: [],
+      zones: [], object_map: [], warnings: []};
+
+    for (const object of draft.objects) {
+      if (object.type === "boundary") {
+        result.object_map.push({draft_id: object.id, scene_type: "boundary", scene_ref: {kind: "boundary"},
+          source_region_px: sourceRegion(object), confidence: object.confidence,
+          needs_review: object.needs_review, approximation: "polygon_bbox"});
+        continue;
+      }
+      if (object.needs_review) result.warnings.push(`${object.id}『${object.name || object.type}』被标记为待确认。`);
+      if (object.type === "wall") {
+        const world = object.points.map((p) => imageToWorld(p, cal));
+        const ids = [];
+        for (let i = 1; i < world.length; i++) {
+          const a = world[i - 1], b = world[i];
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05) continue;
+          const id = `${object.id}-${ids.length + 1}`;
+          ids.push(id);
+          result.walls.push({id, name: `${object.name || object.id} · ${ids.length}`, a, b});
+        }
+        result.object_map.push({draft_id: object.id, scene_type: "wall",
+          scene_ref: {kind: "wall", ids}, source_region_px: sourceRegion(object),
+          confidence: object.confidence, needs_review: object.needs_review});
+        continue;
+      }
+      if (object.type === "opening") {
+        const world = object.points.map((p) => imageToWorld(p, cal));
+        const side = boundarySide(world[0], world[1], size);
+        if (!side || object.opening_type !== "exit") {
+          result.warnings.push(`${object.id} 不是边界出口，未转换为 exits；内部门洞应由 E 从墙线中留空。`);
+          result.object_map.push({draft_id: object.id, scene_type: "opening",
+            scene_ref: {kind: "opening"}, source_region_px: sourceRegion(object),
+            confidence: object.confidence, needs_review: true, unconverted: true});
+          continue;
+        }
+        const horizontal = side === "S" || side === "N";
+        const offset = horizontal ? Math.min(world[0][0], world[1][0]) : Math.min(world[0][1], world[1][1]);
+        const width = horizontal ? Math.abs(world[1][0] - world[0][0]) : Math.abs(world[1][1] - world[0][1]);
+        if (width < 0.2) {
+          result.warnings.push(`${object.id} 开口宽度小于 0.2m，未转换为出口。`);
+          continue;
+        }
+        const id = object.id;
+        result.exits.push({id, name: object.name || `出口${id}`, side, offset, width});
+        result.object_map.push({draft_id: object.id, scene_type: "exit", scene_id: id,
+          source_region_px: sourceRegion(object), confidence: object.confidence,
+          needs_review: object.needs_review});
+        continue;
+      }
+      const world = polygon(object.polygon, `${object.id}.polygon`, 3).map((p) => imageToWorld(p, cal));
+      const box = bounds(world);
+      if (box.width < 0.1 || box.height < 0.1) {
+        result.warnings.push(`${object.id} 尺寸过小，未转换为场景对象。`);
+        result.object_map.push({draft_id: object.id, scene_type: object.type,
+          scene_ref: {kind: object.type}, source_region_px: sourceRegion(object),
+          confidence: object.confidence, needs_review: true, unconverted: true});
+        continue;
+      }
+      if (object.type === "obstacle") {
+        const rotated = world.some((p, i) => {
+          const q = world[(i + 1) % world.length];
+          return Math.abs(p[0] - q[0]) > 1e-6 && Math.abs(p[1] - q[1]) > 1e-6;
+        });
+        result.obstacles.push({id: object.id, name: object.name || `固定障碍${object.id}`,
+          x: box.minX, y: box.minY, w: box.width, h: box.height});
+        result.object_map.push({draft_id: object.id, scene_type: "obstacle", scene_id: object.id,
+          scene_ref: {kind: "obstacle", id: object.id}, source_region_px: sourceRegion(object),
+          confidence: object.confidence, needs_review: object.needs_review,
+          approximation: rotated ? "axis_aligned_bbox" : "axis_aligned_rect"});
+        if (rotated) result.warnings.push(`${object.id} 不是轴对齐矩形，已用包围盒近似为固定障碍。`);
+      } else if (object.type === "facility") {
+        const rect = minimumAreaRect(world);
+        const facility = {id: object.id, name: object.name || `设施${object.id}`, kind: "exhibit",
+          effect: "block", center: rect.center, length: rect.length, width: rect.width,
+          rotation_deg: rect.rotation_deg, movable: Boolean(object.movable), resizable: Boolean(object.resizable)};
+        if (facility.resizable) {
+          facility.size_limits = {length: [Math.max(0.1, rect.length * 0.5), rect.length * 1.5],
+            width: [Math.max(0.1, rect.width * 0.5), rect.width * 1.5]};
+        }
+        if (object.allowed_region_px) facility.allowed_region = object.allowed_region_px.map((p) => imageToWorld(p, cal));
+        result.facilities.push(facility);
+        result.object_map.push({draft_id: object.id, scene_type: "facility", scene_id: object.id,
+          source_region_px: sourceRegion(object), confidence: object.confidence,
+          needs_review: object.needs_review, approximation: "minimum_area_rect"});
+      } else if (object.type === "zone") {
+        const id = object.id;
+        result.zones.push({id, name: object.name || `人群区${id}`, polygon: world,
+          count: object.count, profile: object.profile || "standing"});
+        result.object_map.push({draft_id: object.id, scene_type: "zone", scene_id: id,
+          source_region_px: sourceRegion(object), confidence: object.confidence,
+          needs_review: object.needs_review});
+      }
+    }
+    result.size = result.size.map((v) => Number(v.toFixed(6)));
+    return result;
+  }
+
+  return {IMAGE_FORMAT, DRAFT_FORMAT, MAX_IMAGE_BYTES, MIN_LONG_SIDE, MIN_SHORT_SIDE, MAX_LONG_SIDE,
+    normalizeAngle, pixelsPerMeter, imageToWorld, worldToImage, bounds, cropCorners,
+    normalizeCalibration, calibrationForBoundary, minimumAreaRect, validateImageMetadata,
+    validateDraft, convertDraft};
+});
+// END FLOORPLAN_CORE
 
 const VERSION = "0.3";
 const EPS = 1e-9;
@@ -338,6 +744,8 @@ let problems = null;
 let badCells = [];
 let dirty = false;
 let showZones = true, showFacilities = true, showRegions = true, showGrid = true;
+let showImage = true, imageOpacity = 0.55;
+let floorplanImage = null, floorplanImageKey = "", floorplanDraftRotation = 0, scalePoints = [], panStart = null;
 
 function esc(s) { return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 const $ = id => document.getElementById(id);
@@ -357,7 +765,164 @@ function passageBanks(p){
   return boxes.map(([x,y,w,h],i)=>({name:`通道 ${p.id} 隔挡 ${i+1}`,x,y,w,h,generated:true}));
 }
 const effectiveObstacles = () => [...scene.geometry.obstacles,...passages().flatMap(passageBanks)];
+let moveStart = null;
+
+function wallSegments(){
+  return (scene.geometry.walls||[]).map((wall,index)=>{
+    if(Array.isArray(wall))return {id:`W${index+1}`,name:`墙段 ${index+1}`,a:[wall[0],wall[1]],b:[wall[2],wall[3]],index};
+    return {id:wall.id||`W${index+1}`,name:wall.name||`墙段 ${index+1}`,a:wall.a,b:wall.b,index};
+  });
+}
+// 返回可写的活墙体对象。wallSegments() 是派生副本，直接写它会静默丢失；
+// 旧数组格式在此顺带规范化为 {id,name,a,b} 对象。
+function liveWall(id){
+  const seg=wallSegments().find(w=>w.id===id);
+  if(!seg)return null;
+  const w=scene.geometry.walls[seg.index];
+  if(Array.isArray(w)){
+    scene.geometry.walls[seg.index]={id:seg.id,name:seg.name,a:[w[0],w[1]],b:[w[2],w[3]]};
+    return scene.geometry.walls[seg.index];
+  }
+  return w;
+}
+function normalizeSceneObjects(){
+  const g=scene.geometry;
+  if(!Array.isArray(g.walls))g.walls=[];
+  if(!Array.isArray(g.obstacles))g.obstacles=[];
+  const wallIds=new Set();
+  g.walls=g.walls.map((wall,index)=>{
+    if(Array.isArray(wall))wall={name:`墙段 ${index+1}`,a:[wall[0],wall[1]],b:[wall[2],wall[3]]};
+    else wall={...wall,a:Array.isArray(wall.a)?wall.a.slice():[wall.a[0],wall.a[1]],b:Array.isArray(wall.b)?wall.b.slice():[wall.b[0],wall.b[1]]};
+    let id=typeof wall.id==="string"&&wall.id.trim()?wall.id.trim():"";
+    if(!id||wallIds.has(id)){
+      const used=new Set([...wallIds,...g.walls.map(w=>w&&!Array.isArray(w)&&w.id).filter(Boolean)]);
+      id=nextId("W",[...used].map(value=>({id:value})));while(used.has(id))id="W"+(parseInt(id.slice(1))+1);
+    }
+    wallIds.add(id);wall.id=id;if(typeof wall.name!=="string"||!wall.name.trim())wall.name=`墙段 ${index+1}`;
+    return wall;
+  });
+  const reservedObstacleIds=new Set(g.obstacles.map(o=>o&&typeof o.id==="string"&&o.id.trim()).filter(Boolean));
+  const obstacleIds=new Set();
+  g.obstacles=g.obstacles.map(obstacle=>{
+    obstacle={...obstacle};
+    let id=typeof obstacle.id==="string"?obstacle.id.trim():"";
+    if(!id||obstacleIds.has(id)){
+      let n=reservedObstacleIds.size+1;id=`O${n}`;while(reservedObstacleIds.has(id)||obstacleIds.has(id))id=`O${++n}`;
+      reservedObstacleIds.add(id);
+    }
+    obstacleIds.add(id);obstacle.id=id;return obstacle;
+  });
+}
+function floorplanObjectMap(){
+  const fp=floorplanMeta();if(!fp)return [];
+  if(!Array.isArray(fp.object_map))fp.object_map=[];
+  return fp.object_map;
+}
+function objectMapEntry(type,id){
+  return floorplanObjectMap().find(item=>{
+    if(item.scene_type!==type||item.unconverted||item.missing)return false;
+    if(type==="wall")return Array.isArray(item.scene_ref&&item.scene_ref.ids)&&item.scene_ref.ids.includes(id);
+    const refId=item.scene_id||item.scene_ref&&(item.scene_ref.id||item.scene_ref.name);
+    return refId===id;
+  });
+}
+function markObjectModified(type,id){
+  const map=floorplanObjectMap();let item=objectMapEntry(type,id);
+  if(!item){
+    item={draft_id:`manual-${type}-${id}`,scene_type:type,scene_id:type==="wall"?undefined:id,
+      scene_ref:type==="wall"?{kind:"wall",ids:[id]}:{kind:type,id},source_region_px:null,
+      confidence:1,needs_review:true,manual:true};
+    map.push(item);
+  }
+  item.status="modified";item.needs_review=true;item.modified_at=new Date().toISOString();
+}
+function syncObjectMap(){
+  const map=floorplanObjectMap();if(!map.length)return;
+  const ids={wall:new Set(wallSegments().map(w=>w.id)),obstacle:new Set(scene.geometry.obstacles.map(o=>o.id)),
+    facility:new Set(facilities().map(f=>f.id)),exit:new Set(scene.exits.map(e=>e.id)),
+    passage:new Set(passages().map(p=>p.id)),zone:new Set(scene.crowd.zones.map(z=>z.id))};
+  for(const item of map){
+    if(item.unconverted)continue;
+    const type=item.scene_type,ref=item.scene_ref||{};
+    let refs=[];
+    if(type==="wall")refs=Array.isArray(ref.ids)?ref.ids:[];
+    else refs=[item.scene_id||ref.id||ref.name].filter(Boolean);
+    if(!refs.length)continue;
+    const remaining=refs.filter(id=>ids[type]&&ids[type].has(id));
+    if(!remaining.length){item.missing=true;item.status="missing";item.needs_review=true;}
+    else if(remaining.length<refs.length){item.status="modified";item.needs_review=true;}
+    else if(item.missing){delete item.missing;item.status="restored";item.needs_review=true;}
+  }
+  for(const [type,set] of Object.entries(ids))for(const id of set)if(!objectMapEntry(type,id))markObjectModified(type,id);
+}
+function pruneVariableParameters(){
+  if(!Array.isArray(scene.variable_parameters))return;
+  scene.variable_parameters=scene.variable_parameters.filter(d=>d&&variableParameterTarget(d));
+}
 const layoutPolicy = () => Object.assign({min_passage_width:DEFAULT_MIN_PASSAGE,exit_clearance:DEFAULT_EXIT_CLEARANCE},scene.geometry.layout_policy||{});
+
+function floorplanMeta(){
+  const fp=scene.meta&&scene.meta.floorplan;
+  return fp&&fp.format===Floorplan.IMAGE_FORMAT?fp:null;
+}
+function activeCalibration(){
+  const fp=floorplanMeta();if(!fp)return null;
+  if(fp.calibration)return Object.assign({},fp.calibration,{width_px:fp.width_px,height_px:fp.height_px});
+  const crop=fp.crop_px||[0,0,fp.width_px,fp.height_px],[L]=scene.geometry.size;
+  return {pixels_per_meter:(crop[2]-crop[0])/L,origin_px:[crop[0],crop[3]],rotation_deg:floorplanDraftRotation,
+    width_px:fp.width_px,height_px:fp.height_px};
+}
+function blankSceneForFloorplan(fp){
+  const crop=fp.crop_px,base=fp.file_name.replace(/\.[^.]+$/,"")||"导入场馆";
+  return {version:VERSION,meta:{name:base,author:"A",created:new Date().toISOString().slice(0,10),revision:1,parent_revision:null,
+      notes:"由平面图导入生成；识别结果必须经人工叠加校正和几何校验。",floorplan:fp},
+    geometry:{size:[Math.max(5,(crop[2]-crop[0])/40),Math.max(5,(crop[3]-crop[1])/40)],resolution:0.5,walls:[],obstacles:[],facilities:[],passages:[],
+      layout_policy:{min_passage_width:DEFAULT_MIN_PASSAGE,exit_clearance:DEFAULT_EXIT_CLEARANCE}},
+    exits:[],crowd:{zones:[]},variable_parameters:[],params:{walk_speed:1.2,T:360,dt:0.1,jam_density:JAM_DEFAULT}};
+}
+function storedFloorplanImage(img,originalDataUrl){
+  const maxBytes=900*1024,maxChars=Math.ceil(maxBytes/3)*4;
+  if(originalDataUrl.length<=maxChars)return {data_url:originalDataUrl,storage_width_px:img.naturalWidth,storage_height_px:img.naturalHeight,storage_media_type:"original",storage_bytes:Math.floor(originalDataUrl.length*3/4)};
+  const baseScale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));
+  for(const factor of [1,.85,.7,.55,.45]){
+    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*baseScale*factor));canvas.height=Math.max(1,Math.round(img.naturalHeight*baseScale*factor));
+    const context=canvas.getContext("2d");context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(img,0,0,canvas.width,canvas.height);
+    let dataUrl=canvas.toDataURL("image/webp",.82),mediaType="image/webp";
+    if(!dataUrl.startsWith("data:image/webp")){dataUrl=canvas.toDataURL("image/jpeg",.82);mediaType="image/jpeg";}
+    if(dataUrl.length<=maxChars)return {data_url:dataUrl,storage_width_px:canvas.width,storage_height_px:canvas.height,storage_media_type:mediaType,storage_bytes:Math.floor(dataUrl.length*3/4)};
+  }
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*baseScale*.35));canvas.height=Math.max(1,Math.round(img.naturalHeight*baseScale*.35));
+  const context=canvas.getContext("2d");context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(img,0,0,canvas.width,canvas.height);
+  const dataUrl=canvas.toDataURL("image/jpeg",.7);return {data_url:dataUrl,storage_width_px:canvas.width,storage_height_px:canvas.height,storage_media_type:"image/jpeg",storage_bytes:Math.floor(dataUrl.length*3/4)};
+}
+function restoreFloorplanImage(){
+  const fp=floorplanMeta(),key=fp&&fp.data_url?fp.data_url:"";floorplanImageKey=key;floorplanImage=null;
+  if(!fp)return;
+  floorplanDraftRotation=fp.calibration?fp.calibration.rotation_deg:floorplanDraftRotation;
+  if(!key)return;
+  const img=new Image();
+  img.onload=()=>{floorplanImage=img;renderFloorplan();draw();};
+  img.onerror=()=>notify("场景中的原图数据无法解码，请重新导入图片。","error");
+  img.src=key;
+}
+function syncFloorplanImage(){
+  const fp=floorplanMeta(),key=fp&&fp.data_url?fp.data_url:"";
+  if(key===floorplanImageKey)return;
+  restoreFloorplanImage();
+}
+function normalizeFloorplan(){
+  const fp=floorplanMeta();if(!fp||!fp.calibration)return;
+  const normalized=Floorplan.normalizeCalibration(Object.assign({},fp.calibration,{width_px:fp.width_px,height_px:fp.height_px}),fp.crop_px);
+  fp.calibration=normalized.calibration;scene.geometry.size=normalized.size;
+}
+function applyImageRotation(){
+  const fp=floorplanMeta();if(!fp)return;
+  if(!fp.calibration){notify("请先完成两点比例尺标定，再旋转图片。","error");return;}
+  const input=$("fpRotation"),value=input?Number(input.value):fp.calibration.rotation_deg;
+  if(!Number.isFinite(value)){notify("旋转角度必须是有限数。","error");return;}
+  fp.calibration.rotation_deg=Floorplan.normalizeAngle(value);normalizeFloorplan();invalidate();fitView();
+  notify(`已旋转为 ${fp.calibration.rotation_deg.toFixed(1)}°，场地尺寸已按裁剪区域更新。`,"success");
+}
 
 function polyArea(poly) { let s=0; for(let k=0;k<poly.length;k++){ const a=poly[k],b=poly[(k+1)%poly.length]; s+=a[0]*b[1]-b[0]*a[1]; } return Math.abs(s)/2; }
 function centroid(poly) { let x=0,y=0; for(const p of poly){x+=p[0];y+=p[1];} return [x/poly.length,y/poly.length]; }
@@ -489,8 +1054,8 @@ function rasterize() {
     const x=(i+.5)*res,y=(j+.5)*res,k=at(i,j);
     for(const ob of obstacles)
       if(x>ob.x+EPS&&x<ob.x+ob.w-EPS&&y>ob.y+EPS&&y<ob.y+ob.h-EPS) fixed[k]=1;
-    for(const w of scene.geometry.walls||[]){
-      const [x1,y1,x2,y2]=w,dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1e-18;
+    for(const w of wallSegments()){
+      const [x1,y1]=w.a,[x2,y2]=w.b,dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1e-18;
       const t=clamp(((x-x1)*dx+(y-y1)*dy)/l2,0,1);
       if(Math.hypot(x-(x1+t*dx),y-(y1+t*dy))<=res/2+EPS) wall[k]=1;
     }
@@ -585,6 +1150,11 @@ function reachableOn(mask,R,seeds=R.seeds) {
 function runCheck() {
   problems=variableParameterProblems().map(msg=>({level:"error",msg})); badCells=[];
   const g=scene.geometry,[L,H]=g.size,policy=layoutPolicy();
+  for(const [label,items] of [["墙体",wallSegments()],["固定障碍",g.obstacles]]){
+    const seen=new Set();for(const item of items)if(seen.has(item.id))problems.push({level:"error",msg:`${label} id 重复：${item.id}`});else seen.add(item.id);
+  }
+  for(const w of wallSegments())if(![...w.a,...w.b].every(Number.isFinite)||Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1])<.05)
+    problems.push({level:"error",msg:`墙体 ${w.id} 端点无效或长度小于 0.05m`});
   for(const ob of g.obstacles) if(ob.x<0||ob.y<0||ob.x+ob.w>L+EPS||ob.y+ob.h>H+EPS)
     problems.push({level:"error",msg:`固定障碍『${ob.name}』超出场地边界`});
   for(let a=0;a<g.obstacles.length;a++) for(let b=a+1;b<g.obstacles.length;b++){
@@ -607,7 +1177,7 @@ function runCheck() {
     for(const ob of g.obstacles)if(convexOverlap(poly,rectPolygon(ob.x,ob.y,ob.w,ob.h)))
       problems.push({level:"error",msg:`通道 ${p.id} 预留包络与固定障碍冲突`});
     for(const other of envelopes)if(convexOverlap(poly,other))problems.push({level:"error",msg:`通道 ${p.id} 预留包络与其他通道重叠`});
-    for(const w of g.walls||[])if(segmentPolygonInterior(w.slice(0,2),w.slice(2),poly)||pointStrictlyInside((w[0]+w[2])/2,(w[1]+w[3])/2,poly))
+    for(const w of wallSegments())if(segmentPolygonInterior(w.a,w.b,poly)||pointStrictlyInside((w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2,poly))
       problems.push({level:"error",msg:`通道 ${p.id} 预留包络穿过固定隔墙`});
     envelopes.push(poly);
     for(const bank of passageBanks(p)){
@@ -653,7 +1223,7 @@ function runCheck() {
     }
     for(const ob of effectiveObstacles()) if(convexOverlap(poly,rectPolygon(ob.x,ob.y,ob.w,ob.h)))
       problems.push({level:"error",msg:`设施 ${f.id}『${f.name}』与固定障碍『${ob.name}』重叠`});
-    for(const w of g.walls||[]) if(segmentPolygonInterior(w.slice(0,2),w.slice(2),poly))
+    for(const w of wallSegments()) if(segmentPolygonInterior(w.a,w.b,poly))
       problems.push({level:"error",msg:`设施 ${f.id}『${f.name}』穿过内部隔墙`});
     for(const ex of scene.exits){
       const seg=exitSegment(ex,g.size),d=segmentPolygonDistance(seg.slice(0,2),seg.slice(2),poly);
@@ -739,6 +1309,39 @@ function label(text,x,y,opt={}) {
   ctx.fillStyle=opt.color||"#f1efff"; ctx.fillText(text,x,y);
 }
 
+function drawFloorplanImage(){
+  if(!showImage||!floorplanImage)return;
+  const fp=floorplanMeta(),cal=activeCalibration();if(!fp||!cal)return;
+  const crop=fp.crop_px||[0,0,fp.width_px,fp.height_px];
+  const cropWorld=Floorplan.cropCorners(crop).map(p=>Floorplan.imageToWorld(p,cal));
+  const p0=W2C(...Floorplan.imageToWorld([0,0],cal)),pu=W2C(...Floorplan.imageToWorld([1,0],cal)),pv=W2C(...Floorplan.imageToWorld([0,1],cal));
+  ctx.save();ctx.beginPath();cropWorld.forEach((p,i)=>{const q=W2C(...p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.clip();
+  ctx.globalAlpha=imageOpacity;ctx.transform(pu[0]-p0[0],pu[1]-p0[1],pv[0]-p0[0],pv[1]-p0[1],p0[0],p0[1]);
+  ctx.drawImage(floorplanImage,0,0,fp.width_px,fp.height_px);ctx.restore();
+}
+function drawFloorplanObjectMap(){
+  if(!showImage)return;
+  const fp=floorplanMeta(),cal=activeCalibration();if(!fp||!cal||!Array.isArray(fp.object_map))return;
+  ctx.save();
+  for(const item of fp.object_map){
+    if(!Array.isArray(item.source_region_px)||item.source_region_px.length!==4)continue;
+    const world=Floorplan.cropCorners(item.source_region_px).map(p=>Floorplan.imageToWorld(p,cal));
+    ctx.beginPath();world.forEach((p,i)=>{const q=W2C(...p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();
+    ctx.strokeStyle=item.needs_review?"rgba(251,122,143,.95)":"rgba(96,150,252,.8)";ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+    const c=world.reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]),[sx,sy]=W2C(...c);
+    if(world.every(p=>Math.abs(W2C(...p)[0]-sx)<80))label(`${item.draft_id}${item.needs_review?" · 待确认":""}`,sx,sy,{font:"600 10px system-ui",color:item.needs_review?"#7c2e49":"#17356f",bg:"rgba(249,245,252,.9)"});
+  }
+  ctx.restore();
+}
+function drawCalibrationOverlay(){
+  const fp=floorplanMeta(),cal=activeCalibration();if(!fp||!cal||!scalePoints.length)return;
+  ctx.save();
+  const pts=scalePoints.map(p=>W2C(...Floorplan.imageToWorld(p,cal)));
+  if(pts.length===2){ctx.strokeStyle="#fcb4c5";ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();ctx.setLineDash([]);}
+  pts.forEach((p,i)=>{ctx.fillStyle="#fcb4c5";ctx.strokeStyle="#08142f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],5,0,Math.PI*2);ctx.fill();ctx.stroke();label(`P${i+1}`,p[0],p[1]-10,{bg:"rgba(8,14,42,.92)"});});
+  ctx.restore();
+}
+
 function draw() {
   const w=cv.clientWidth,h=cv.clientHeight,[L,H]=scene.geometry.size;
   ctx.clearRect(0,0,w,h);
@@ -749,6 +1352,7 @@ function draw() {
   ctx.save(); ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=34;ctx.shadowOffsetY=12;
   ctx.fillStyle="#f5f0f8";ctx.fillRect(x0,y1,mw,mh);ctx.restore();
   ctx.save(); ctx.beginPath();ctx.rect(x0,y1,mw,mh);ctx.clip();
+  drawFloorplanImage();drawFloorplanObjectMap();
   ctx.fillStyle="rgba(91,76,132,.09)";
   for(let y=1;y<H;y+=1.5) for(let x=1;x<L;x+=1.5){ const [px,py]=W2C(x,y);ctx.fillRect(px,py,1,1); }
   if(showGrid){
@@ -759,6 +1363,13 @@ function draw() {
   if(showRegions) for(const f of facilities()) if(f.allowed_region){
     pathPoly(f.allowed_region);ctx.fillStyle="rgba(251,122,143,.09)";ctx.fill();
     ctx.strokeStyle="rgba(169,63,93,.6)";ctx.lineWidth=1.2;ctx.setLineDash([6,4]);ctx.stroke();ctx.setLineDash([]);
+  }
+  for(const p of passages()){
+    const selected=sel&&sel.type==="passage"&&sel.id===p.id;
+    pathPoly(passageEnvelope(p));ctx.fillStyle="rgba(96,150,252,.08)";ctx.fill();
+    ctx.strokeStyle=selected?"#112b8c":"rgba(96,150,252,.62)";ctx.lineWidth=selected?2.2:1.2;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
+    const [lx,ly]=W2C(p.center[0],p.center[1]);
+    if(p.length*view.scale>40) label(`${p.id} · ${p.name} · 净宽 ${p.width}m`,lx,ly,{color:"#112b8c",bg:"rgba(240,246,255,.92)",border:"rgba(96,150,252,.5)"});
   }
   if(showZones) scene.crowd.zones.forEach((z,zi)=>{
     const selected=sel&&sel.type==="zone"&&sel.id===z.id;
@@ -780,13 +1391,14 @@ function draw() {
     ctx.font="600 11px system-ui";const tw=ctx.measureText(text).width;
     label(text,clamp(lx,x0+tw/2+8,x1-tw/2-8),clamp(ly,y1+14,y0-10),{color:seated?"#2c347c":"#7c2e49",bg:"rgba(249,245,252,.9)",border:selected?"#6096fc":"rgba(91,76,132,.2)"});
   });
-  for(const wseg of scene.geometry.walls||[]){
-    const [a,b]=W2C(wseg[0],wseg[1]),[c,d]=W2C(wseg[2],wseg[3]);
-    ctx.strokeStyle="rgba(63,50,91,.2)";ctx.lineWidth=7;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
-    ctx.strokeStyle="#6f6a96";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
+  for(const wseg of wallSegments()){
+    const a=W2C(...wseg.a),[c,d]=W2C(...wseg.b),selected=sel&&sel.type==="wall"&&sel.id===wseg.id;
+    ctx.strokeStyle=selected?"rgba(252,180,197,.35)":"rgba(63,50,91,.2)";ctx.lineWidth=selected?11:7;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
+    ctx.strokeStyle=selected?"#fb7a8f":"#6f6a96";ctx.lineWidth=selected?4:3;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
+    if(selected){for(const p of [a,[c,d]]){ctx.fillStyle="#fff0f4";ctx.strokeStyle="#a93f5d";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p[0],p[1],3.5,0,Math.PI*2);ctx.fill();ctx.stroke();}}
   }
   for(const ob of effectiveObstacles()){
-    const selected=sel&&sel.type==="obstacle"&&sel.id===ob.name,[ax,ay]=W2C(ob.x,ob.y+ob.h),ww=ob.w*view.scale,hh=ob.h*view.scale;
+    const selected=sel&&sel.type==="obstacle"&&sel.id===ob.id,[ax,ay]=W2C(ob.x,ob.y+ob.h),ww=ob.w*view.scale,hh=ob.h*view.scale;
     ctx.fillStyle="rgba(63,50,91,.16)";roundRect(ax+3,ay+4,ww,hh,3);ctx.fill();
     ctx.fillStyle="#d9d4e8";roundRect(ax,ay,ww,hh,3);ctx.fill();
     ctx.strokeStyle=selected?"#fb7a8f":"#8b84a8";ctx.lineWidth=selected?2.4:1;ctx.stroke();
@@ -817,7 +1429,7 @@ function draw() {
     let cur=0;for(const [g0,g1] of gaps){drawWall(side,cur,g0);cur=g1;}drawWall(side,cur,wallLen(side));
   }
   for(const ex of scene.exits){
-    const [x1,y1,x2,y2]=exitSegment(ex,scene.geometry.size),[a,b]=W2C(x1,y1),[c,d]=W2C(x2,y2);
+    const [x1,y1,x2,y2]=exitSegment(ex,scene.geometry.size),a=W2C(x1,y1),[c,d]=W2C(x2,y2);
     const selected=sel&&sel.type==="exit"&&sel.id===ex.id;
     ctx.strokeStyle=selected?"#fcb4c5":"#6096fc";ctx.lineWidth=selected?8:6;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
     const mx=(x1+x2)/2,my=(y1+y2)/2,dist=2.2,dir={S:[0,-dist],N:[0,dist],W:[-dist,0],E:[dist,0]}[ex.side];
@@ -828,12 +1440,19 @@ function draw() {
     label(`${ex.id} · ${ex.name} ${ex.width}m`,lx,ly,{font:"600 11px system-ui",color:selected?"#fff0f4":"#dce7ff",bg:"rgba(8,14,42,.88)",border:selected?"rgba(252,180,197,.62)":"rgba(96,150,252,.44)"});
   }
   if(dragStart&&dragNow){
+    if(mode==="addWall"){
+      const a=W2C(...dragStart),[c,d]=W2C(...dragNow),length=Math.hypot(dragNow[0]-dragStart[0],dragNow[1]-dragStart[1]);
+      ctx.strokeStyle="rgba(251,122,143,.3)";ctx.lineWidth=9;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
+      ctx.strokeStyle="#fb7a8f";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
+      label(`墙段 ${length.toFixed(1)}m`,(a[0]+c)/2,(a[1]+d)/2-10,{color:"#fff0f4",bg:"rgba(8,14,42,.9)"});drawCalibrationOverlay();return;
+    }
     const x=Math.min(dragStart[0],dragNow[0]),y=Math.min(dragStart[1],dragNow[1]);
     const ww=Math.abs(dragStart[0]-dragNow[0]),hh=Math.abs(dragStart[1]-dragNow[1]),[ax,ay]=W2C(x,y+hh);
     ctx.fillStyle=mode==="addFacility"?"rgba(251,122,143,.18)":"rgba(170,182,253,.2)";ctx.fillRect(ax,ay,ww*view.scale,hh*view.scale);
     ctx.strokeStyle=mode==="addFacility"?"#fb7a8f":"#aab6fd";ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.strokeRect(ax,ay,ww*view.scale,hh*view.scale);ctx.setLineDash([]);
     label(`${ww.toFixed(1)} × ${hh.toFixed(1)}m`,ax+ww*view.scale/2,ay-8,{color:"#f1efff",bg:"rgba(8,14,42,.88)"});
   }
+  drawCalibrationOverlay();
 }
 function drawWall(side,from,to) {
   if(to-from<=EPS) return; const [L,H]=scene.geometry.size; let a,b;
@@ -843,43 +1462,131 @@ function drawWall(side,from,to) {
 }
 
 function pick(wx,wy) {
+  for(let k=passages().length-1;k>=0;k--) if(pointInPolygon(wx,wy,passageEnvelope(passages()[k]),true)) return {type:"passage",id:passages()[k].id};
   for(let k=facilities().length-1;k>=0;k--){ const f=facilities()[k],th=-f.rotation_deg*Math.PI/180,c=Math.cos(th),s=Math.sin(th),dx=wx-f.center[0],dy=wy-f.center[1];
     const lx=dx*c-dy*s,ly=dx*s+dy*c; if(Math.abs(lx)<=f.length/2&&Math.abs(ly)<=f.width/2) return {type:"facility",id:f.id}; }
   for(const ex of scene.exits){ const [x1,y1,x2,y2]=exitSegment(ex,scene.geometry.size),vx=x2-x1,vy=y2-y1,l2=vx*vx+vy*vy||1;
     const t=clamp(((wx-x1)*vx+(wy-y1)*vy)/l2,0,1); if(Math.hypot(wx-(x1+t*vx),wy-(y1+t*vy))<.85) return {type:"exit",id:ex.id}; }
   for(let k=scene.geometry.obstacles.length-1;k>=0;k--){ const o=scene.geometry.obstacles[k];
-    if(wx>=o.x&&wx<=o.x+o.w&&wy>=o.y&&wy<=o.y+o.h) return {type:"obstacle",id:o.name}; }
+    if(wx>=o.x&&wx<=o.x+o.w&&wy>=o.y&&wy<=o.y+o.h) return {type:"obstacle",id:o.id}; }
+  for(let k=wallSegments().length-1;k>=0;k--){ const w=wallSegments()[k],vx=w.b[0]-w.a[0],vy=w.b[1]-w.a[1],l2=vx*vx+vy*vy||1;
+    const t=clamp(((wx-w.a[0])*vx+(wy-w.a[1])*vy)/l2,0,1);
+    if(Math.hypot(wx-(w.a[0]+t*vx),wy-(w.a[1]+t*vy))<Math.max(.35,6/view.scale))return {type:"wall",id:w.id}; }
   for(let k=scene.crowd.zones.length-1;k>=0;k--) if(pointInPolygon(wx,wy,scene.crowd.zones[k].polygon,true)) return {type:"zone",id:scene.crowd.zones[k].id};
   return null;
 }
 function mousePos(e) { const r=cv.getBoundingClientRect();return [(e.clientX-r.left-view.ox)/view.scale,(view.oy-(e.clientY-r.top))/view.scale]; }
-cv.addEventListener("mousedown",e=>{ if(mode!=="select"){ const p=mousePos(e);dragStart=p;dragNow=p;draw(); } });
+function beginObjectMove(hit,point){
+  let original=null;
+  if(hit.type==="obstacle"){const o=scene.geometry.obstacles.find(o=>o.id===hit.id);if(o)original={x:o.x,y:o.y};}
+  else if(hit.type==="facility"){const f=facilities().find(f=>f.id===hit.id);if(f)original={center:[...f.center]};}
+  else if(hit.type==="passage"){const p=passages().find(p=>p.id===hit.id);if(p)original={center:[...p.center]};}
+  else if(hit.type==="exit"){const ex=scene.exits.find(ex=>ex.id===hit.id);if(ex)original={offset:ex.offset};}
+  else if(hit.type==="wall"){const w=wallSegments().find(w=>w.id===hit.id);if(w)original={a:[...w.a],b:[...w.b]};}
+  return original?{...hit,start:point,original,moved:false}:null;
+}
+function moveObjectBy(dx,dy){
+  if(!moveStart)return;const {type,id,original}=moveStart,[L,H]=scene.geometry.size;
+  if(type==="obstacle"){
+    const o=scene.geometry.obstacles.find(o=>o.id===id);if(!o)return;
+    o.x=clamp(original.x+dx,0,Math.max(0,L-o.w));o.y=clamp(original.y+dy,0,Math.max(0,H-o.h));
+  }else if(type==="facility"){
+    const f=facilities().find(f=>f.id===id);if(!f)return;const th=f.rotation_deg*Math.PI/180;
+    const hw=Math.abs(Math.cos(th))*f.length/2+Math.abs(Math.sin(th))*f.width/2,hh=Math.abs(Math.sin(th))*f.length/2+Math.abs(Math.cos(th))*f.width/2;
+    let x0=hw,x1=L-hw,y0=hh,y1=H-hh;
+    if(f.allowed_region){const b=Floorplan.bounds(f.allowed_region);x0=Math.max(x0,b.minX+hw);x1=Math.min(x1,b.maxX-hw);y0=Math.max(y0,b.minY+hh);y1=Math.min(y1,b.maxY-hh);}
+    f.center=[clamp(original.center[0]+dx,x0,Math.max(x0,x1)),clamp(original.center[1]+dy,y0,Math.max(y0,y1))];
+  }else if(type==="passage"){
+    const p=passages().find(p=>p.id===id);if(!p)return;const [x,y]=p.center,hw=(p.direction==="x"?p.length:p.envelope_width)/2,hh=(p.direction==="x"?p.envelope_width:p.length)/2;
+    p.center=[clamp(x+dx,hw,Math.max(hw,L-hw)),clamp(y+dy,hh,Math.max(hh,H-hh))];
+  }else if(type==="exit"){
+    const ex=scene.exits.find(ex=>ex.id===id);if(!ex)return;const delta=ex.side==="S"||ex.side==="N"?dx:dy;
+    ex.offset=clamp(original.offset+delta,0,Math.max(0,wallLen(ex.side)-ex.width));
+  }else if(type==="wall"){
+    const w=liveWall(id);if(!w)return;
+    const minX=Math.min(original.a[0],original.b[0]),maxX=Math.max(original.a[0],original.b[0]),minY=Math.min(original.a[1],original.b[1]),maxY=Math.max(original.a[1],original.b[1]);
+    const tx=clamp(dx,-minX,Math.max(-minX,L-maxX)),ty=clamp(dy,-minY,Math.max(-minY,H-maxY));
+    w.a=[original.a[0]+tx,original.a[1]+ty];w.b=[original.b[0]+tx,original.b[1]+ty];
+  }
+  moveStart.moved=true;
+}
+function imagePoint(e){
+  const fp=floorplanMeta(),cal=activeCalibration();if(!fp||!cal)return null;
+  const p=Floorplan.worldToImage(mousePos(e),cal);
+  if(p[0]<0||p[1]<0||p[0]>fp.width_px||p[1]>fp.height_px)return null;
+  return p;
+}
+cv.addEventListener("mousedown",e=>{
+  if(e.button!==0)return;
+  if(mode==="pan"){const r=cv.getBoundingClientRect();panStart={x:e.clientX-r.left,y:e.clientY-r.top,ox:view.ox,oy:view.oy};cv.style.cursor="grabbing";return;}
+  if(mode==="select"){
+    const point=mousePos(e);sel=pick(...point);moveStart=beginObjectMove(sel,point);dragStart=dragNow=null;refreshAll();return;
+  }
+  if(mode!=="scaleImage"&&mode!=="originImage"){const p=mousePos(e);dragStart=p;dragNow=p;draw();}
+});
 cv.addEventListener("mousemove",e=>{
   const [x,y]=mousePos(e);$("coordReadout").textContent=`x ${x.toFixed(2)} · y ${y.toFixed(2)} m`;
+  if(panStart){view.ox=panStart.ox+e.clientX-cv.getBoundingClientRect().left-panStart.x;view.oy=panStart.oy+e.clientY-cv.getBoundingClientRect().top-panStart.y;draw();return;}
+  if(moveStart){moveObjectBy(x-moveStart.start[0],y-moveStart.start[1]);draw();return;}
   if(dragStart){dragNow=[x,y];draw();}
 });
 cv.addEventListener("mouseup",e=>{
-  if(mode==="select"){ const [wx,wy]=mousePos(e);sel=pick(wx,wy);refreshAll();return; }
-  if(!dragStart) return;
+  if(e.button!==0)return;
+  if(mode==="pan"){panStart=null;cv.style.cursor="grab";draw();return;}
+  if(mode==="scaleImage"){
+    const p=imagePoint(e);if(!p){notify("请点击原图范围内的比例尺端点。","error");return;}
+    if(scalePoints.length>=2)scalePoints=[];scalePoints.push(p);renderFloorplan();draw();
+    if(scalePoints.length===2)notify("已选择两个端点，请在右侧填写真实长度并应用标定。");return;
+  }
+  if(mode==="originImage"){
+    const fp=floorplanMeta(),p=imagePoint(e);if(!fp||!p)return;
+    if(!fp.calibration){notify("请先完成比例尺标定。","error");return;}
+    fp.calibration.origin_px=p;normalizeFloorplan();scalePoints=[];setMode("select");invalidate();fitView();
+    notify("已更新场地原点，并按裁剪区域重新对齐场景边界。","success");return;
+  }
+  if(mode==="cropImage"){
+    if(!dragStart){notify("请拖拽选择要保留的图片区域。","error");return;}
+    const fp=floorplanMeta(),cal=activeCalibration();if(!fp||!cal)return;
+    const a=Floorplan.worldToImage(dragStart,cal),b=Floorplan.worldToImage(mousePos(e),cal);
+    const u0=clamp(Math.floor(Math.min(a[0],b[0])),0,fp.width_px),u1=clamp(Math.ceil(Math.max(a[0],b[0])),0,fp.width_px);
+    const v0=clamp(Math.floor(Math.min(a[1],b[1])),0,fp.height_px),v1=clamp(Math.ceil(Math.max(a[1],b[1])),0,fp.height_px);
+    dragStart=dragNow=null;
+    if(u1-u0<50||v1-v0<50){notify("裁剪区域太小，请至少保留 50 × 50 px。","error");return;}
+    fp.crop_px=[u0,v0,u1,v1];
+    if(fp.calibration)normalizeFloorplan();else scene.geometry.size=[Math.max(5,(u1-u0)/40),Math.max(5,(v1-v0)/40)];
+    setMode("select");invalidate();fitView();notify("裁剪已更新，图片与场景坐标保持对应。","success");return;
+  }
+  if(mode==="select"){
+    if(moveStart){const moved=moveStart;moveStart=null;if(moved.moved){markObjectModified(moved.type,moved.id);invalidate();}else refreshAll();}
+    return;
+  }
+  if(!dragStart)return;
   const [wx,wy]=mousePos(e),x0=Math.min(dragStart[0],wx),x1=Math.max(dragStart[0],wx),y0=Math.min(dragStart[1],wy),y1=Math.max(dragStart[1],wy);
-  dragStart=dragNow=null; const [L,H]=scene.geometry.size;
+  const wallStart=dragStart;
+  dragStart=dragNow=null;const [L,H]=scene.geometry.size;
+  if(mode==="addWall"){
+    const a=[clamp(wallStart[0],0,L),clamp(wallStart[1],0,H)],b=[clamp(wx,0,L),clamp(wy,0,H)];
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(length<.2)flash("墙段太短，至少需要 0.2m");
+    else{
+      const id=nextId("W",wallSegments()),wall={id,name:`墙段 ${id.slice(1)}`,a,b};
+      scene.geometry.walls.push(wall);sel={type:"wall",id};markObjectModified("wall",id);
+    }
+    setMode("select");invalidate();return;
+  }
   const ax=clamp(x0,0,L),bx=clamp(x1,0,L),ay=clamp(y0,0,H),by=clamp(y1,0,H),ww=bx-ax,hh=by-ay;
   if(mode==="addZone"){
-    if(ww<1||hh<1) flash("区域太小，至少需要 1m × 1m");
-    else { const id=nextId("Z",scene.crowd.zones),z={id,name:`人群区${id.slice(1)}`,polygon:[[ax,ay],[bx,ay],[bx,by],[ax,by]],count:Math.max(1,Math.round(ww*hh*2)),profile:"standing"};
-      scene.crowd.zones.push(z);sel={type:"zone",id}; }
-  } else if(mode==="addObstacle"){
-    if(ww<.5||hh<.5) flash("障碍太小，至少需要 0.5m × 0.5m");
-    else { let n=scene.geometry.obstacles.length+1;const ob={name:`固定障碍${n}`,x:+ax.toFixed(2),y:+ay.toFixed(2),w:+ww.toFixed(2),h:+hh.toFixed(2)};
-      scene.geometry.obstacles.push(ob);sel={type:"obstacle",id:ob.name}; }
-  } else if(mode==="addFacility"){
-    let fw=ww,fh=hh,cx=(ax+bx)/2,cy=(ay+by)/2;
-    if(fw<.5||fh<.5){fw=4;fh=2;cx=clamp(cx,2,L-2);cy=clamp(cy,1,H-1);}
+    if(ww<1||hh<1)flash("区域太小，至少需要 1m × 1m");
+    else{const id=nextId("Z",scene.crowd.zones),z={id,name:`人群区${id.slice(1)}`,polygon:[[ax,ay],[bx,ay],[bx,by],[ax,by]],count:Math.max(1,Math.round(ww*hh*2)),profile:"standing"};scene.crowd.zones.push(z);sel={type:"zone",id};}
+  }else if(mode==="addObstacle"){
+    if(ww<.5||hh<.5)flash("障碍太小，至少需要 0.5m × 0.5m");
+    else{const id=nextId("O",scene.geometry.obstacles),ob={id,name:`固定障碍${id.slice(1)}`,x:+ax.toFixed(2),y:+ay.toFixed(2),w:+ww.toFixed(2),h:+hh.toFixed(2)};scene.geometry.obstacles.push(ob);sel={type:"obstacle",id:ob.id};markObjectModified("obstacle",ob.id);}
+  }else if(mode==="addFacility"){
+    let fw=ww,fh=hh,cx=(ax+bx)/2,cy=(ay+by)/2;if(fw<.5||fh<.5){fw=4;fh=2;cx=clamp(cx,2,L-2);cy=clamp(cy,1,H-1);}
     const id=nextId("F",facilities()),rx0=clamp(cx-fw/2-2,0,L),rx1=clamp(cx+fw/2+2,0,L),ry0=clamp(cy-fh/2-2,0,H),ry1=clamp(cy+fh/2+2,0,H);
-    const f={id,name:`临时展台 ${id.slice(1)}`,kind:"exhibit",effect:"block",center:[+cx.toFixed(2),+cy.toFixed(2)],length:+fw.toFixed(2),width:+fh.toFixed(2),rotation_deg:0,movable:true,resizable:false,
-      allowed_region:[[rx0,ry0],[rx1,ry0],[rx1,ry1],[rx0,ry1]]};
+    const f={id,name:`临时展台 ${id.slice(1)}`,kind:"exhibit",effect:"block",center:[+cx.toFixed(2),+cy.toFixed(2)],length:+fw.toFixed(2),width:+fh.toFixed(2),rotation_deg:0,movable:true,resizable:false,allowed_region:[[rx0,ry0],[rx1,ry0],[rx1,ry1],[rx0,ry1]]};
     scene.geometry.facilities.push(f);sel={type:"facility",id};
-  } else sel=pick(wx,wy);
+  }else sel=pick(wx,wy);
   setMode("select");invalidate();
 });
 cv.addEventListener("dblclick",e=>{ const hit=pick(...mousePos(e));if(hit){sel=hit;setMode("select");refreshAll();} });
@@ -888,12 +1595,20 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){setMode("select");sel=null;refreshAll();}
   if((e.key==="Delete"||e.key==="Backspace")&&sel&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)){e.preventDefault();deleteSel();}
 });
+function removeVariablesFor(targetType,targetId){
+  if(!Array.isArray(scene.variable_parameters))return;
+  scene.variable_parameters=scene.variable_parameters.filter(d=>{
+    const spec=d&&VARIABLE_PARAMETER_SPECS[d.type];return !spec||spec.target!==targetType||d.target_id!==targetId;
+  });
+}
 function deleteSel(){
   if(!sel) return;
   if(sel.type==="zone") scene.crowd.zones=scene.crowd.zones.filter(z=>z.id!==sel.id);
-  if(sel.type==="obstacle") scene.geometry.obstacles=scene.geometry.obstacles.filter(o=>o.name!==sel.id);
-  if(sel.type==="facility") scene.geometry.facilities=facilities().filter(f=>f.id!==sel.id);
-  if(sel.type==="exit") scene.exits=scene.exits.filter(x=>x.id!==sel.id);
+  if(sel.type==="obstacle") scene.geometry.obstacles=scene.geometry.obstacles.filter(o=>o.id!==sel.id);
+  if(sel.type==="wall") scene.geometry.walls=scene.geometry.walls.filter(w=>w.id!==sel.id);
+  if(sel.type==="facility"){scene.geometry.facilities=facilities().filter(f=>f.id!==sel.id);removeVariablesFor("facility",sel.id);}
+  if(sel.type==="exit"){scene.exits=scene.exits.filter(x=>x.id!==sel.id);removeVariablesFor("exit",sel.id);}
+  if(sel.type==="passage"){scene.geometry.passages=passages().filter(p=>p.id!==sel.id);removeVariablesFor("passage",sel.id);}
   sel=null;invalidate();
 }
 function flash(msg){ (problems||(problems=[])).push({level:"warning",msg});renderProblems();renderSummary(); }
@@ -930,6 +1645,67 @@ function refreshVariableParameters(){
       else d.scene_diff=[{facility_id:target.id,[spec.field]:target[spec.field]}];
     }
   }
+}
+function variableSceneDiff(d,target){
+  const spec=VARIABLE_PARAMETER_SPECS[d.type];
+  if(d.type==="exit_width")return [{exit_id:target.id,width:target.width}];
+  if(d.type==="passage_width")return [{passage_id:target.id,width:target.width}];
+  if(spec.field==="center_x"||spec.field==="center_y")return [{facility_id:target.id,center:[...target.center]}];
+  return [{facility_id:target.id,[spec.field]:target[spec.field]}];
+}
+function variableDefaultRange(d,target){
+  if(d.type==="exit_width")return [Math.max(.2,Number((target.width*.5).toFixed(2))),Number((target.width*1.5).toFixed(2))];
+  if(d.type==="passage_width")return [...target.width_limits];
+  if(d.type==="facility_center_x")return [0,Number(scene.geometry.size[0].toFixed(3))];
+  if(d.type==="facility_center_y")return [0,Number(scene.geometry.size[1].toFixed(3))];
+  if(d.type==="facility_rotation")return [0,360];
+  const limits=target.size_limits&&target.size_limits[d.type==="facility_length"?"length":"width"];
+  return limits?[...limits]:[Math.max(.1,target[d.type==="facility_length"?"length":"width"]*.5),target[d.type==="facility_length"?"length":"width"]*1.5];
+}
+function availableVariableOptions(){
+  const options=[];
+  for(const ex of scene.exits)options.push({key:`exit_width|${ex.id}`,label:`${ex.id} 出口宽度`,type:"exit_width",target_id:ex.id});
+  for(const p of passages())if(p.adjustable)options.push({key:`passage_width|${p.id}`,label:`${p.id} 通道净宽`,type:"passage_width",target_id:p.id});
+  for(const f of facilities()){
+    if(f.movable){
+      options.push({key:`facility_center_x|${f.id}`,label:`${f.id} 中心 X`,type:"facility_center_x",target_id:f.id});
+      options.push({key:`facility_center_y|${f.id}`,label:`${f.id} 中心 Y`,type:"facility_center_y",target_id:f.id});
+      options.push({key:`facility_rotation|${f.id}`,label:`${f.id} 旋转角度`,type:"facility_rotation",target_id:f.id});
+    }
+    if(f.resizable){
+      options.push({key:`facility_length|${f.id}`,label:`${f.id} 长度`,type:"facility_length",target_id:f.id});
+      options.push({key:`facility_width|${f.id}`,label:`${f.id} 宽度`,type:"facility_width",target_id:f.id});
+    }
+  }
+  const existing=new Set((scene.variable_parameters||[]).filter(d=>d&&d.type&&d.target_id).map(d=>`${d.type}|${d.target_id}`));
+  return options.filter(o=>!existing.has(o.key));
+}
+function addVariableParameter(key){
+  const option=availableVariableOptions().find(o=>o.key===key);if(!option)return;
+  const spec=VARIABLE_PARAMETER_SPECS[option.type],target=variableParameterTarget({type:option.type,target_id:option.target_id});
+  const d={name:option.label,type:option.type,target_id:option.target_id,unit:spec.unit,allowed_range:variableDefaultRange(option,target),current_value:0};
+  d.scene_diff=variableSceneDiff(d,target);scene.variable_parameters=scene.variable_parameters||[];scene.variable_parameters.push(d);
+  invalidate();notify(`已添加优化变量「${d.name}」，可继续设置允许范围。`,"success");
+}
+function renderVariables(){
+  refreshVariableParameters();const box=$("variableBox"),items=scene.variable_parameters||[],options=availableVariableOptions();
+  box.innerHTML=`<div class="variable-add">${items.length?'<div class="hint">这里声明 D 可搜索的变量；当前值和场景差值会随编辑自动同步。固定墙体不会成为候选变量。</div>':'<div class="hint">尚未声明优化变量。可从出口、可调通道和可移动设施中添加；固定墙体不可作为候选变量。</div>'}
+    ${items.map((d,i)=>{const target=variableParameterTarget(d),spec=VARIABLE_PARAMETER_SPECS[d.type];return `<div class="item variable-item">
+      <div class="variable-head"><input class="wide" data-vi="${i}" data-vf="name" value="${esc(d.name)}" aria-label="优化变量名称"><button class="iconbtn" data-vdel="${i}" title="删除优化变量">${I.x}</button></div>
+      <div class="sub">${esc(d.target_id)} · ${esc(d.type)} · 当前 ${Number(d.current_value).toFixed(3)} ${esc(d.unit)}</div>
+      ${param("允许范围",`<div class="range-inputs"><input type="number" step="any" data-vi="${i}" data-vf="min" value="${d.allowed_range[0]}" aria-label="${esc(d.name)} 最小值"><span>至</span><input type="number" step="any" data-vi="${i}" data-vf="max" value="${d.allowed_range[1]}" aria-label="${esc(d.name)} 最大值"></div>`)}
+      ${target&&spec.target==="facility"&&["facility_length","facility_width"].includes(d.type)?`<div class="hint">设施尺寸硬限制：${target.size_limits[d.type==="facility_length"?"length":"width"].join("–")} m</div>`:""}
+    </div>`;}).join("")}
+    ${options.length?`<div class="variable-add-row"><select id="variableChoice" aria-label="选择要添加的优化变量">${options.map(o=>`<option value="${esc(o.key)}">${esc(o.label)}</option>`).join("")}</select><button id="addVariable" class="primary">添加变量</button></div>`:'<div class="hint">当前对象没有可添加的优化变量，或所有变量均已声明。</div>'}
+  </div>`;
+  box.querySelectorAll("[data-vf]").forEach(el=>el.addEventListener("change",()=>{
+    const i=+el.dataset.vi,d=items[i],field=el.dataset.vf;if(!d)return;
+    if(field==="name"){d.name=el.value.trim()||d.name;}
+    else{const v=Number(el.value);if(Number.isFinite(v))d.allowed_range[field==="min"?0:1]=v;}
+    invalidate();
+  }));
+  box.querySelectorAll("[data-vdel]").forEach(el=>el.addEventListener("click",()=>{items.splice(+el.dataset.vdel,1);invalidate();}));
+  if($("addVariable"))$("addVariable").addEventListener("click",()=>addVariableParameter($("variableChoice").value));
 }
 function variableParameterProblems(){
   refreshVariableParameters();
@@ -969,13 +1745,17 @@ function variableParameterProblems(){
     if(spec.target==="facility"){
       if(["facility_center_x","facility_center_y","facility_rotation"].includes(d.type)&&!target.movable)problems.push(`${label} 引用的设施不允许移动/旋转`);
       if(["facility_length","facility_width"].includes(d.type)&&!target.resizable)problems.push(`${label} 引用的设施不允许改尺寸`);
+      if(["facility_length","facility_width"].includes(d.type)&&target.size_limits){
+        const hard=target.size_limits[d.type==="facility_length"?"length":"width"];
+        if(limits[0]<hard[0]-EPS||limits[1]>hard[1]+EPS)problems.push(`${label} 的范围超出设施 size_limits`);
+      }
     }
   });
   return problems;
 }
 function invalidate(){ dirty=true;refreshVariableParameters();problems=null;badCells=[];$("actionNotice").textContent="";refreshAll(); }
 
-function refreshAll(){ draw();renderGeo();renderExits();renderPassages();renderFacilities();renderZones();renderSel();renderSummary();$("mapName").textContent=scene.meta.name;$("mapSub").textContent=`${scene.geometry.size[0]}m × ${scene.geometry.size[1]}m · revision ${scene.meta.revision||1}`; }
+function refreshAll(){ syncFloorplanImage();normalizeSceneObjects();syncObjectMap();draw();renderFloorplan();renderGeo();renderExits();renderPassages();renderFacilities();renderWalls();renderVariables();renderZones();renderSel();renderSummary();$("mapName").textContent=scene.meta.name;$("mapSub").textContent=`${scene.geometry.size[0].toFixed(1)}m × ${scene.geometry.size[1].toFixed(1)}m · revision ${scene.meta.revision||1}`; }
 function renderSummary(){
   const R=rasterize(),total=scene.crowd.zones.reduce((s,z)=>s+z.count,0);let status;
   if(problems===null) status='<span class="pill idle"><span class="dot"></span>未校验</span>';
@@ -989,6 +1769,62 @@ const param=(label,control)=>`<div class="param-row"><span class="param-label">$
 const actions=(...buttons)=>`<div class="actions">${buttons.join("")}</div>`;
 function bindNum(id,fn){ const el=$(id);if(el) el.addEventListener("change",e=>{const v=parseFloat(e.target.value);if(Number.isFinite(v)) fn(v);}); }
 function clampExits(){ for(const ex of scene.exits) ex.offset=clamp(ex.offset,0,Math.max(0,wallLen(ex.side)-ex.width-.05)); }
+function renderFloorplan(){
+  const box=$("floorplanBox"),fp=floorplanMeta();
+  if(!fp){
+    box.innerHTML=`<div class="floorplan-card"><div class="hint">尚未导入平面图。首版支持清晰、正俯视、单层 PNG/JPG（1200×600 px 以上、≤8 MiB），并需要一段已知真实长度。</div>
+      ${actions('<button id="fpImport" class="primary">导入平面图</button>','<button id="fpDraftEmpty">加载识别草稿</button>')}</div>`;
+    $("fpImport").addEventListener("click",()=>$("imageIn").click());
+    $("fpDraftEmpty").addEventListener("click",()=>$("draftIn").click());return;
+  }
+  const cal=fp.calibration,crop=fp.crop_px||[0,0,fp.width_px,fp.height_px];
+  const points=[0,1].map(i=>scalePoints[i]?`P${i+1} ${scalePoints[i].map(v=>v.toFixed(1)).join(", ")}`:`P${i+1} 未选择`);
+  const objectMap=Array.isArray(fp.object_map)?fp.object_map:[];
+  box.innerHTML=`<div class="floorplan-card">
+    <div class="floorplan-status"><b>${esc(fp.file_name)}</b><span class="pill ${cal?"ok":"warn"}"><span class="dot"></span>${cal?"已标定":"待标定"}</span></div>
+    <div class="hint">${fp.width_px} × ${fp.height_px} px · 裁剪 ${crop[2]-crop[0]} × ${crop[3]-crop[1]} px${fp.data_url?"":" · 缺少内嵌原图"}${fp.storage_width_px&&fp.storage_width_px!==fp.width_px?` · 内嵌预览 ${fp.storage_width_px}×${fp.storage_height_px}`:""}</div>
+    <div class="range-row" style="margin-top:9px"><span class="param-label">原图透明度</span><input type="range" id="fpOpacity" min="0" max="100" value="${Math.round(imageOpacity*100)}"><output id="fpOpacityOut">${Math.round(imageOpacity*100)}%</output></div>
+    ${actions('<button id="fpScale">标定比例尺</button>',`<button id="fpOrigin" ${cal?"":"disabled"}>设置场地原点</button>`,'<button id="fpCrop">裁剪原图</button>','<button id="fpResetCrop">重置裁剪</button>')}
+    <div class="calibration-points"><span>${points[0]}</span><span>${points[1]}</span></div>
+    ${scalePoints.length===2?`<div class="param-form">${param("真实长度（m）",`<input type="number" id="fpDistance" min="0.1" step="0.1" value="${cal&&cal.real_distance_m?cal.real_distance_m:""}" placeholder="例如 5">`)}</div>${actions('<button id="fpApplyScale" class="primary">应用比例尺</button>')}`:'<div class="hint">点击“标定比例尺”，然后在图上选择两个端点。</div>'}
+    <div class="param-form" style="margin-top:9px">${param("场景 X 轴旋转（°）",`<input type="number" id="fpRotation" step="1" value="${cal?cal.rotation_deg:floorplanDraftRotation}" ${cal?"":"disabled"}>`)}</div>
+    ${actions('<button id="fpApplyRotation" '+(cal?"":"disabled")+'>应用旋转</button>','<button id="fpRotate90" '+(cal?"":"disabled")+'>+90°</button>')}
+    <div class="hint" style="margin-top:8px">${cal?`比例 1 m = ${cal.pixels_per_meter.toFixed(2)} px · 原点 (${cal.origin_px.map(v=>v.toFixed(1)).join(", ")})`:"未标定前只显示临时比例，不能作为米制仿真输入。"}</div>
+  </div>
+  <div class="floorplan-card"><div class="floorplan-status"><b>识别草稿与对象对应</b><span class="mini">${objectMap.length} 个对象</span></div>
+    <div class="hint">蓝色为识别对象原图区域，粉色为待确认对象；点击列表可定位场景对象。</div>
+    ${(fp.draft_warnings||[]).length?`<details class="draft-warnings"><summary>${fp.draft_warnings.length} 条转换提示</summary><ul>${fp.draft_warnings.map(w=>`<li>${esc(w)}</li>`).join("")}</ul></details>`:""}
+    ${objectMap.length?`<div class="object-map">${objectMap.slice(0,30).map(item=>`<div class="item ${item.needs_review?"warn":""}" data-draft="${esc(item.draft_id)}"><span class="nm">${esc(item.draft_id)}</span> <span class="sub">${esc(item.scene_type)}${item.approximation?` · ${esc(item.approximation)}`:""}${item.status?` · ${esc(item.status)}`:""}${item.missing?" · 已删除":""}${item.needs_review&&!item.missing?" · 待确认":""}</span></div>`).join("")}</div>`:'<div class="hint">尚未加载识别草稿。</div>'}
+    ${actions('<button id="fpDraft">加载识别草稿</button>','<button id="fpRemove" class="ghost-danger">移除图片</button>')}
+  </div>`;
+  $("fpOpacity").addEventListener("input",e=>{imageOpacity=Number(e.target.value)/100;$("fpOpacityOut").textContent=`${e.target.value}%`;draw();});
+  $("fpScale").addEventListener("click",()=>{scalePoints=[];setMode("scaleImage");renderFloorplan();draw();});
+  $("fpOrigin").addEventListener("click",()=>setMode("originImage"));
+  $("fpCrop").addEventListener("click",()=>setMode("cropImage"));
+  $("fpResetCrop").addEventListener("click",()=>{fp.crop_px=[0,0,fp.width_px,fp.height_px];if(fp.calibration)normalizeFloorplan();invalidate();fitView();notify("已恢复整张原图。","success");});
+  if($("fpApplyScale"))$("fpApplyScale").addEventListener("click",()=>{
+    const distance=Number($("fpDistance").value);
+    try{
+      const ppm=Floorplan.pixelsPerMeter(scalePoints[0],scalePoints[1],distance);
+      const origin=cal?cal.origin_px:[crop[0],crop[3]];
+      fp.calibration={point_a_px:scalePoints[0].slice(),point_b_px:scalePoints[1].slice(),real_distance_m:distance,
+        pixels_per_meter:ppm,origin_px:origin.slice(),rotation_deg:cal?cal.rotation_deg:floorplanDraftRotation};
+      normalizeFloorplan();scalePoints=[];setMode("select");invalidate();fitView();notify("比例尺已应用，场地尺寸和坐标转换已更新。","success");
+    }catch(err){notify("标定失败："+err.message,"error");}
+  });
+  $("fpApplyRotation").addEventListener("click",applyImageRotation);
+  $("fpRotate90").addEventListener("click",()=>{const input=$("fpRotation");input.value=Floorplan.normalizeAngle(Number(input.value)+90);applyImageRotation();});
+  $("fpDraft").addEventListener("click",()=>$("draftIn").click());
+  $("fpRemove").addEventListener("click",()=>{if(!confirm("移除原图和标定信息？场景几何会保留。"))return;delete scene.meta.floorplan;floorplanImage=null;scalePoints=[];invalidate();notify("已移除原图，场景几何保持不变。","success");});
+  box.querySelectorAll("[data-draft]").forEach(el=>el.addEventListener("click",()=>{
+    const item=objectMap.find(item=>item.draft_id===el.dataset.draft);if(!item)return;
+    if(item.missing||item.unconverted)return;
+    if(item.scene_id&&["facility","exit","zone"].includes(item.scene_type))sel={type:item.scene_type,id:item.scene_id};
+    else if(item.scene_type==="obstacle")sel={type:"obstacle",id:item.scene_ref&&(item.scene_ref.id||item.scene_id)};
+    else if(item.scene_type==="wall"&&item.scene_ref&&Array.isArray(item.scene_ref.ids)){const id=item.scene_ref.ids.find(id=>wallSegments().some(w=>w.id===id));if(id)sel={type:"wall",id};}
+    else return;setMode("select");refreshAll();
+  }));
+}
 function renderGeo(){
   const g=scene.geometry,p=layoutPolicy();
   $("geoBox").innerHTML=`<div class="param-form">
@@ -1023,26 +1859,78 @@ function renderExits(){
   $("exitBox").querySelectorAll("[data-f]").forEach(el=>el.addEventListener("change",()=>{
     const i=+el.dataset.i,f=el.dataset.f,ex=scene.exits[i];
     if(f==="name") ex.name=el.value; else if(f==="side"){ex.side=el.value;clampExits();}
-    else {const v=parseFloat(el.value);if(Number.isFinite(v)&&v>0)ex[f]=v;clampExits();} invalidate();
+    else {const v=parseFloat(el.value);if(Number.isFinite(v)&&v>0)ex[f]=v;clampExits();} markObjectModified("exit",ex.id);invalidate();
   }));
-  $("exitBox").querySelectorAll("[data-del]").forEach(el=>el.addEventListener("click",()=>{scene.exits.splice(+el.dataset.del,1);if(sel&&sel.type==="exit")sel=null;invalidate();}));
+  $("exitBox").querySelectorAll("[data-del]").forEach(el=>el.addEventListener("click",()=>{const ex=scene.exits[+el.dataset.del];scene.exits.splice(+el.dataset.del,1);removeVariablesFor("exit",ex.id);if(sel&&sel.type==="exit")sel=null;invalidate();}));
   $("addExit").addEventListener("click",()=>{const ex={id:nextId("E",scene.exits),name:`出口${scene.exits.length+1}`,side:"S",offset:wallLen("S")/2-1.25,width:2.5};scene.exits.push(ex);sel={type:"exit",id:ex.id};invalidate();});
 }
 function renderPassages(){
-  $("passageBox").innerHTML=passages().map((p,i)=>`<div class="item"><b>${esc(p.id)} ${esc(p.name)}</b>
-    ${param("净宽（m）",`<input type="number" step="0.5" value="${p.width}" min="${p.width_limits[0]}" max="${p.width_limits[1]}" data-passage="${i}" aria-label="${esc(p.id)} 通道净宽（m）" ${p.adjustable?"":"disabled"}>`)}
-    <div class="hint">允许 ${p.width_limits[0]}–${p.width_limits[1]} m · 长 ${p.length} m；调整两侧隔挡，保留固定结构。</div></div>`).join("")||'<div class="hint">当前场景未声明可调通道。可加载含 geometry.passages 的 0.3 场景。</div>';
-  $("passageBox").querySelectorAll("[data-passage]").forEach(el=>el.addEventListener("change",()=>{
-    const p=passages()[+el.dataset.passage],v=Number(el.value);
-    if(p.adjustable&&Number.isFinite(v))p.width=clamp(v,p.width_limits[0],p.width_limits[1]);
-    invalidate();
+  const items=passages();
+  $("passageBox").innerHTML=items.map((p,i)=>`<div class="item ${sel&&sel.type==="passage"&&sel.id===p.id?"sel":""}" data-pselect="${i}">
+    <div class="variable-head"><b class="nm">${esc(p.id)}</b><input class="wide" data-pi="${i}" data-pf="name" value="${esc(p.name)}" aria-label="${esc(p.id)} 通道名称"><button class="iconbtn" data-pdel="${i}" title="删除通道 ${esc(p.id)}">${I.x}</button></div>
+    <div class="param-form">
+      ${param("通行方向",`<select data-pi="${i}" data-pf="direction"><option value="x" ${p.direction==="x"?"selected":""}>X 轴（东西）</option><option value="y" ${p.direction==="y"?"selected":""}>Y 轴（南北）</option></select>`)}
+      ${param("中心 x（m）",`<input type="number" step="0.1" data-pi="${i}" data-pf="x" value="${p.center[0]}">`)}
+      ${param("中心 y（m）",`<input type="number" step="0.1" data-pi="${i}" data-pf="y" value="${p.center[1]}">`)}
+      ${param("长度（m）",`<input type="number" min="0.1" step="0.5" data-pi="${i}" data-pf="length" value="${p.length}">`)}
+      ${param("净宽（m）",`<input type="number" min="0.1" step="0.1" data-pi="${i}" data-pf="width" value="${p.width}" ${p.adjustable?"":"disabled"}>`)}
+      ${param("包络宽度（m）",`<input type="number" min="0.1" step="0.5" data-pi="${i}" data-pf="envelope_width" value="${p.envelope_width}">`)}
+      ${param("宽度下限（m）",`<input type="number" min="0.1" step="0.1" data-pi="${i}" data-pf="min" value="${p.width_limits[0]}" ${p.adjustable?"":"disabled"}>`)}
+      ${param("宽度上限（m）",`<input type="number" min="0.1" step="0.1" data-pi="${i}" data-pf="max" value="${p.width_limits[1]}" ${p.adjustable?"":"disabled"}>`)}
+      ${param("优化权限",`<label class="checkline"><input type="checkbox" data-pi="${i}" data-pf="adjustable" ${p.adjustable?"checked":""}>允许 D 调整净宽</label>`)}
+    </div><div class="hint">包络是通道保留区域；两侧隔挡自动生成，不会切除固定墙体或障碍。</div>
+  </div>`).join("")||'<div class="hint">当前场景没有通道。点击下方按钮添加轴对齐通道，再在页面中设置位置、尺寸和优化范围。</div>';
+  $("passageBox").insertAdjacentHTML("beforeend",actions('<button id="addPassage" class="primary">添加通道</button>'));
+  $("passageBox").querySelectorAll("[data-pselect]").forEach(el=>el.addEventListener("click",ev=>{
+    if(ev.target.closest("input,select,button"))return;sel={type:"passage",id:items[+el.dataset.pselect].id};setMode("select");refreshAll();
   }));
+  $("passageBox").querySelectorAll("[data-pf]").forEach(el=>el.addEventListener("change",()=>{
+    const p=items[+el.dataset.pi],field=el.dataset.pf;if(!p)return;
+    if(field==="name")p.name=el.value.trim()||p.name;
+    else if(field==="direction")p.direction=el.value;
+    else if(field==="adjustable"){
+      p.adjustable=el.target.checked;if(!p.adjustable)removeVariablesFor("passage",p.id);
+    }else{
+      const v=Number(el.value);if(!Number.isFinite(v))return;
+      if(field==="x"||field==="y")p.center[field==="x"?0:1]=v;
+      if(field==="length")p.length=Math.max(.1,v);
+      if(field==="envelope_width"){
+        p.envelope_width=Math.max(.1,v,p.width);p.width_limits[1]=Math.max(p.width_limits[0],Math.min(p.width_limits[1],p.envelope_width));
+        p.width=clamp(p.width,p.width_limits[0],p.width_limits[1]);
+        for(const d of scene.variable_parameters||[])if(d.type==="passage_width"&&d.target_id===p.id)d.allowed_range=[clamp(d.allowed_range[0],p.width_limits[0],p.width_limits[1]),clamp(d.allowed_range[1],p.width_limits[0],p.width_limits[1])];
+      }
+      if(field==="min"||field==="max"){
+        if(field==="min")p.width_limits[0]=Math.max(.1,v);else p.width_limits[1]=Math.max(p.width_limits[0],v);
+        if(p.width_limits[0]>p.width_limits[1])p.width_limits[1]=p.width_limits[0];
+        p.width=clamp(p.width,p.width_limits[0],p.width_limits[1]);p.envelope_width=Math.max(p.envelope_width,p.width_limits[1]);
+        for(const d of scene.variable_parameters||[])if(d.type==="passage_width"&&d.target_id===p.id)d.allowed_range=[clamp(d.allowed_range[0],p.width_limits[0],p.width_limits[1]),clamp(d.allowed_range[1],p.width_limits[0],p.width_limits[1])];
+      }
+      if(field==="width")p.width=clamp(v,p.width_limits[0],p.width_limits[1]);
+    }
+    markObjectModified("passage",p.id);invalidate();
+  }));
+  $("passageBox").querySelectorAll("[data-pdel]").forEach(el=>el.addEventListener("click",()=>{
+    const p=items[+el.dataset.pdel];scene.geometry.passages=items.filter(item=>item.id!==p.id);removeVariablesFor("passage",p.id);if(sel&&sel.type==="passage")sel=null;invalidate();
+  }));
+  $("addPassage").addEventListener("click",()=>{
+    const [L,H]=scene.geometry.size,length=Math.max(2,Math.min(10,L*.5)),width=Math.min(2,length*.5),envelope=Math.min(Math.max(4,width+1),Math.max(L,H)*.8);
+    const p={id:nextId("P",items),name:`通道 ${items.length+1}`,center:[L/2,H/2],direction:"x",length,width,envelope_width:envelope,width_limits:[Math.max(.5,width*.75),Math.min(envelope,width*1.5)],adjustable:true};
+    p.width_limits[0]=Math.min(p.width_limits[0],p.width);p.width_limits[1]=Math.max(p.width_limits[1],p.width);scene.geometry.passages=items;items.push(p);sel={type:"passage",id:p.id};invalidate();notify("已添加通道，请设置位置、尺寸与允许范围。","success");
+  });
 }
 function renderFacilities(){
   $("facilityBox").innerHTML=facilities().map((f,i)=>`<div class="item fac ${sel&&sel.type==="facility"&&sel.id===f.id?"sel":""}" data-i="${i}">
     <span class="facility-badge">${esc(f.id)}</span> <span class="nm">${esc(f.name)}</span>
     <div class="sub">${f.length}×${f.width}m · ${f.rotation_deg}° · ${f.movable?"可移动":"固定"}${f.resizable?" · 可改尺寸":""}</div></div>`).join("")||'<div class="hint">暂无可移动设施。用「创建展台」模式在图上拖拽添加。</div>';
   $("facilityBox").querySelectorAll(".item").forEach(el=>el.addEventListener("click",()=>{sel={type:"facility",id:facilities()[el.dataset.i].id};setMode("select");refreshAll();}));
+}
+function renderWalls(){
+  const items=wallSegments();
+  $("wallBox").innerHTML=items.map((w,i)=>`<div class="item ${sel&&sel.type==="wall"&&sel.id===w.id?"sel":""}" data-wselect="${i}">
+    <div class="variable-head"><b class="nm">${esc(w.id)}</b><span class="sub">${Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]).toFixed(1)}m</span><button class="iconbtn" data-wdel="${i}" title="删除墙段 ${esc(w.id)}">${I.x}</button></div>
+    <div class="sub">${esc(w.name)} · (${w.a.map(v=>v.toFixed(1)).join(", ")}) → (${w.b.map(v=>v.toFixed(1)).join(", ")})</div></div>`).join("")||'<div class="hint">暂无内部墙段。用「创建墙体」模式在图上拖拽添加。</div>';
+  $("wallBox").querySelectorAll("[data-wselect]").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("button"))return;sel={type:"wall",id:items[+el.dataset.wselect].id};setMode("select");refreshAll();}));
+  $("wallBox").querySelectorAll("[data-wdel]").forEach(el=>el.addEventListener("click",()=>{const w=items[+el.dataset.wdel];scene.geometry.walls=scene.geometry.walls.filter(x=>x.id!==w.id);if(sel&&sel.type==="wall"&&sel.id===w.id)sel=null;invalidate();}));
 }
 function renderZones(){
   $("zoneBox").innerHTML=scene.crowd.zones.map((z,i)=>{const d=z.count/polyArea(z.polygon),jam=scene.params.jam_density||JAM_DEFAULT;
@@ -1051,7 +1939,7 @@ function renderZones(){
 }
 function renderSel(){
   const box=$("selBox");
-  if(!sel){box.innerHTML='<div class="hint">单击地图中的人群区、出口、固定障碍或展台进行编辑。用工具栏模式拖拽添加；滚轮缩放，<kbd>Delete</kbd> 删除。</div>';return;}
+  if(!sel){box.innerHTML='<div class="hint">单击地图中的人群区、出口、固定障碍、展台或墙段进行编辑；选中对象可直接拖动。用工具栏模式拖拽添加；滚轮缩放，<kbd>Delete</kbd> 删除。</div>';return;}
   if(sel.type==="zone"){
     const z=scene.crowd.zones.find(z=>z.id===sel.id);if(!z){sel=null;return renderSel();}
     const area=polyArea(z.polygon),dens=z.count/area,jam=scene.params.jam_density||JAM_DEFAULT;
@@ -1063,19 +1951,34 @@ function renderSel(){
       ${param("面积（m²）",`<span class="readonly">${area.toFixed(1)}</span>`)}
       ${param("密度（人/m²）",`<span class="readonly ${dens>jam?"val-over":"val-ok"}">${dens.toFixed(2)}</span>`)}
     </div>${actions(`<button class="ghost-danger" id="zDel">${I.trash}<span>删除该区</span></button>`,'<span class="hint">顶点可在 JSON 中精修</span>')}`;
-    $("zName").addEventListener("change",e=>{z.name=e.target.value;invalidate();});bindNum("zCount",v=>{z.count=Math.max(1,v);invalidate();});
-    $("zProf").addEventListener("change",e=>{z.profile=e.target.value;invalidate();});$("zDel").addEventListener("click",deleteSel);
+    $("zName").addEventListener("change",e=>{z.name=e.target.value;markObjectModified("zone",z.id);invalidate();});bindNum("zCount",v=>{z.count=Math.max(1,v);markObjectModified("zone",z.id);invalidate();});
+    $("zProf").addEventListener("change",e=>{z.profile=e.target.value;markObjectModified("zone",z.id);invalidate();});$("zDel").addEventListener("click",deleteSel);
   } else if(sel.type==="obstacle"){
-    const ob=scene.geometry.obstacles.find(o=>o.name===sel.id);if(!ob){sel=null;return renderSel();}
+    const ob=scene.geometry.obstacles.find(o=>o.id===sel.id);if(!ob){sel=null;return renderSel();}
     box.innerHTML=`<div class="param-form">
+      ${param("ID",`<span class="readonly">${esc(ob.id)}</span>`)}
       ${param("名称",`<input class="wide" id="obName" value="${esc(ob.name)}">`)}
       ${param("位置 x（m）",num("obX",ob.x,"0.1"))}
       ${param("位置 y（m）",num("obY",ob.y,"0.1"))}
       ${param("宽度（m）",num("obW",ob.w,"0.1"))}
       ${param("高度（m）",num("obH",ob.h,"0.1"))}
     </div>${actions(`<button class="ghost-danger" id="obDel">${I.trash}<span>删除固定障碍</span></button>`)}`;
-    $("obName").addEventListener("change",e=>{ob.name=e.target.value;sel.id=e.target.value;invalidate();});
-    [["obX","x"],["obY","y"],["obW","w"],["obH","h"]].forEach(([id,f])=>bindNum(id,v=>{ob[f]=Math.max(.1,v);invalidate();}));$("obDel").addEventListener("click",deleteSel);
+    $("obName").addEventListener("change",e=>{ob.name=e.target.value;markObjectModified("obstacle",ob.id);invalidate();});
+    [["obX","x"],["obY","y"],["obW","w"],["obH","h"]].forEach(([id,f])=>bindNum(id,v=>{ob[f]=Math.max(.1,v);markObjectModified("obstacle",ob.id);invalidate();}));$("obDel").addEventListener("click",deleteSel);
+  } else if(sel.type==="wall"){
+    const w=liveWall(sel.id);if(!w){sel=null;return renderSel();}
+    box.innerHTML=`<div class="param-form">
+      ${param("ID",`<span class="readonly">${esc(w.id)}</span>`)}
+      ${param("名称",`<input class="wide" id="wName" value="${esc(w.name)}">`)}
+      ${param("起点 x（m）",num("wAx",w.a[0],"0.1"))}
+      ${param("起点 y（m）",num("wAy",w.a[1],"0.1"))}
+      ${param("终点 x（m）",num("wBx",w.b[0],"0.1"))}
+      ${param("终点 y（m）",num("wBy",w.b[1],"0.1"))}
+      ${param("长度（m）",`<span class="readonly">${Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]).toFixed(2)}</span>`)}
+    </div>${actions(`<button class="ghost-danger" id="wDel">${I.trash}<span>删除墙段</span></button>`,'<span class="hint">也可直接拖动墙段</span>')}`;
+    $("wName").addEventListener("change",e=>{w.name=e.target.value;markObjectModified("wall",w.id);invalidate();});
+    [["wAx",0,0],["wAy",0,1],["wBx",1,0],["wBy",1,1]].forEach(([id,end,axis])=>bindNum(id,v=>{w[end?"b":"a"][axis]=v;markObjectModified("wall",w.id);invalidate();}));
+    $("wDel").addEventListener("click",deleteSel);
   } else if(sel.type==="facility"){
     const f=facilities().find(f=>f.id===sel.id);if(!f){sel=null;return renderSel();}
     const region=f.allowed_region?`${f.allowed_region.length} 个顶点 · 已启用`:"整个场馆";
@@ -1087,36 +1990,110 @@ function renderSel(){
       ${param("旋转角度（°）",num("fRot",f.rotation_deg,"5"))}
       ${param("长度（m）",num("fLen",f.length,"0.1"))}
       ${param("宽度（m）",num("fWid",f.width,"0.1"))}
+      ${f.resizable?`<div class="sub">尺寸硬限制（D 的变量范围不能超出）</div>
+      ${param("长度范围（m）",`<div class="range-inputs"><input type="number" min="0.1" step="0.1" id="fLenMin" value="${f.size_limits.length[0]}"><span>至</span><input type="number" min="0.1" step="0.1" id="fLenMax" value="${f.size_limits.length[1]}"></div>`)}
+      ${param("宽度范围（m）",`<div class="range-inputs"><input type="number" min="0.1" step="0.1" id="fWidMin" value="${f.size_limits.width[0]}"><span>至</span><input type="number" min="0.1" step="0.1" id="fWidMax" value="${f.size_limits.width[1]}"></div>`)}`:""}
       ${param("效应",'<span class="facility-badge">不可穿越</span>')}
       ${param("移动权限",`<label class="checkline"><input type="checkbox" id="fMov" ${f.movable?"checked":""}>允许移动/旋转</label>`)}
       ${param("尺寸权限",`<label class="checkline"><input type="checkbox" id="fResize" ${f.resizable?"checked":""}>允许改尺寸</label>`)}
       ${param("允许区域",`<span class="hint">${region}</span>`)}
-    </div>${actions('<button id="fRegion">重置为当前外扩 2m</button>',`<button class="ghost-danger" id="fDel">${I.trash}<span>删除</span></button>`)}`;
-    $("fName").addEventListener("change",e=>{f.name=e.target.value;invalidate();});
-    bindNum("fX",v=>{f.center[0]=v;invalidate();});bindNum("fY",v=>{f.center[1]=v;invalidate();});bindNum("fRot",v=>{f.rotation_deg=v;invalidate();});
-    bindNum("fLen",v=>{f.length=Math.max(.1,v);invalidate();});bindNum("fWid",v=>{f.width=Math.max(.1,v);invalidate();});
-    $("fMov").addEventListener("change",e=>{f.movable=e.target.checked;invalidate();});$("fResize").addEventListener("change",e=>{f.resizable=e.target.checked;invalidate();});
-    $("fRegion").addEventListener("click",()=>{const [L,H]=scene.geometry.size,x0=clamp(f.center[0]-f.length/2-2,0,L),x1=clamp(f.center[0]+f.length/2+2,0,L),y0=clamp(f.center[1]-f.width/2-2,0,H),y1=clamp(f.center[1]+f.width/2+2,0,H);f.allowed_region=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];invalidate();});
+    </div>${actions('<button id="fRegion">重置为当前外扩 2m</button>','<button id="fRegionAll">允许整个场馆</button>',`<button class="ghost-danger" id="fDel">${I.trash}<span>删除</span></button>`)}`;
+    $("fName").addEventListener("change",e=>{f.name=e.target.value;markObjectModified("facility",f.id);invalidate();});
+    bindNum("fX",v=>{f.center[0]=v;markObjectModified("facility",f.id);invalidate();});bindNum("fY",v=>{f.center[1]=v;markObjectModified("facility",f.id);invalidate();});bindNum("fRot",v=>{f.rotation_deg=v;markObjectModified("facility",f.id);invalidate();});
+    bindNum("fLen",v=>{f.length=Math.max(.1,v);markObjectModified("facility",f.id);invalidate();});bindNum("fWid",v=>{f.width=Math.max(.1,v);markObjectModified("facility",f.id);invalidate();});
+    $("fMov").addEventListener("change",e=>{f.movable=e.target.checked;markObjectModified("facility",f.id);if(!f.movable&&Array.isArray(scene.variable_parameters))scene.variable_parameters=scene.variable_parameters.filter(d=>!["facility_center_x","facility_center_y","facility_rotation"].includes(d.type)||d.target_id!==f.id);invalidate();});
+    $("fResize").addEventListener("change",e=>{
+      f.resizable=e.target.checked;markObjectModified("facility",f.id);
+      if(f.resizable)f.size_limits={length:[Math.max(.1,f.length*.5),f.length*1.5],width:[Math.max(.1,f.width*.5),f.width*1.5]};
+      else{delete f.size_limits;if(Array.isArray(scene.variable_parameters))scene.variable_parameters=scene.variable_parameters.filter(d=>!["facility_length","facility_width"].includes(d.type)||d.target_id!==f.id);}
+      invalidate();
+    });
+    if(f.resizable)for(const [id,axis,bound] of [["fLenMin","length",0],["fLenMax","length",1],["fWidMin","width",0],["fWidMax","width",1]])$(id).addEventListener("change",e=>{
+      const v=Number(e.target.value);if(!Number.isFinite(v))return;const limits=f.size_limits[axis];limits[bound]=Math.max(.1,v);
+      if(limits[0]>limits[1])limits[1-bound]=limits[bound];f[axis]=clamp(f[axis],limits[0],limits[1]);
+      const type=axis==="length"?"facility_length":"facility_width";
+      for(const d of scene.variable_parameters||[])if(d.type===type&&d.target_id===f.id)d.allowed_range=[clamp(d.allowed_range[0],limits[0],limits[1]),clamp(d.allowed_range[1],limits[0],limits[1])];
+      markObjectModified("facility",f.id);invalidate();
+    });
+    $("fRegion").addEventListener("click",()=>{const [L,H]=scene.geometry.size,x0=clamp(f.center[0]-f.length/2-2,0,L),x1=clamp(f.center[0]+f.length/2+2,0,L),y0=clamp(f.center[1]-f.width/2-2,0,H),y1=clamp(f.center[1]+f.width/2+2,0,H);f.allowed_region=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];markObjectModified("facility",f.id);invalidate();});
+    $("fRegionAll").addEventListener("click",()=>{delete f.allowed_region;markObjectModified("facility",f.id);invalidate();});
     $("fDel").addEventListener("click",deleteSel);
   } else if(sel.type==="exit"){
     const ex=scene.exits.find(x=>x.id===sel.id);if(!ex){sel=null;return renderSel();}
     box.innerHTML=`<div class="hint">出口 ${esc(ex.id)}『${esc(ex.name)}』的参数已在上方“出口”分区逐项展开，可在该处修改墙位、偏移和宽度。</div>`;
+  } else if(sel.type==="passage"){
+    const p=passages().find(p=>p.id===sel.id);if(!p){sel=null;return renderSel();}
+    box.innerHTML=`<div class="hint">通道 ${esc(p.id)}『${esc(p.name)}』的位置、包络、净宽和优化权限已在上方“通道”分区展开。蓝色虚线表示包络，两侧灰色隔挡会进入 A 的栅格输入。</div>`;
   }
 }
 function renderProblems(){ const box=$("problemBox");if(!problems||!problems.length){box.innerHTML="";return;}box.innerHTML=problems.map(p=>`<div class="prob ${p.level}"><span class="pdot"></span><span>${esc(p.msg)}</span></div>`).join(""); }
 function setMode(m){
-  mode=m;dragStart=dragNow=null;
-  const buttons={select:"btnSelect",addZone:"btnZone",addObstacle:"btnObstacle",addFacility:"btnFacility"};
+  mode=m;dragStart=dragNow=null;moveStart=null;panStart=null;
+  const buttons={select:"btnSelect",addZone:"btnZone",addObstacle:"btnObstacle",addFacility:"btnFacility",addWall:"btnWall",pan:"panView"};
   for(const [key,id] of Object.entries(buttons)){ $(id).classList.toggle("active",key===m);$(id).setAttribute("aria-pressed",String(key===m)); }
   const hints={
     select:["选择模式","单击地图对象进行编辑；滚轮缩放，<kbd>Delete</kbd> 删除选中对象。"],
     addZone:["绘制人群区","在地图上按住并拖拽，松开后创建人群区并自动选中。"],
     addObstacle:["绘制固定障碍","在地图上按住并拖拽，松开后创建固定障碍并自动选中。"],
-    addFacility:["绘制展台","在地图上按住并拖拽；单击则会创建默认 4m × 2m 展台。"]
+    addFacility:["绘制展台","在地图上按住并拖拽；单击则会创建默认 4m × 2m 展台。"],
+    addWall:["创建墙体","在地图上按住并拖拽创建一段墙；墙段可选中、拖动或用右侧参数精修。"],
+    pan:["平移视图","按住鼠标左键拖动视图；缩放和平移不会改变图片标定。"],
+    scaleImage:["标定比例尺","依次点击图中已知长度的两个端点，然后在右侧填写真实距离。"],
+    originImage:["设置场地原点","点击场地左下角；A 会把裁剪区域平移到非负米制坐标。"],
+    cropImage:["裁剪原图","按住并拖拽选择要保留的图片区域；裁剪后自动更新场地尺寸。"]
   };
   $("modeHint").innerHTML=`<b>${hints[m][0]}</b>${hints[m][1]}`;
-  cv.style.cursor=m==="select"?"default":"crosshair";
+  cv.style.cursor=m==="pan"?"grab":m==="select"?"default":"crosshair";
 }
+
+$("btnImportImage").addEventListener("click",()=>$("imageIn").click());
+$("btnLoadDraft").addEventListener("click",()=>$("draftIn").click());
+$("imageIn").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  const mediaType=f.type||(/\.png$/i.test(f.name)?"image/png":/\.jpe?g$/i.test(f.name)?"image/jpeg":"");
+  if(f.size>Floorplan.MAX_IMAGE_BYTES){notify("图片超过 8 MiB，请先压缩后导入。","error");e.target.value="";return;}
+  const reader=new FileReader();
+  reader.onerror=()=>notify("图片读取失败，请重试。","error");
+  reader.onload=()=>{
+    const img=new Image();
+    img.onerror=()=>notify("图片无法解码，请导入有效的 PNG/JPG。","error");
+    img.onload=()=>{
+      const stored=storedFloorplanImage(img,reader.result);
+      const fp={format:Floorplan.IMAGE_FORMAT,file_name:f.name,media_type:mediaType,size_bytes:f.size,
+        width_px:img.naturalWidth,height_px:img.naturalHeight,data_url:stored.data_url,
+        storage_width_px:stored.storage_width_px,storage_height_px:stored.storage_height_px,storage_media_type:stored.storage_media_type,storage_bytes:stored.storage_bytes,
+        crop_px:[0,0,img.naturalWidth,img.naturalHeight],calibration:null,imported_at:new Date().toISOString()};
+      const check=Floorplan.validateImageMetadata(fp);
+      if(!check.ok){notify("图片不符合首版要求："+check.errors.join("；"),"error");return;}
+      if((dirty||scene.exits.length||facilities().length||scene.geometry.obstacles.length||scene.geometry.walls.length)&&!confirm("导入图片会创建新的空白场景，当前未保存内容将丢失。继续吗？"))return;
+      scene=blankSceneForFloorplan(fp);floorplanImage=img;floorplanImageKey=fp.data_url;floorplanDraftRotation=0;scalePoints=[];
+      showImage=true;$("layerImage").checked=true;sel=null;problems=null;badCells=[];dirty=false;
+      setMode("select");fitView();refreshAll();notify("图片已导入。请先标定比例尺，再加载识别草稿或手工创建墙体和出口。","success");
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(f);e.target.value="";
+});
+$("draftIn").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  const reader=new FileReader();
+  reader.onerror=()=>notify("草稿读取失败，请重试。","error");
+  reader.onload=()=>{
+    try{
+      const fp=floorplanMeta(),cal=activeCalibration();
+      if(!fp||!fp.calibration)throw new Error("请先导入对应图片并完成两点比例尺标定");
+      const draft=JSON.parse(reader.result),result=Floorplan.convertDraft(draft,cal,{crop_px:fp.crop_px});
+      if((dirty||scene.exits.length||facilities().length||scene.geometry.obstacles.length||scene.geometry.walls.length)&&!confirm("加载草稿会替换当前墙体、出口、障碍、设施和人群区；已有通道和仍有效的优化变量会保留。继续吗？"))return;
+      fp.calibration=result.calibration;fp.object_map=result.object_map;fp.draft_format=Floorplan.DRAFT_FORMAT;fp.draft_warnings=result.warnings;
+      scene.geometry.size=result.size;scene.geometry.walls=result.walls;scene.geometry.obstacles=result.obstacles;
+      scene.geometry.facilities=result.facilities;scene.exits=result.exits;
+      scene.crowd.zones=result.zones;pruneVariableParameters();normalizeSceneObjects();syncObjectMap();sel=null;dirty=true;
+      invalidate();fitView();const issues=runCheck();
+      notify(`草稿已转换：${result.walls.length} 段墙、${result.exits.length} 个出口、${result.obstacles.length} 个固定障碍、${result.facilities.length} 个设施、${result.zones.length} 个人群区。`+(issues.some(p=>p.level==="error")?"请修正校验错误后再保存或运行。":""),issues.some(p=>p.level==="error")?"error":"success");
+    }catch(err){notify("草稿加载失败："+err.message,"error");}
+  };
+  reader.readAsText(f,"utf-8");e.target.value="";
+});
 
 $("btnCheck").addEventListener("click",()=>{
   const result=runCheck(),ne=result.filter(p=>p.level==="error").length,nw=result.filter(p=>p.level==="warning").length;
@@ -1126,6 +2103,8 @@ $("btnSelect").addEventListener("click",()=>setMode("select"));
 $("btnZone").addEventListener("click",()=>setMode("addZone"));
 $("btnObstacle").addEventListener("click",()=>setMode("addObstacle"));
 $("btnFacility").addEventListener("click",()=>setMode("addFacility"));
+$("btnWall").addEventListener("click",()=>setMode("addWall"));
+$("panView").addEventListener("click",()=>setMode(mode==="pan"?"select":"pan"));
 $("btnSave").addEventListener("click",()=>{
   const result=runCheck();
   if(result.some(p=>p.level==="error")&&!confirm("存在错误级问题，仍要保存吗？")) return;
@@ -1152,8 +2131,8 @@ $("fileIn").addEventListener("change",e=>{
 });
 $("btnReset").addEventListener("click",()=>{if(!confirm("重置为复杂场馆示例？未保存的修改将丢失。"))return;scene=defaultScene();sel=null;problems=null;badCells=[];dirty=false;fitView();refreshAll();notify("已恢复复杂场馆示例，请重新校验。","success");});
 $("zoomIn").addEventListener("click",()=>zoomAt(1.25));$("zoomOut").addEventListener("click",()=>zoomAt(.8));$("fitView").addEventListener("click",fitView);
-for(const [id,key] of [["layerZones","showZones"],["layerFacilities","showFacilities"],["layerRegions","showRegions"],["layerGrid","showGrid"]])
-  $(id).addEventListener("change",e=>{if(key==="showZones")showZones=e.target.checked;if(key==="showFacilities")showFacilities=e.target.checked;if(key==="showRegions")showRegions=e.target.checked;if(key==="showGrid")showGrid=e.target.checked;draw();});
+for(const [id,key] of [["layerZones","showZones"],["layerFacilities","showFacilities"],["layerRegions","showRegions"],["layerGrid","showGrid"],["layerImage","showImage"]])
+  $(id).addEventListener("change",e=>{if(key==="showZones")showZones=e.target.checked;if(key==="showFacilities")showFacilities=e.target.checked;if(key==="showRegions")showRegions=e.target.checked;if(key==="showGrid")showGrid=e.target.checked;if(key==="showImage")showImage=e.target.checked;draw();});
 window.addEventListener("resize",resizeCanvas);
 
 setMode("select");resizeCanvas();refreshAll();runCheck();
