@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "crowdturb/floorplan_draft_v0.1",
+  "title": "CrowdTurb E → A 平面图识别草稿 v0.1",
+  "description": "所有几何使用原图像素坐标；A 负责标定后的米制转换、场景对象生成和人工校正。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "source", "objects"],
+  "properties": {
+    "format": {"const": "crowdturb.floorplan-draft.v1"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image_name", "image_width_px", "image_height_px"],
+      "properties": {
+        "image_name": {"type": "string", "minLength": 1},
+        "image_width_px": {"type": "integer", "minimum": 1},
+        "image_height_px": {"type": "integer", "minimum": 1},
+        "image_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"}
+      }
+    },
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "name", "source_region", "confidence", "needs_review"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "type": {"enum": ["boundary", "wall", "opening", "obstacle", "facility", "zone"]},
+          "name": {"type": "string"},
+          "points": {
+            "type": "array",
+            "minItems": 2,
+            "items": {"$ref": "#/definitions/point"}
+          },
+          "polygon": {
+            "type": "array",
+            "minItems": 3,
+            "items": {"$ref": "#/definitions/point"}
+          },
+          "center_px": {"$ref": "#/definitions/point"},
+          "opening_type": {"enum": ["exit", "interior_door"]},
+          "movable": {"type": "boolean"},
+          "resizable": {"type": "boolean"},
+          "allowed_region_px": {
+            "type": "array",
+            "minItems": 3,
+            "items": {"$ref": "#/definitions/point"}
+          },
+          "count": {"type": "number", "exclusiveMinimum": 0},
+          "profile": {"enum": ["seated", "standing"]},
+          "source_region": {"$ref": "#/definitions/region"},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "needs_review": {"type": "boolean"}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"type": {"enum": ["wall", "opening"]}}},
+            "then": {"required": ["points"]}
+          },
+          {
+            "if": {"properties": {"type": {"enum": ["boundary", "obstacle", "facility", "zone"]}}},
+            "then": {"required": ["polygon"]}
+          },
+          {
+            "if": {"properties": {"type": {"const": "opening"}}},
+            "then": {
+              "properties": {"points": {"minItems": 2, "maxItems": 2}},
+              "required": ["opening_type"]
+            }
+          },
+          {
+            "if": {"properties": {"type": {"const": "zone"}}},
+            "then": {"required": ["count"]}
+          }
+        ]
+      }
+    },
+    "notes": {"type": "array", "items": {"type": "string"}}
+  },
+  "definitions": {
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {"type": "number"}
+    },
+    "region": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"type": "number"},
+      "description": "[u0, v0, u1, v1]，原图像素矩形"
+    }
+  }
+}
