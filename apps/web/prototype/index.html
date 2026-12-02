@@ -41,6 +41,8 @@
           <button id="btn-view-persp" type="button" class="view-btn active">透视</button>
           <button id="btn-view-top" type="button" class="view-btn">俯视</button>
           <button id="btn-view-reset" type="button" class="view-btn">重置视角</button>
+          <button id="btn-field-check" type="button" class="view-btn" hidden
+            title="加载 D 分析模块按统一口径生成的聚合密度场，复核显示热力（切换后整页重载，视角保留）">加载聚合场复核</button>
         </div>
       </div>
 
@@ -56,6 +58,34 @@
       <div id="view-2d-pane" class="view-2d-pane hidden" role="tabpanel">
         <canvas id="view-2d" width="1200" height="900"></canvas>
         <p id="cell-info" class="hint cell-info-bar">将鼠标移到俯视图上查看单元数据。</p>
+      </div>
+
+      <div id="cmp-pane" class="cmp-pane hidden" role="tabpanel" aria-label="两方案对比">
+        <div class="cmp-grid">
+          <section class="cmp-side">
+            <header class="cmp-head">
+              <span id="cmp-title-a" class="cmp-title">—</span>
+              <span id="cmp-badge-a" class="status-badge">—</span>
+            </header>
+            <canvas id="cmp-canvas-a" width="1150" height="760"></canvas>
+            <dl id="cmp-metrics-a" class="cmp-metrics"></dl>
+          </section>
+          <section class="cmp-side">
+            <header class="cmp-head">
+              <span id="cmp-title-b" class="cmp-title">—</span>
+              <span id="cmp-badge-b" class="status-badge">—</span>
+            </header>
+            <canvas id="cmp-canvas-b" width="1150" height="760"></canvas>
+            <dl id="cmp-metrics-b" class="cmp-metrics"></dl>
+          </section>
+        </div>
+        <div class="cmp-bottom">
+          <div class="cmp-chart-wrap">
+            <span class="cmp-chart-title">累计离场曲线（同一时刻对照）</span>
+            <canvas id="cmp-chart" width="1160" height="210"></canvas>
+          </div>
+          <div id="cmp-delta" class="cmp-delta"></div>
+        </div>
       </div>
     </section>
 
