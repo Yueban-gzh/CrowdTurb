@@ -1,0 +1,243 @@
+{
+  "version": "0.3",
+  "meta": {
+    "name": "识别复核演示 · 展厅",
+    "author": "B 模块演示生成",
+    "revision": 1,
+    "floorplan": {
+      "format": "crowdturb.floorplan-image.v1",
+      "file_name": "floorplan_demo.png",
+      "media_type": "image/png",
+      "size_bytes": 2945,
+      "width_px": 800,
+      "height_px": 500,
+      "data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAH0CAIAAABKIt4vAAALSElEQVR42u3asQ3CMBBAUSahzkypqRmCSZiE1aCgAQRITs6OnXtPaYHcOcWXyOHOHk3XeR+Xo+Tp+M5CgM4drEBgCSwEFoDAQmAhsAAEFgJLYCGwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAECS2ABAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILEFgCCxBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWIDAEliAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFiCwAAQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAAgSWwAIEFILAAgQUgsAAEFiCwAAQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBQgsgQUILACBBQgsAIEFILAAgQUgsAAEFiCwAAQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCxAYFkIILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsQGAJLEBgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAECS2ABAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILEFgCCxBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECC0BgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFiCwBBYgsAAEFiCwAAQWgMACBBaAwAIQWIDAAhBYAAILEFgAAgtAYAECi0Xm03mry/IRWAACS2AJLBBYgMBCYIHAAhBYAgsEFoDAElgCC4ElsACBhcACgQUILAQWCCwAgSWwBBYCC0BgCSyBBQILEFgILBBYAAJLYAksBBaAwBJYAgsEFiCwEFggsAAElsACgQUgsASWwAKBBQgsBBYILACBJbBAYAEILIElsBBYAgsQWAgsEFiAwEJggcACEFgCS2AhsAAElsASWCCwAIGFwAKBBSCwBJbAAgCBJbAEFgAILAQWACCwBBYAILAElsACAIGFwAIABJbAAgAElsASWAAgsBBYACCwEFgAgMASWAILAASWwBJYACCwEFgAgMASWAILAASWwBJYACCwEFgAgMASWACAwBJYAgsABBYAgMACAEBgAQAILAAAgQUAgMACABBYAAACCwAAgQUAILAAAAQWAAACCwBAYAEACCwAAIEFAIDAAgAQWAAAAgsAAIEFACCwAAAEFgAAAgsAQGABAAgsAAAEFgCAwAIAEFgAAAILAACBBQAgsAAABBYAAAILAEBgAQAILAAABBYAgMACABBYAAAILAAAgQUAILAAAAQWAAACCwBAYAEACCwAAAQWAIDAAgAQWAAACCwAAIEFACCwAAAEFgAAAgsAQGABAAgsAAAEFgCAwAIAEFgAAAgsAACBBQAgsAAAEFgAAAILAEBgAQAILAAABBYAgMACABBYAAAILAAAgQUAILAAABBYAAACCwBAYAEAILAAAAQWAIDAAgAQWAAACCwgheM7CwEEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwSO92mT4uOxFYAAILYrpKYAksAIEFkVGlsQQWgMCCKl0lsAQWgMCCtVH16yMWKLAABBYURNWffhJYAgtAYEFBV5V+lcUKLACBhagKeJtKYAksAIGFqIp/RV1gCSwAgYWoCu4hgSWwAAQWqbuq9k87CIEFILBIEVW1u0dgCSwAgYWoqnhXDkhgAQgsRFX8HTovgQUgsBi+q3q7VQcnsAAEFkNGVW8dI7AEFoDAQlRVnMKBCiwAgYWoip/I+QosAIFFd101+mgOWmABCCy6iKrRu0RgCSwAgYWoqji1B0BgAQgsWgdWhqk9AwILQGBRPbCyTe0ZEFgAAotaqWFwBBaAwCK4M7KlhsASWAACC4FlcAQWILDQGQZHYAEILI3lX0IEFoDAQmAZHIEFCCx0hsERWAACK1tqCCwEFoDAQmooSwQWILAQWAZHYAEILJ1hcAQWgMBiVWoILAQWgMBCahgcgQUILHSGwRFYAAIrW2oILAQWgMBCYBkcgQUILPrujCSp8TqvwBJYAAILgRUWVQJLYAEILBr1R56oElgCC0Bg0a5FRBUCC0BgIbDuogqBBQgsBFa7qNJVAgtAYLF9r4gqBBaAwCK+XUQVAgtAYLHDwBJVCCxAYCGw2kWVrkJgAQKL8RpLVCGwAAQW8a0jqhBYAAKLAQJLVCGwAARW6sZqHFW6CoEFCCwElqhCYAEILMrbSFQhsAAEFhsElqhCYAEILAqaaWVU6SoEFoDA4ks/LegqC0RgAQgs/gWWqEJgAQgsmgaWXSGwAAQWAY1lOQgsAIFFTGDZCQILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAAQWILAABBaAwAIEFoDAAhBYgMACEFgAAgsQWAACCxBYAgsQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAAQWILAABBaAwAIEFoDAAhBYgMACEFiAwBJYgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAAQWILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAIElsACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUILIEFCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILQGABAgtAYAEILEBgAQgsQGAJLEBgAQgsQGABCCwAgQUILACBBSCwAIEFILAABBYgsAAEFoDAAgQWgMACEFiAwAIQWAACCxBYAAILEFhWAAgsAIEFCCwAgQUgsACBBSCwAAQWILAABBaAwAIEFoDAAhBYgMACEFgAAgsQWAACC0BgAQILQGABAktgAQILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAAQWILAABBaAwAIEFoDAAhBYgMACEFgAAgsQWAACCxBYAgsQWAACCxBYAAILQGABAgtAYAEILEBgAQgsAIEFCCwAgQUgsACBBSCwAAQWILAABBaAwAIEFoDAAhBYgMACEFiAwBJYgMACEFiAwAIQWAACC9KZrrPLYwAILEBgCSxAYAECS2ABLPUA3k2LY+APOakAAAAASUVORK5CYII=",
+      "storage_width_px": 800,
+      "storage_height_px": 500,
+      "storage_media_type": "image/png",
+      "storage_bytes": 2945,
+      "calibration": {
+        "point_a_px": [
+          0,
+          500
+        ],
+        "point_b_px": [
+          200,
+          500
+        ],
+        "real_distance_m": 10.0,
+        "pixels_per_meter": 20.0,
+        "origin_px": [
+          0,
+          500
+        ],
+        "rotation_deg": 0.0,
+        "width_px": 800,
+        "height_px": 500
+      },
+      "crop_px": [
+        0,
+        0,
+        800,
+        500
+      ],
+      "object_map": [
+        {
+          "draft_id": "W1",
+          "scene_type": "wall",
+          "scene_ref": {
+            "kind": "wall",
+            "ids": [
+              "W1"
+            ]
+          },
+          "source_region_px": [
+            396,
+            300,
+            404,
+            500
+          ],
+          "confidence": 0.52,
+          "needs_review": true
+        },
+        {
+          "draft_id": "W2",
+          "scene_type": "wall",
+          "scene_ref": {
+            "kind": "wall",
+            "ids": [
+              "W2"
+            ]
+          },
+          "source_region_px": [
+            396,
+            0,
+            404,
+            200
+          ],
+          "confidence": 0.94,
+          "needs_review": false
+        },
+        {
+          "draft_id": "O1",
+          "scene_type": "obstacle",
+          "scene_ref": {
+            "kind": "obstacle",
+            "ids": [
+              "O1"
+            ]
+          },
+          "source_region_px": [
+            116,
+            196,
+            164,
+            244
+          ],
+          "confidence": 0.61,
+          "needs_review": true
+        },
+        {
+          "draft_id": "F1",
+          "scene_type": "facility",
+          "scene_ref": {
+            "kind": "facility",
+            "ids": [
+              "F1"
+            ]
+          },
+          "source_region_px": [
+            560,
+            300,
+            660,
+            360
+          ],
+          "confidence": 0.93,
+          "needs_review": false
+        }
+      ],
+      "imported_at": "2026-12-02T00:00:00.000Z"
+    }
+  },
+  "geometry": {
+    "size": [
+      40,
+      25
+    ],
+    "resolution": 0.5,
+    "walls": [
+      {
+        "id": "W1",
+        "name": "中隔墙-下段",
+        "a": [
+          20,
+          0
+        ],
+        "b": [
+          20,
+          10
+        ]
+      },
+      {
+        "id": "W2",
+        "name": "中隔墙-上段",
+        "a": [
+          20,
+          15
+        ],
+        "b": [
+          20,
+          25
+        ]
+      }
+    ],
+    "obstacles": [
+      {
+        "id": "O1",
+        "name": "立柱",
+        "x": 6,
+        "y": 14,
+        "w": 2,
+        "h": 2
+      }
+    ],
+    "facilities": [
+      {
+        "id": "F1",
+        "name": "临时摊位",
+        "center": [
+          30,
+          8
+        ],
+        "length": 4,
+        "width": 2,
+        "rotation_deg": 15,
+        "movable": true
+      }
+    ],
+    "passages": [],
+    "layout_policy": {}
+  },
+  "exits": [
+    {
+      "id": "E1",
+      "name": "南入口",
+      "side": "S",
+      "offset": 16,
+      "width": 4
+    },
+    {
+      "id": "E2",
+      "name": "北出口",
+      "side": "N",
+      "offset": 8,
+      "width": 3
+    }
+  ],
+  "crowd": {
+    "zones": [
+      {
+        "id": "Z1",
+        "name": "南入场区",
+        "count": 260,
+        "profile": "standing",
+        "polygon": [
+          [
+            2,
+            2
+          ],
+          [
+            14,
+            2
+          ],
+          [
+            14,
+            8
+          ],
+          [
+            2,
+            8
+          ]
+        ]
+      }
+    ]
+  },
+  "variable_parameters": [
+    {
+      "name": "F1 旋转角",
+      "type": "facility_rotation",
+      "target_id": "F1",
+      "unit": "°",
+      "current_value": 15,
+      "allowed_range": [
+        0,
+        90
+      ]
+    }
+  ],
+  "params": {
+    "T": 60,
+    "walk_speed": 1.2,
+    "dt": 0.08,
+    "jam_density": 1.5
+  }
+}
