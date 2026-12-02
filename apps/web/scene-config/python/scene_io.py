@@ -116,6 +116,12 @@ def exit_segment(ex: dict, size) -> tuple[float, float, float, float]:
     raise ValueError(f"未知出口方向: {s}")
 
 
+def _wall_segment(wall) -> tuple[float, float, float, float]:
+    if isinstance(wall, dict):
+        return (wall["a"][0], wall["a"][1], wall["b"][0], wall["b"][1])
+    return tuple(wall)
+
+
 def _facilities(scene: dict) -> list[dict]:
     return scene.get("geometry", {}).get("facilities", []) or []
 
@@ -298,6 +304,10 @@ def _variable_parameter_problems(scene: dict) -> list[str]:
                 problems.append(f"{label} 引用的设施不允许移动/旋转")
             if ptype in ("facility_length", "facility_width") and not target.get("resizable", False):
                 problems.append(f"{label} 引用的设施不允许改尺寸")
+            if ptype in ("facility_length", "facility_width"):
+                hard = target.get("size_limits", {}).get("length" if ptype == "facility_length" else "width")
+                if hard and (limits[0] < hard[0] or limits[1] > hard[1]):
+                    problems.append(f"{label} 的范围超出设施 size_limits")
         if has_diff:
             diff = declaration["scene_diff"]
             if not isinstance(diff, list) or len(diff) != 1 or not isinstance(diff[0], dict):
@@ -385,11 +395,51 @@ def load_scene(path: str | Path) -> dict:
     if not (0.05 <= geo["resolution"] <= 2.0):
         raise ValueError("geometry.resolution 应在 0.05~2.0 米/格 之间")
 
+    walls = geo.get("walls", [])
+    if not isinstance(walls, list):
+        raise ValueError("geometry.walls 必须是数组")
+    wall_ids = set()
+    for wall in walls:
+        if isinstance(wall, list):
+            if len(wall) != 4 or not all(_finite(value) for value in wall):
+                raise ValueError(f"墙段必须是四个有限数 [x1,y1,x2,y2]: {wall}")
+        elif isinstance(wall, dict):
+            if version != "0.3":
+                raise ValueError("带 id 的墙体对象需要场景版本 0.3")
+            if not all(key in wall for key in ("id", "name", "a", "b")):
+                raise ValueError(f"墙体对象缺少 id/name/a/b: {wall}")
+            if not isinstance(wall["id"], str) or not wall["id"]:
+                raise ValueError(f"墙体 id 必须是非空字符串: {wall}")
+            if wall["id"] in wall_ids:
+                raise ValueError(f"墙体 id 重复: {wall['id']}")
+            wall_ids.add(wall["id"])
+            if not isinstance(wall["name"], str):
+                raise ValueError(f"墙体 name 必须是字符串: {wall['id']}")
+            if not all(isinstance(wall[key], list) and len(wall[key]) == 2 and
+                       all(_finite(value) for value in wall[key]) for key in ("a", "b")):
+                raise ValueError(f"墙体 {wall['id']} 的 a/b 必须是两个有限数")
+        else:
+            raise ValueError(f"墙体必须是数组或对象: {wall}")
+        x1, y1, x2, y2 = _wall_segment(wall)
+        if math.hypot(x2 - x1, y2 - y1) < 0.05:
+            raise ValueError("墙体长度不能小于 0.05m")
+
     for ob in geo.get("obstacles", []):
         if not all(k in ob for k in ("name", "x", "y", "w", "h")):
             raise ValueError(f"障碍缺少字段: {ob}")
+        if not all(_finite(ob[k]) for k in ("x", "y", "w", "h")):
+            raise ValueError(f"障碍 {ob['name']} 的坐标与尺寸必须是有限数")
         if ob["w"] <= 0 or ob["h"] <= 0:
             raise ValueError(f"障碍 {ob['name']} 的宽高必须为正")
+    obstacle_ids = set()
+    for ob in geo.get("obstacles", []):
+        if "id" not in ob:
+            continue
+        if not isinstance(ob["id"], str) or not ob["id"]:
+            raise ValueError(f"障碍 id 必须是非空字符串: {ob['name']}")
+        if ob["id"] in obstacle_ids:
+            raise ValueError(f"障碍 id 重复: {ob['id']}")
+        obstacle_ids.add(ob["id"])
 
     if "variable_parameters" in scene and version not in ("0.2", "0.3"):
         raise ValueError("variable_parameters 需要场景版本 0.2/0.3")
@@ -498,7 +548,8 @@ def rasterize(scene: dict) -> dict:
     wall_mask = np.zeros((Ny, Nx), dtype=bool)
     wall_mask[0, :] = wall_mask[-1, :] = True
     wall_mask[:, 0] = wall_mask[:, -1] = True
-    for (x1, y1, x2, y2) in geo.get("walls", []):
+    for wall in geo.get("walls", []):
+        x1, y1, x2, y2 = _wall_segment(wall)
         seg_len = max(np.hypot(x2 - x1, y2 - y1), 1e-9)
         t = ((XX - x1) * (x2 - x1) + (YY - y1) * (y2 - y1)) / seg_len**2
         t = np.clip(t, 0.0, 1.0)
@@ -676,6 +727,21 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
     res = geo["resolution"]
     policy = _layout_policy(scene)
 
+    wall_ids = set()
+    for wall in geo.get("walls", []):
+        wall_id = wall.get("id") if isinstance(wall, dict) else None
+        if wall_id is not None:
+            if wall_id in wall_ids:
+                problems.append(_err("error", f"墙体 id 重复：{wall_id}"))
+            wall_ids.add(wall_id)
+    obstacle_ids = set()
+    for ob in geo.get("obstacles", []):
+        if "id" not in ob:
+            continue
+        if ob["id"] in obstacle_ids:
+            problems.append(_err("error", f"障碍 id 重复：{ob['id']}"))
+        obstacle_ids.add(ob["id"])
+
     # 固定障碍在场地内 / 重叠
     for ob in geo.get("obstacles", []):
         if ob["x"] < 0 or ob["y"] < 0 or ob["x"] + ob["w"] > L + 1e-9 or ob["y"] + ob["h"] > H + 1e-9:
@@ -705,7 +771,8 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
         for a, other in envelopes:
             if convex_polygons_overlap(poly, other):
                 problems.append(_err("error", f"通道 {label} 与 {a} 的预留包络重叠"))
-        for x1, y1, x2, y2 in geo.get("walls", []):
+        for wall in geo.get("walls", []):
+            x1, y1, x2, y2 = _wall_segment(wall)
             if passage_intersects_wall(passage, [x1, y1, x2, y2]):
                 problems.append(_err("error", f"通道 {label} 的预留包络穿过固定隔墙"))
         envelopes.append((label, poly))
@@ -791,7 +858,8 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
             if convex_polygons_overlap(poly, ob_poly):
                 problems.append(_err("error", f"设施 {label} 与固定障碍『{ob['name']}』重叠"))
 
-        for (x1, y1, x2, y2) in geo.get("walls", []):
+        for wall in geo.get("walls", []):
+            x1, y1, x2, y2 = _wall_segment(wall)
             if segment_intersects_polygon_interior((x1, y1), (x2, y2), poly):
                 problems.append(_err("error", f"设施 {label} 穿过内部隔墙"))
 

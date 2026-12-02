@@ -52,6 +52,207 @@
           ],
           "minimum": 1,
           "description": "由哪个修订生成；原场景为 null"
+        },
+        "floorplan": {
+          "type": "object",
+          "description": "A 本地平面图导入信息；不参与仿真哈希，也不改变共享 CrowdTurb 契约。",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "file_name",
+            "media_type",
+            "size_bytes",
+            "width_px",
+            "height_px"
+          ],
+          "properties": {
+            "format": {
+              "const": "crowdturb.floorplan-image.v1"
+            },
+            "file_name": {
+              "type": "string"
+            },
+            "media_type": {
+              "enum": [
+                "image/png",
+                "image/jpeg"
+              ]
+            },
+            "size_bytes": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "width_px": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "height_px": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "data_url": {
+              "type": "string",
+              "description": "压缩后的内嵌预览 Data URL，用于刷新或 E 嵌入后恢复原图"
+            },
+            "storage_width_px": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "storage_height_px": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "storage_media_type": {
+              "type": "string"
+            },
+            "storage_bytes": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "calibration": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "point_a_px",
+                "point_b_px",
+                "real_distance_m",
+                "pixels_per_meter",
+                "origin_px",
+                "rotation_deg",
+                "width_px",
+                "height_px"
+              ],
+              "properties": {
+                "point_a_px": {
+                  "$ref": "#/definitions/point2"
+                },
+                "point_b_px": {
+                  "$ref": "#/definitions/point2"
+                },
+                "real_distance_m": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "pixels_per_meter": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "origin_px": {
+                  "$ref": "#/definitions/point2"
+                },
+                "rotation_deg": {
+                  "type": "number"
+                },
+                "width_px": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "height_px": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "crop_px": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number"
+              },
+              "description": "裁剪区域 [u0,v0,u1,v1]，原图像素坐标"
+            },
+            "object_map": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": [
+                  "draft_id",
+                  "scene_type",
+                  "confidence",
+                  "needs_review"
+                ],
+                "properties": {
+                  "draft_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scene_type": {
+                    "enum": [
+                      "boundary",
+                      "wall",
+                      "opening",
+                      "obstacle",
+                      "facility",
+                      "zone",
+                      "exit",
+                      "passage"
+                    ]
+                  },
+                  "scene_id": {
+                    "type": "string"
+                  },
+                  "scene_ref": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "source_region_px": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "confidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "needs_review": {
+                    "type": "boolean"
+                  },
+                  "approximation": {
+                    "type": "string"
+                  },
+                  "unconverted": {
+                    "type": "boolean"
+                  },
+                  "manual": {
+                    "type": "boolean"
+                  },
+                  "missing": {
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "modified_at": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "draft_format": {
+              "const": "crowdturb.floorplan-draft.v1"
+            },
+            "draft_warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "imported_at": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -79,15 +280,58 @@
         },
         "walls": {
           "type": "array",
+          "description": "内部隔墙线段。v0.1/v0.2 使用 [x1,y1,x2,y2]；v0.3 可使用带稳定 id 的对象，编辑保存时统一为对象。",
           "items": {
-            "type": "array",
-            "minItems": 4,
-            "maxItems": 4,
-            "items": {
-              "type": "number"
-            }
-          },
-          "description": "内部隔墙线段 [x1,y1,x2,y2]。v0.2 示例为空"
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name",
+                  "a",
+                  "b"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "墙段稳定 ID，如 W1；同一场景内唯一"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "墙段显示名"
+                  },
+                  "a": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "起点 [x, y]，米"
+                  },
+                  "b": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "终点 [x, y]，米"
+                  }
+                }
+              }
+            ]
+          }
         },
         "obstacles": {
           "type": "array",
@@ -102,6 +346,11 @@
               "h"
             ],
             "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "可选稳定 ID；v0.3 新建障碍由编辑器生成，同一场景内唯一"
+              },
               "name": {
                 "type": "string",
                 "description": "障碍名称"
@@ -534,6 +783,16 @@
           "exclusiveMinimum": 0,
           "description": "（可选）拥堵密度阈值 人/m²，默认 4.0，D 的拥堵指标可参考"
         }
+      }
+    }
+  },
+  "definitions": {
+    "point2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
       }
     }
   }

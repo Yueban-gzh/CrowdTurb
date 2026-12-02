@@ -1,0 +1,97 @@
+{
+  "format": "crowdturb.floorplan-draft.v1",
+  "source": {
+    "image_name": "floorplan_example.png",
+    "image_width_px": 1600,
+    "image_height_px": 1000
+  },
+  "objects": [
+    {
+      "id": "B1",
+      "type": "boundary",
+      "name": "展馆边界",
+      "polygon": [[160, 140], [1440, 140], [1440, 860], [160, 860]],
+      "source_region": [140, 120, 1460, 880],
+      "confidence": 0.98,
+      "needs_review": false
+    },
+    {
+      "id": "W1",
+      "type": "wall",
+      "name": "西侧外墙",
+      "points": [[160, 140], [160, 860]],
+      "source_region": [145, 130, 175, 870],
+      "confidence": 0.96,
+      "needs_review": false
+    },
+    {
+      "id": "W2",
+      "type": "wall",
+      "name": "北侧外墙",
+      "points": [[160, 140], [1440, 140]],
+      "source_region": [150, 125, 1450, 155],
+      "confidence": 0.96,
+      "needs_review": false
+    },
+    {
+      "id": "W3",
+      "type": "wall",
+      "name": "东侧外墙",
+      "points": [[1440, 140], [1440, 860]],
+      "source_region": [1425, 130, 1455, 870],
+      "confidence": 0.96,
+      "needs_review": false
+    },
+    {
+      "id": "W4",
+      "type": "wall",
+      "name": "南侧外墙",
+      "points": [[160, 860], [650, 860]],
+      "source_region": [150, 845, 660, 875],
+      "confidence": 0.94,
+      "needs_review": false
+    },
+    {
+      "id": "W5",
+      "type": "wall",
+      "name": "南侧外墙",
+      "points": [[810, 860], [1440, 860]],
+      "source_region": [800, 845, 1450, 875],
+      "confidence": 0.94,
+      "needs_review": false
+    },
+    {
+      "id": "D1",
+      "type": "opening",
+      "name": "南侧主入口",
+      "opening_type": "exit",
+      "points": [[650, 860], [810, 860]],
+      "source_region": [640, 845, 820, 875],
+      "confidence": 0.91,
+      "needs_review": true
+    },
+    {
+      "id": "O1",
+      "type": "obstacle",
+      "name": "固定服务台",
+      "polygon": [[1030, 620], [1270, 620], [1270, 740], [1030, 740]],
+      "source_region": [1030, 620, 1270, 740],
+      "confidence": 0.88,
+      "needs_review": true
+    },
+    {
+      "id": "F1",
+      "type": "facility",
+      "name": "临时展台",
+      "polygon": [[360, 620], [520, 620], [520, 700], [360, 700]],
+      "movable": true,
+      "resizable": false,
+      "source_region": [345, 605, 535, 715],
+      "confidence": 0.9,
+      "needs_review": false
+    }
+  ],
+  "notes": [
+    "合成示例，仅用于验证 A 的草稿转换与页面叠加，不代表真实识别准确率。"
+  ]
+}
