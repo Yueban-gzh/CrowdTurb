@@ -3,48 +3,123 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/workbench-entry.js"></script>
   <title>流构 · 人流仿真与建筑布局优化</title>
   <link rel="stylesheet" href="/workbench.css">
-  <script src="/workbench.js" defer></script>
+  <script type="module" src="/workbench.js"></script>
 </head>
 <body class="workbench">
   <header class="top">
     <a class="brand" href="/" aria-label="流构首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>流构</a>
     <span class="workspace-name">CrowdTurb 工作台</span>
+    <button id="city-home-button" class="city-home-button" type="button" hidden>城市总览</button>
+    <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true" title="切换按钮声音反馈">
+      <span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="sound-label">SOUND ON</span>
+    </button>
     <span class="source" id="run-source" aria-live="polite">正在读取评估来源</span>
   </header>
+
+  <section id="city-home" class="city-home" aria-label="城市总览" hidden>
+    <canvas id="city-canvas" aria-hidden="true"></canvas>
+    <div class="city-home-shade" aria-hidden="true"></div>
+    <div class="city-home-hero">
+      <p class="city-home-kicker"><span>04</span> CROWDTURB / ISOMETRIC CITY</p>
+      <h1>一座城市，<br><em>四种进入方式。</em></h1>
+      <p>从街头开始，镜头升起。布局、舞台、比较、记录，各自占据一座建筑。</p>
+      <p class="city-home-hint">拖拽旋转 · 滚轮缩放 · 点击建筑上的标签进入</p>
+    </div>
+    <div id="city-markers" class="city-markers"></div>
+    <div class="city-home-status">
+      <span>双层展厅</span>
+      <span id="city-scene-facts">初始 4 人 / 60 s</span>
+      <span>STDDN / ONNX</span>
+    </div>
+    <div id="city-transition" class="city-transition" hidden>
+      <i class="city-transition-curtain" aria-hidden="true"></i>
+      <i class="city-transition-bar city-transition-bar--top" aria-hidden="true"></i>
+      <i class="city-transition-bar city-transition-bar--bottom" aria-hidden="true"></i>
+      <div class="city-transition-copy">
+        <p>CITY TRANSIT / ENTER</p>
+        <h2 id="city-transition-title">街头视角</h2>
+        <span id="city-transition-note">第一视角 / 街道</span>
+      </div>
+      <ol class="city-transition-steps" aria-hidden="true">
+        <li>STREET</li>
+        <li>RISE</li>
+        <li>CITY</li>
+      </ol>
+    </div>
+  </section>
+
   <main>
     <section class="heading">
       <div class="heading-copy">
-        <h1>人流仿真与建筑布局优化</h1>
+        <p class="heading-kicker"><span id="scene-mode">布局</span><i aria-hidden="true"></i><span>双层展厅 · STDDN</span></p>
+        <div class="heading-title-line">
+          <h1 id="page-title">布局编辑</h1>
+          <span id="heading-status" class="heading-status" data-state="ready">可编辑</span>
+        </div>
         <p id="scene-facts" class="subtitle"></p>
       </div>
       <div class="heading-action">
-        <label id="parameter-label" hidden>评估参数 <select id="parameter"></select></label>
-        <button id="run" class="primary" disabled>评估当前布局 <span aria-hidden="true">↗</span></button>
+        <span id="layout-change" class="layout-change">未修改</span>
+        <button id="live-start" class="secondary" disabled>实时仿真</button>
+        <button id="run" class="primary" disabled>评估布局</button>
       </div>
     </section>
     <div class="workspace" data-active-tab="edit">
       <section class="stage" aria-label="场景工作区">
-        <nav class="tabs" aria-label="工作区">
-          <button data-tab="edit" aria-pressed="true">布局编辑</button>
-          <button data-tab="view" aria-pressed="false" disabled>人流与热点</button>
-          <button data-tab="compare" aria-pressed="false" disabled>方案比较</button>
-        </nav>
         <div id="edit">
+          <div id="building-controls" class="building-controls" hidden>
+            <div class="floor-tabs" role="group" aria-label="编辑楼层">
+              <button type="button" data-floor="0" class="is-active">1F</button>
+              <button type="button" data-floor="1">2F</button>
+            </div>
+            <label class="visually-hidden-floor">编辑楼层 <select id="editing-floor"><option value="0">一楼</option><option value="1">二楼</option></select></label>
+            <label>楼梯横坐标 (m) <input id="stair-x_m" type="number" min="0" step="0.5"></label>
+            <label>一楼楼梯纵坐标 (m) <input id="stair-lower_y_m" type="number" min="0" step="0.5"></label>
+            <label>二楼楼梯纵坐标 (m) <input id="stair-upper_y_m" type="number" min="0" step="0.5"></label>
+            <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
+            <p>实时仿真中，两层行人经楼梯向对侧楼层通行。方案评估使用固定初始人群，从一楼离场。</p>
+          </div>
           <iframe id="editor" title="A 场景编辑器"></iframe>
+          <iframe id="editor-upper" title="二楼场景编辑器" hidden></iframe>
         </div>
         <div id="view" hidden>
           <div class="view-bar">
-            <label class="select-view">回放方案 <select id="view-choice"></select></label>
-            <span id="replay-source">轨迹 · 密度热力</span>
+            <label class="select-view" id="replay-choice">回放方案 <select id="view-choice"></select></label>
+            <span id="replay-source">密度热力</span>
+            <button id="view-live-start" class="secondary" type="button" hidden disabled>开始实时</button>
+            <button id="view-expand" class="secondary" type="button">全屏舞台</button>
+          </div>
+          <div id="stage-empty" class="stage-empty" hidden>
+            <p class="eyebrow">舞台 · 回放与实时</p>
+            <h2>还没有可回放的运行</h2>
+            <p>回到城市总览，进入布局评估一次，就能在这里查看回放；也可以直接从当前布局开始实时仿真。</p>
+            <button id="stage-empty-live" class="primary" type="button">开始实时仿真</button>
+          </div>
+          <div id="stage-hud" class="stage-hud" hidden>
+            <div class="stage-hud-brand">
+              <span id="stage-mode-label" class="stage-mode-label">STAGE / REPLAY</span>
+              <strong>人流舞台</strong>
+            </div>
+            <div id="stage-clock" class="stage-clock">60.00 s / REPLAY</div>
+            <button id="stage-exit" class="stage-exit" type="button">退出全屏 <kbd>Esc</kbd></button>
+          </div>
+          <div id="live-controls" class="building-controls" hidden>
+            <label><span id="rate-name-0">一楼入场</span> <input id="live-rate-0" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-0"></output></label>
+            <label id="live-rate-upper">二楼入场 <input id="live-rate-1" type="range" min="0" max="6" step="0.1" disabled><output id="live-rate-value-1"></output></label>
+            <button id="live-toggle" type="button" disabled>暂停</button>
+            <button id="live-reset" disabled>重置人流</button>
+            <button id="live-apply" class="secondary" disabled hidden>应用布局到当前仿真</button>
           </div>
           <iframe id="viewer" title="B 三维回放与热力"></iframe>
         </div>
         <section id="compare" class="comparison" hidden>
           <div class="comparison-heading">
             <div>
-              <h2>候选方案</h2>
+              <p class="eyebrow">评估结果</p>
               <p id="comparison-note"></p>
             </div>
             <label>筛选 <select id="candidate-filter">
@@ -53,13 +128,27 @@
               <option value="attention">待处理方案</option>
             </select></label>
           </div>
-          <ul id="candidates"></ul>
+          <div id="comparison-verdict" class="compare-verdict"></div>
+          <div class="compare-evidence">
+            <section id="comparison-deltas" class="comparison-deltas" aria-label="指标证据"></section>
+            <div class="compare-layout">
+              <ul id="candidates" class="candidate-list"></ul>
+            </div>
+          </div>
           <section id="paired-comparison" aria-labelledby="paired-title" hidden>
-            <div class="comparison-heading">
-              <h2 id="paired-title" tabindex="-1">同屏对比</h2>
-              <button id="paired-close" class="secondary" type="button">返回候选方案</button>
+            <div class="comparison-heading paired-heading">
+              <div>
+                <p class="eyebrow">同屏</p>
+                <span id="paired-title" tabindex="-1" class="paired-title-label">A / B 对照</span>
+              </div>
+              <div class="paired-heading-actions">
+                <button id="paired-city" class="secondary" type="button">返回城市总览</button>
+                <button id="paired-close" class="secondary" type="button">返回候选方案</button>
+              </div>
             </div>
             <p id="paired-status" role="status">正在加载两套轨迹…</p>
+            <div id="paired-change" class="paired-change" aria-label="几何变化"></div>
+            <div id="paired-zoom" class="paired-zoom" aria-label="楼梯宽度放大"></div>
             <div class="paired-controls">
               <button id="paired-play" class="secondary" type="button" disabled>播放</button>
               <input id="paired-timeline" type="range" min="0" max="0" step="0.01" value="0" aria-label="对比时间轴" disabled>
@@ -67,10 +156,41 @@
               <div class="paired-scale" id="paired-scale" hidden><span aria-hidden="true"></span><span id="paired-density"></span></div>
             </div>
             <div class="paired-views">
-              <section><h3>基准</h3><div id="paired-baseline"></div></section>
-              <section><h3 id="paired-candidate-name">候选</h3><div id="paired-candidate"></div></section>
+              <section><header><span class="paired-label">A</span><h3>基准</h3><span class="paired-meta">当前布局</span></header><div id="paired-baseline"></div></section>
+              <section><header><span class="paired-label">B</span><h3 id="paired-candidate-name">候选</h3><span class="paired-meta" id="paired-candidate-change"></span></header><div id="paired-candidate"></div></section>
             </div>
+            <div id="paired-delta" class="paired-delta"></div>
           </section>
+          <p id="comparison-footer" class="comparison-footer"></p>
+        </section>
+        <section id="archive" class="archive-view" hidden>
+          <header class="archive-head">
+            <div>
+              <p class="eyebrow">记录</p>
+              <p>按时间保留每次评估与实时会话；选择一次运行查看来源、结果与回放入口。</p>
+            </div>
+            <div class="archive-tools">
+              <label class="archive-search"><span>搜索</span><input id="archive-search" type="search" placeholder="场景、日期或编号"></label>
+              <label>结果 <select id="archive-filter">
+                <option value="all">全部</option>
+                <option value="unchanged">持平</option>
+                <option value="improved">改善</option>
+                <option value="failed">未能完成</option>
+              </select></label>
+              <span id="archive-count" class="archive-count"></span>
+              <button id="archive-refresh" class="secondary" type="button">刷新</button>
+            </div>
+          </header>
+          <div class="archive-columns" aria-hidden="true">
+            <span>时间</span><span>平面</span><span>运行</span><span>结果</span><span>状态</span>
+          </div>
+          <div class="archive-grid">
+            <ul id="archive-runs" class="archive-runs"></ul>
+            <aside id="archive-detail" class="archive-detail">
+              <p class="eyebrow">最近运行</p>
+              <p class="archive-empty">选择一条记录查看来源、版本与回放入口。</p>
+            </aside>
+          </div>
         </section>
       </section>
       <aside>
@@ -81,6 +201,20 @@
           <section id="metric-panel" class="metric-panel" hidden>
             <h3>基准指标</h3>
             <div id="metrics" class="metrics"></div>
+          </section>
+          <section id="live-metrics" class="metric-panel" hidden>
+            <h3>实时人流</h3>
+            <div class="metrics">
+              <div class="metric">仿真时间<strong id="live-time">0.00 s</strong></div>
+              <div class="metric">在场人数<strong id="live-present">0 人</strong></div>
+              <div class="metric" id="live-stair-metric">楼梯在场<strong id="live-stair">0 人</strong></div>
+              <div class="metric">累计离场<strong id="live-exited">0 人</strong></div>
+              <div class="metric" id="live-crossings-metric">跨层完成<strong id="live-crossings">上行 0 · 下行 0</strong></div>
+            </div>
+            <div class="live-legend" aria-label="图例">
+              <div class="live-legend-scale"><span>0</span><i></i><span>密度 人/m²</span><span>4.0</span></div>
+              <div class="live-legend-items"><span><i class="dot-exit"></i>出口</span><span><i class="dot-obstacle"></i>障碍</span><span><i class="dot-person"></i>个体</span></div>
+            </div>
           </section>
           <p id="revision" class="revision" hidden></p>
         </section>

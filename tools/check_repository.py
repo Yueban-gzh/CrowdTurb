@@ -1,16 +1,13 @@
-"""Validate the repository's draft contracts and supporting engineering records."""
+"""Validate the remaining STDDN trajectory, field, analysis and comparison fixtures."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import sys
 from pathlib import Path
 from urllib.parse import unquote
-
-from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,101 +33,6 @@ def load_json(path: Path) -> dict:
         parse_constant=reject_constant,
         object_pairs_hook=unique_keys,
     )
-
-
-def finite_numbers(value: object) -> None:
-    if isinstance(value, float):
-        require(math.isfinite(value), "Numeric values must be finite")
-    elif isinstance(value, dict):
-        for item in value.values():
-            finite_numbers(item)
-    elif isinstance(value, list):
-        for item in value:
-            finite_numbers(item)
-
-
-def validate_schema(data: dict, name: str) -> None:
-    finite_numbers(data)
-    schema = load_json(ROOT / "contracts" / f"{name}.schema.json")
-    Draft202012Validator.check_schema(schema)
-    Draft202012Validator(schema).validate(data)
-
-
-def check_shape(matrix: list, nx: int, ny: int, label: str) -> None:
-    require(len(matrix) == ny, f"{label}: expected {ny} rows")
-    require(all(len(row) == nx for row in matrix), f"{label}: expected {nx} columns")
-
-
-def validate_scene(scene: dict) -> None:
-    validate_schema(scene, "scene")
-    grid = scene["grid"]
-    nx, ny = grid["nx"], grid["ny"]
-    check_shape(scene["walkable"], nx, ny, "walkable")
-    check_shape(scene["initial_density"], nx, ny, "initial_density")
-    for y, row in enumerate(scene["walkable"]):
-        for x, walkable in enumerate(row):
-            require(walkable or scene["initial_density"][y][x] == 0, "Density in obstacle")
-
-    exits = {}
-    occupied = set()
-    capacity_by_exit = {}
-    for exit_ in scene["exits"]:
-        key = exit_["exit_id"]
-        require(key not in exits, f"Duplicate exit ID: {key}")
-        exits[key] = exit_
-        for x, y in exit_["cells"]:
-            require(x < nx and y < ny, "Exit cell outside grid")
-            require(scene["walkable"][y][x], "Exit cell is blocked")
-            require((x, y) not in occupied, "Overlapping exit cells")
-            occupied.add((x, y))
-        cells = exit_["cells"]
-        capacities = []
-        if all(x == 0 for x, _ in cells) or all(x == nx - 1 for x, _ in cells):
-            capacities.append(len(cells) * grid["dy"])
-        if all(y == 0 for _, y in cells) or all(y == ny - 1 for _, y in cells):
-            capacities.append(len(cells) * grid["dx"])
-        require(bool(capacities), "Exit cells must share one outer boundary")
-        capacity_by_exit[key] = max(capacities)
-        require(exit_["width_m"] <= capacity_by_exit[key], "Exit width exceeds boundary span")
-
-    parameters = set()
-    for parameter in scene["adjustable_parameters"]:
-        key = parameter["parameter_id"]
-        require(key not in parameters, "Duplicate parameter ID")
-        parameters.add(key)
-        target = parameter["target_id"]
-        require(target in exits, "Unknown parameter target")
-        require(parameter["min_m"] <= exits[target]["width_m"] <= parameter["max_m"], "Current width outside adjustable range")
-        require(parameter["max_m"] <= capacity_by_exit[target], "Adjustable width exceeds boundary span")
-
-
-def validate_result(result: dict, scene: dict) -> None:
-    validate_schema(result, "field-result")
-    require(result["scene_id"] == scene["scene_id"], "Result refers to another scene")
-    require(result["scene_revision"] == scene["revision"], "Result refers to another scene revision")
-    nx, ny = scene["grid"]["nx"], scene["grid"]["ny"]
-    previous = -1.0
-    for frame in result["frames"]:
-        require(frame["time_s"] > previous, "Frame times must strictly increase")
-        previous = frame["time_s"]
-        for field in ("density", "velocity"):
-            check_shape(frame[field], nx, ny, field)
-        for y, row in enumerate(scene["walkable"]):
-            for x, walkable in enumerate(row):
-                if not walkable:
-                    require(frame["density"][y][x] == 0, "Frame density in obstacle")
-                    require(frame["velocity"][y][x] == [0, 0], "Frame velocity in obstacle")
-
-
-def validate_task(task: dict, scene: dict, result: dict | None = None) -> None:
-    validate_schema(task, "task")
-    require(task["scene_id"] == scene["scene_id"], "Task refers to another scene")
-    require(task["scene_revision"] == scene["revision"], "Task refers to another revision")
-    if task["status"] == "succeeded":
-        require(result is not None, "Succeeded task requires a supplied result")
-        validate_result(result, scene)
-        require(task["result_id"] == result["result_id"], "Task result ID mismatch")
-        require(task["source"] == result["source"], "Task and result source mismatch")
 
 
 def check_document_links() -> int:
@@ -180,29 +82,28 @@ def check_sources() -> int:
 
 
 def main() -> int:
-    scene = load_json(ROOT / "examples/scene.mock.json")
-    result = load_json(ROOT / "examples/field.mock.json")
-    task = load_json(ROOT / "examples/task.mock.json")
-    validate_scene(scene)
-    validate_result(result, scene)
-    validate_task(task, scene, result)
     sys.path.insert(0, str(ROOT / "packages/analysis"))
-    from crowdturb_analysis.core import analyze, check_schema
-    trajectory = load_json(ROOT / "examples/trajectory.mock.json")
-    analysis = load_json(ROOT / "examples/analysis.mock.json")
-    derived = load_json(ROOT / "examples/field-from-trajectory.mock.json")
-    expected_field, expected_analysis = analyze(trajectory, analysis["threshold"]["value"], analysis["threshold"]["basis"])
-    require(analysis == expected_analysis and derived == expected_field, "Generated trajectory fixtures are stale")
-    check_schema(derived, "derived-field")
+    from crowdturb_analysis.core import analyze, check_schema, validate_trajectory
     from crowdturb_analysis.demo import build_demo
     from crowdturb_analysis.candidates import SCENE_LIB
     from scene_io import load_scene
+
+    trajectory = load_json(ROOT / "examples/trajectory.mock.json")
+    analysis = load_json(ROOT / "examples/analysis.mock.json")
+    derived = load_json(ROOT / "examples/field-from-trajectory.mock.json")
+    validate_trajectory(trajectory)
+    expected_field, expected_analysis = analyze(trajectory, analysis["threshold"]["value"], analysis["threshold"]["basis"])
+    require(analysis == expected_analysis and derived == expected_field, "Generated trajectory fixtures are stale")
+    check_schema(derived, "derived-field")
+    check_schema(analysis, "analysis")
+
     comparison = load_json(ROOT / "examples/comparison.mock.json")
+    check_schema(comparison, "comparison")
     expected_demo = build_demo(load_scene(SCENE_LIB.parent / "scenes/passage_optimization_example.json"))
     require(comparison == expected_demo["comparison"], "Mock comparison is stale")
-    print("PASS: 3 draft schemas and linked mock fixtures")
-    print("PASS: trajectory, derived-field and analysis proposals with reproducible mock aggregation")
-    print("PASS: automatic candidates and mock comparison regenerated; no simulator called")
+
+    print("PASS: trajectory, derived-field, analysis and comparison contracts")
+    print("PASS: mock aggregation and comparison regenerated; no simulator called")
     print(f"PASS: {check_document_links()} local document links")
     print(f"PASS: {check_traceability()} requirement trace entries (not product acceptance)")
     print(f"PASS: {check_sources()} original document checksums")
