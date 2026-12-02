@@ -29,12 +29,12 @@ MODEL_PATH = Path(os.environ.get("CROWDTURB_ONNX_MODEL") or os.environ.get("CROW
 
 
 class ApiServerHarness:
-    def __init__(self, database_path: Path, model_path: Path) -> None:
+    def __init__(self, database_path: Path, model_path: Path, team_fixtures: Path | None = TEAM) -> None:
         self.server = ApiServer(
             host="127.0.0.1",
             port=0,
             database_path=database_path,
-            team_fixtures=TEAM,
+            team_fixtures=team_fixtures,
             model_path=model_path,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -83,6 +83,31 @@ def dummy_model(directory: Path) -> Path:
 
 
 class ShellTests(unittest.TestCase):
+    def test_old_double_floor_run_has_saved_width_and_no_lazy_field_without_team(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "legacy.sqlite3"
+            version = "crowdturb-building-1"
+            run = {"run_id": "old", "created_at": "2026-12-01", "source": "stddn", "scene_version": version}
+            trajectory = {"input_hash": "input", "scene_id": "building", "scene_revision": 1, "model_sha256": "model"}
+            Store(database).save_run(run, {
+                "scene": {"version": version, "stair": {"width_m": 2.5}},
+                "views": {"baseline": {"trajectory": trajectory}},
+            })
+            api = ApiServerHarness(database, dummy_model(database.parent), team_fixtures=None)
+            try:
+                root = "/api/workbench/runs"
+                detail = root + "/old"
+                view = detail + "/views/baseline"
+                self.assertEqual(api.request("GET", root)[1]["runs"][0]["baseline_stair_width_m"], 2.5)
+                self.assertEqual(api.request("GET", detail)[1]["run"]["baseline_stair_width_m"], 2.5)
+                status, manifest = api.request("GET", view)
+                self.assertEqual(status, 200)
+                self.assertEqual(manifest["artifacts"], {"trajectory": view + "/trajectory"})
+                self.assertEqual(api.request("GET", view + "/trajectory"), (200, trajectory))
+                self.assertEqual(api.request("GET", view + "/field")[0], 404)
+            finally:
+                api.close()
+
     def test_run_cache_does_not_reinsert_a_record_while_it_is_being_updated(self):
         from apps.api.crowdturb import store as store_module
         with tempfile.TemporaryDirectory() as directory:
@@ -230,17 +255,23 @@ class OnnxWorkbenchTests(unittest.TestCase):
             api = ApiServerHarness(Path(directory) / "parameters.sqlite3", MODEL_PATH)
             try:
                 scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                scene["meta"]["revision"] = 7
                 options = {"parameter": {"type": "passage_width", "floor_index": 0, "target_id": "P1"}, "max_runs": 2}
                 status, queued = api.request("POST", "/api/workbench/runs", {"scene": scene, "optimization": options})
                 self.assertEqual(status, 202, queued)
+                self.assertEqual(queued["run"]["scene_revision"], 7)
                 run = api.wait_for_run(queued["run"]["run_id"])
                 self.assertEqual(run["status"], "succeeded", run)
+                self.assertEqual(run["scene_revision"], 7)
+                self.assertEqual(run["baseline_stair_width_m"], scene["stair"]["width_m"])
                 self.assertGreater(len(run["views"]), 1)
                 prefix = f"/api/workbench/runs/{run['run_id']}/views/"
                 baseline = api.request("GET", prefix + "baseline/trajectory")[1]
                 for view in run["views"]:
                     manifest = api.request("GET", prefix + view)[1]
                     trajectory = api.request("GET", manifest["artifacts"]["trajectory"])[1]
+                    self.assertEqual(manifest["scene_revision"], 7)
+                    self.assertEqual(trajectory["scene_revision"], 7)
                     field = api.request("GET", manifest["artifacts"]["field"])[1]
                     self.assertEqual(field["input_hash"], trajectory["input_hash"])
                     self.assertEqual(field["derived_from"], trajectory["result_id"])

@@ -48,6 +48,15 @@ def _reject_nonfinite(value: str) -> None:
 
 def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
     live = LiveWorkbench(service.team_fixtures, service.model_path)
+    analyze_field = None
+    if service.team_fixtures is not None:
+        from .workbench import set_team_paths
+
+        set_team_paths(service.team_fixtures)
+        try:
+            from crowdturb_analysis.core import analyze as analyze_field
+        except ImportError:
+            pass
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -123,7 +132,7 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     view = artifacts["views"].get(parts[5], {})
                     if view and len(parts) == 6:
                         prefix = f"/api/workbench/runs/{parts[3]}/views/{parts[5]}"
-                        return {
+                        manifest = {
                             "schema_version": "1.0.0",
                             "run_id": record["run_id"],
                             "view": parts[5],
@@ -132,15 +141,15 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                             "scene_id": view["trajectory"]["scene_id"],
                             "scene_revision": view["trajectory"]["scene_revision"],
                             "model_sha256": view["trajectory"]["model_sha256"],
-                            "artifacts": {name: f"{prefix}/{name}" for name in (*view, "field")},
-                            "aggregation": {"method": "cell", "field_loading": "on_demand"},
-                        }, HTTPStatus.OK
-                    if view and len(parts) == 7 and parts[6] == "field":
-                        from .workbench import set_team_paths
-                        set_team_paths(service.team_fixtures)
-                        from crowdturb_analysis.core import analyze
+                            "artifacts": {name: f"{prefix}/{name}" for name in view},
+                        }
+                        if analyze_field is not None:
+                            manifest["artifacts"]["field"] = f"{prefix}/field"
+                            manifest["aggregation"] = {"method": "cell", "field_loading": "on_demand"}
+                        return manifest, HTTPStatus.OK
+                    if analyze_field is not None and view and len(parts) == 7 and parts[6] == "field":
                         threshold = view["analysis"]["threshold"]
-                        field, _ = analyze(view["trajectory"], threshold["value"], threshold["basis"])
+                        field, _ = analyze_field(view["trajectory"], threshold["value"], threshold["basis"])
                         return field, HTTPStatus.OK
                     if len(parts) == 7 and parts[6] in view:
                         return view[parts[6]], HTTPStatus.OK

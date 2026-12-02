@@ -114,6 +114,7 @@ class AppService:
                 "model_sha256": baseline["model_sha256"],
                 "scene_id": baseline["scene_id"],
                 "scene_name": preview["scene"]["meta"]["name"],
+                "baseline_stair_width_m": preview["scene"]["stair"]["width_m"],
                 "scene_revision": baseline["scene_revision"],
                 "input_hash": baseline["input_hash"],
                 "views": list(preview["views"]),
@@ -149,7 +150,9 @@ class AppService:
         record, artifacts = run
         if artifacts.get("scene", {}).get("version") != BUILDING_VERSION:
             raise ApiError(410, "legacy_run_removed", "该运行来自已移除的单层流程，请重新评估双层布局。")
-        return {"status": "succeeded", "error": None, **record}, artifacts
+        summary = {"status": "succeeded", "error": None, **record}
+        summary.setdefault("baseline_stair_width_m", artifacts["scene"].get("stair", {}).get("width_m"))
+        return summary, artifacts
 
     def _recover_interrupted_runs(self) -> None:
         for record in self.store.list_runs():

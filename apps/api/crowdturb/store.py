@@ -55,9 +55,21 @@ class Store:
     def list_runs(self) -> list[dict]:
         with closing(self._connect()) as connection:
             rows = connection.execute(
-                "SELECT record_json FROM review_runs ORDER BY created_at DESC, rowid DESC"
+                """
+                SELECT record_json, CASE
+                    WHEN json_type(record_json, '$.baseline_stair_width_m') IS NULL
+                    THEN json_extract(artifacts_json, '$.scene.stair.width_m')
+                END AS saved_stair_width
+                FROM review_runs ORDER BY created_at DESC, rowid DESC
+                """
             ).fetchall()
-        return [json.loads(row["record_json"]) for row in rows]
+        runs = []
+        for row in rows:
+            record = json.loads(row["record_json"])
+            if row["saved_stair_width"] is not None:
+                record["baseline_stair_width_m"] = row["saved_stair_width"]
+            runs.append(record)
+        return runs
 
     def update_run(self, record: dict, artifacts: dict | None = None) -> None:
         with self._lock:
