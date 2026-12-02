@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .building_workbench import BUILDING_VERSION
 from .store import Store
-from .workbench import initial_building, run_preview
+from .workbench import initial_building, run_preview, _run_workbench_worker
 
 LOGGER = logging.getLogger(__name__)
 
@@ -61,7 +61,17 @@ class AppService:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         return initial_building(self.team_fixtures)
 
-    def create_preview(self, scene: dict) -> dict:
+    def validate_scene(self, scene):
+        if self.team_fixtures is None:
+            raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
+        if not isinstance(scene, dict):
+            raise ApiError(400, "invalid_scene", "请提供完整双层场景。")
+        try:
+            return _run_workbench_worker(self.team_fixtures, scene, ["--validate-scene"])
+        except (ValueError, TimeoutError) as error:
+            raise ApiError(422, "invalid_scene", str(error)) from error
+
+    def create_preview(self, scene: dict, optimization=None) -> dict:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if self.model_path is None:
@@ -84,6 +94,7 @@ class AppService:
             "scene_revision": meta.get("revision"),
             "scene_version": scene.get("version"),
             "views": [],
+            "optimization": optimization,
         }
         self.store.save_run(record, {"scene": scene, "views": {}})
         self.executor.submit(self._run_preview, record, scene)
@@ -93,7 +104,7 @@ class AppService:
         record = {**queued, "status": "running", "updated_at": utc_now()}
         self.store.update_run(record)
         try:
-            preview = run_preview(self.team_fixtures, scene, self.model_path)
+            preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"))
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
                 **record,

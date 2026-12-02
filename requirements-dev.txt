@@ -1,2 +1,1 @@
--r requirements-api.txt
-numpy==1.26.4
+-r requirements-stddn.txt

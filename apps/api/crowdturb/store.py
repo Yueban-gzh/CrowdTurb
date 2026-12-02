@@ -8,6 +8,7 @@ from collections import OrderedDict
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+from threading import RLock
 
 
 def _json(value: Any) -> str:
@@ -18,6 +19,7 @@ class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = RLock()
         self._runs: OrderedDict[str, tuple[dict, dict]] = OrderedDict()
         self._initialize()
 
@@ -42,12 +44,13 @@ class Store:
             )
 
     def save_run(self, record: dict, artifacts: dict) -> None:
-        self._runs.pop(record["run_id"], None)
-        with closing(self._connect()) as connection, connection:
-            connection.execute(
-                "INSERT INTO review_runs VALUES (?, ?, ?, ?)",
-                (record["run_id"], record["created_at"], _json(record), _json(artifacts)),
-            )
+        with self._lock:
+            self._runs.pop(record["run_id"], None)
+            with closing(self._connect()) as connection, connection:
+                connection.execute(
+                    "INSERT INTO review_runs VALUES (?, ?, ?, ?)",
+                    (record["run_id"], record["created_at"], _json(record), _json(artifacts)),
+                )
 
     def list_runs(self) -> list[dict]:
         with closing(self._connect()) as connection:
@@ -57,29 +60,31 @@ class Store:
         return [json.loads(row["record_json"]) for row in rows]
 
     def update_run(self, record: dict, artifacts: dict | None = None) -> None:
-        self._runs.pop(record["run_id"], None)
-        with closing(self._connect()) as connection, connection:
-            connection.execute(
-                """
-                UPDATE review_runs SET record_json = ?, artifacts_json = COALESCE(?, artifacts_json)
-                WHERE run_id = ?
-                """,
-                (_json(record), _json(artifacts) if artifacts is not None else None, record["run_id"]),
-            )
+        with self._lock:
+            self._runs.pop(record["run_id"], None)
+            with closing(self._connect()) as connection, connection:
+                connection.execute(
+                    """
+                    UPDATE review_runs SET record_json = ?, artifacts_json = COALESCE(?, artifacts_json)
+                    WHERE run_id = ?
+                    """,
+                    (_json(record), _json(artifacts) if artifacts is not None else None, record["run_id"]),
+                )
 
     def get_run(self, run_id: str) -> tuple[dict, dict] | None:
-        cached = self._runs.get(run_id)
-        if cached is not None:
-            self._runs.move_to_end(run_id)
-            return cached
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT record_json, artifacts_json FROM review_runs WHERE run_id = ?", (run_id,)
-            ).fetchone()
-        if row is None:
-            return None
-        result = json.loads(row["record_json"]), json.loads(row["artifacts_json"])
-        self._runs[run_id] = result
-        while len(self._runs) > 4:
-            self._runs.popitem(last=False)
-        return result
+        with self._lock:
+            cached = self._runs.get(run_id)
+            if cached is not None:
+                self._runs.move_to_end(run_id)
+                return cached
+            with closing(self._connect()) as connection:
+                row = connection.execute(
+                    "SELECT record_json, artifacts_json FROM review_runs WHERE run_id = ?", (run_id,)
+                ).fetchone()
+            if row is None:
+                return None
+            result = json.loads(row["record_json"]), json.loads(row["artifacts_json"])
+            self._runs[run_id] = result
+            while len(self._runs) > 4:
+                self._runs.popitem(last=False)
+            return result

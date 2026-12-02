@@ -29,6 +29,8 @@ STATIC_FILES = {
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+    "/workbench-files.js": ("workbench-files.js", "text/javascript; charset=utf-8"),
+    "/workbench-optimization.js": ("workbench-optimization.js", "text/javascript; charset=utf-8"),
     "/workbench-entry.js": ("workbench-entry.js", "text/javascript; charset=utf-8"),
     "/workbench-city.js": ("workbench-city.js", "text/javascript; charset=utf-8"),
     "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
@@ -93,9 +95,12 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if parts == ["api", "workbench", "scene"] and method == "GET":
                 return {"building": service.get_workbench_scene(), "source": "stddn"}, HTTPStatus.OK
 
+            if parts == ["api", "workbench", "scene", "validate"] and method == "POST":
+                return service.validate_scene(payload.get("scene")), HTTPStatus.OK
+
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
-                    return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
+                    return {"run": service.create_preview(payload.get("scene"), payload.get("optimization"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
 
             if parts[:3] == ["api", "workbench", "live"]:
@@ -123,8 +128,20 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                             "run_id": record["run_id"],
                             "view": parts[5],
                             "source": record["source"],
-                            "artifacts": {name: f"{prefix}/{name}" for name in view},
+                            "input_hash": view["trajectory"]["input_hash"],
+                            "scene_id": view["trajectory"]["scene_id"],
+                            "scene_revision": view["trajectory"]["scene_revision"],
+                            "model_sha256": view["trajectory"]["model_sha256"],
+                            "artifacts": {name: f"{prefix}/{name}" for name in (*view, "field")},
+                            "aggregation": {"method": "cell", "field_loading": "on_demand"},
                         }, HTTPStatus.OK
+                    if view and len(parts) == 7 and parts[6] == "field":
+                        from .workbench import set_team_paths
+                        set_team_paths(service.team_fixtures)
+                        from crowdturb_analysis.core import analyze
+                        threshold = view["analysis"]["threshold"]
+                        field, _ = analyze(view["trajectory"], threshold["value"], threshold["basis"])
+                        return field, HTTPStatus.OK
                     if len(parts) == 7 and parts[6] in view:
                         return view[parts[6]], HTTPStatus.OK
                 raise ApiError(404, "preview_artifact_not_found", "未找到该预演产物。")

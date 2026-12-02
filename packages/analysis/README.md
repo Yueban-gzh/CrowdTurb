@@ -1,5 +1,7 @@
 # D 分析与优化模块
 
+2026-12-02：`building.py` 将现有采样、A 几何和 D 比较适配到双层工作台；保持一次一个声明参数、显式预算、固定人员与按需聚合场。已对受控双层场运行真实 ONNX，当前恢复实现待成员评审，见 [接口草案](../../contracts/building-restoration.md)。下方早期 Mock 边界保留为原单层模块历史。
+
 已实现轨迹完整性校验、网格聚合、指标/热点、自动多参数候选、可比性检查及带修改预算的结果比较。当前只有 Mock 与手算验证，没有完整 STDDN 场馆运行或真实优化结论。
 
 分工见 [ADR 0002](../../docs/decisions/0002-stddn-trajectory-and-passage.md)，接口见 [轨迹与分析契约](../../contracts/trajectory-analysis.md)。C 负责真实仿真，D 不实现 ONNX 积分、路径、碰撞和退出判定。
