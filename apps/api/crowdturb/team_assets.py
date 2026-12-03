@@ -82,7 +82,7 @@ function initPairedPlan(scene, playback, field, analysis, route) {
     const cs = Math.min((fw - 70) / nx, (fh - 70) / ny);
     const ox = (fw - cs * nx) / 2 + 25;
     const oy = (fh - cs * ny) / 2 + 25;
-    const stair = scene.stair;
+    const stair = new URLSearchParams(location.search).get("overview") === "1" ? null : scene.stair;
     const cx = ox + (((stair?.x_m ?? origin[0] + nx * dx / 2) - origin[0]) / dx) * cs;
     const cy = oy + (ny - 1 - (((stair?.lower_y_m ?? origin[1] + ny * dy / 2) - origin[1]) / dy)) * cs;
     const cropW = Math.min(fw, stair ? 16 / dx * cs : fw);
