@@ -47,6 +47,17 @@ python tools/start_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-m
 
 打开 [着陆页](http://127.0.0.1:8773/)，点「进入工作台」到 `/workbench`；确认顶栏显示 `STDDN / ONNX`，点击「评估当前布局」。运行详情和轨迹会记录 `source: stddn` 及模型 SHA-256，权重从本地读取。ONNX 运行失败时会记录失败状态和错误信息。
 
+## E 平面图与多候选联调
+
+E 的联调分支以 PR #14 为基础。PR #15 仍单独提供支持导图的编辑器和草稿契约，可以在启动时用 `--team-fixtures` 指向自己的 A 检出目录。D 的多候选分析模块由 E 联调分支提供。
+
+```powershell
+python -m pip install -r requirements-stddn.txt
+python tools/start_workbench.py --port 8774 --team-fixtures "<A PR #15 检出目录>" --onnx-model "<本地 ONNX 权重路径>"
+```
+
+在布局编辑页按楼层保存 PNG/JPG，识别墙线，送入编辑器标定并校正后，确认保存双层场景。可调参数来源于 A 的声明，评估时从基准和预算内候选逐项运行。进度、超预算和失败状态随任务保存。一个已评估且可比较的候选可以应用为新版本；该操作保留原运行快照。真实权重、原图、测试库和运行记录保存在本地。
+
 ## 回归入口
 
 ```powershell

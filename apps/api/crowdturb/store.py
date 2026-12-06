@@ -7,8 +7,8 @@ import sqlite3
 from collections import OrderedDict
 from contextlib import closing
 from pathlib import Path
-from typing import Any
 from threading import RLock
+from typing import Any
 
 
 def _json(value: Any) -> str:
@@ -40,8 +40,149 @@ class Store:
                     record_json TEXT NOT NULL,
                     artifacts_json TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS floorplan_uploads (
+                    image_id TEXT PRIMARY KEY,
+                    floor_index INTEGER NOT NULL CHECK (floor_index IN (0, 1)),
+                    metadata_json TEXT NOT NULL,
+                    original BLOB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS floorplan_drafts (
+                    image_id TEXT PRIMARY KEY REFERENCES floorplan_uploads(image_id),
+                    draft_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS floorplan_parse_jobs (
+                    image_id TEXT PRIMARY KEY REFERENCES floorplan_uploads(image_id),
+                    status TEXT NOT NULL,
+                    job_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS confirmed_buildings (
+                    revision INTEGER PRIMARY KEY,
+                    scene_json TEXT NOT NULL
+                );
                 """
             )
+
+    def save_floorplan(self, metadata: dict, original: bytes) -> None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO floorplan_uploads VALUES (?, ?, ?, ?)",
+                (metadata["image_id"], metadata["floor_index"], _json(metadata), original),
+            )
+
+    def latest_floorplans(self) -> list[dict]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT metadata_json FROM floorplan_uploads
+                WHERE rowid IN (SELECT MAX(rowid) FROM floorplan_uploads GROUP BY floor_index)
+                ORDER BY floor_index
+                """
+            ).fetchall()
+        return [json.loads(row["metadata_json"]) for row in rows]
+
+    def get_floorplan(self, image_id: str) -> tuple[dict, bytes] | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT metadata_json, original FROM floorplan_uploads WHERE image_id = ?", (image_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["metadata_json"]), row["original"]
+
+    def find_floorplan(self, floor_index: int, digest: str, filename: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT metadata_json FROM floorplan_uploads
+                WHERE floor_index = ?
+                AND json_extract(metadata_json, '$.image_sha256') = ?
+                AND json_extract(metadata_json, '$.file_name') = ?
+                ORDER BY rowid DESC LIMIT 1
+                """,
+                (floor_index, digest, filename),
+            ).fetchone()
+        return json.loads(row["metadata_json"]) if row else None
+
+    def save_floorplan_draft(self, image_id: str, draft: dict) -> None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO floorplan_drafts VALUES (?, ?)
+                ON CONFLICT(image_id) DO UPDATE SET draft_json = excluded.draft_json
+                """,
+                (image_id, _json(draft)),
+            )
+
+    def get_floorplan_draft(self, image_id: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT draft_json FROM floorplan_drafts WHERE image_id = ?", (image_id,)
+            ).fetchone()
+        return json.loads(row["draft_json"]) if row else None
+
+    def enqueue_floorplan_parse(self, job: dict) -> bool:
+        with closing(self._connect()) as connection, connection:
+            result = connection.execute(
+                """
+                INSERT INTO floorplan_parse_jobs VALUES (?, ?, ?)
+                ON CONFLICT(image_id) DO UPDATE
+                SET status = excluded.status, job_json = excluded.job_json
+                WHERE floorplan_parse_jobs.status IN ('succeeded', 'failed')
+                """,
+                (job["image_id"], job["status"], _json(job)),
+            )
+        return result.rowcount == 1
+
+    def update_floorplan_parse(self, job: dict, previous_status: str) -> bool:
+        with closing(self._connect()) as connection, connection:
+            result = connection.execute(
+                "UPDATE floorplan_parse_jobs SET status = ?, job_json = ? WHERE image_id = ? AND status = ?",
+                (job["status"], _json(job), job["image_id"], previous_status),
+            )
+        return result.rowcount == 1
+
+    def get_floorplan_parse(self, image_id: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT job_json FROM floorplan_parse_jobs WHERE image_id = ?", (image_id,)
+            ).fetchone()
+        return json.loads(row["job_json"]) if row else None
+
+    def interrupt_floorplan_parses(self, timestamp: str) -> None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                UPDATE floorplan_parse_jobs
+                SET status = 'failed', job_json = json_set(job_json,
+                    '$.status', 'failed', '$.updated_at', ?, '$.error', '服务重启，识别已中断，请重试。')
+                WHERE status IN ('queued', 'running')
+                """,
+                (timestamp,),
+            )
+
+    def save_confirmed_building(self, scene: dict) -> dict:
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            revision = connection.execute(
+                "SELECT COALESCE(MAX(revision), 0) + 1 FROM confirmed_buildings"
+            ).fetchone()[0]
+            scene = {**scene, "meta": {**scene["meta"], "revision": revision}}
+            connection.execute("INSERT INTO confirmed_buildings VALUES (?, ?)", (revision, _json(scene)))
+        return scene
+
+    def latest_confirmed_building(self) -> dict | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT scene_json FROM confirmed_buildings ORDER BY revision DESC LIMIT 1"
+            ).fetchone()
+        return json.loads(row["scene_json"]) if row else None
+
+    def get_confirmed_building(self, revision: int) -> dict | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT scene_json FROM confirmed_buildings WHERE revision = ?", (revision,)
+            ).fetchone()
+        return json.loads(row["scene_json"]) if row else None
 
     def save_run(self, record: dict, artifacts: dict) -> None:
         with self._lock:

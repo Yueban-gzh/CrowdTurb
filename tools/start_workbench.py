@@ -36,6 +36,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--db", type=Path, default=ROOT / "data/workbench.sqlite3")
+    parser.add_argument("--team-fixtures", type=Path, default=ROOT,
+                        help="Checkout providing the A editor and geometry and D analysis modules")
     parser.add_argument("--native-viewer", type=Path, help="B checkout with native workbench API support")
     parser.add_argument("--onnx-model", "--stddn-model", type=Path, help="Local STDDN ONNX file")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare assets and print environment assignments")
@@ -53,11 +55,11 @@ def main():
                 raise ValueError(f"找不到本地 ONNX 文件：{args.onnx_model}")
             import onnxruntime
 
-        team = ROOT
+        team = args.team_fixtures.resolve()
         for relative in ("packages/analysis/crowdturb_analysis/core.py",
                          "apps/web/scene-config/python/scene_io.py"):
             if not (team / relative).is_file():
-                raise ValueError(f"当前仓库缺少模块：{relative}")
+                raise ValueError(f"团队模块目录缺少文件：{team / relative}")
         viewer = args.native_viewer.resolve() if args.native_viewer else prepare_viewer(ROOT)
         if not (viewer / "apps/web/prototype/index.html").is_file():
             raise ValueError(f"B 页面缺失：{viewer}")

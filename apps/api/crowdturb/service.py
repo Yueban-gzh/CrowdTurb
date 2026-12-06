@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 
+from jsonschema import Draft7Validator
+
 from .building_workbench import BUILDING_VERSION
+from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_orthogonal_lines
 from .store import Store
-from .workbench import initial_building, run_preview, _run_workbench_worker
+from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
 
 LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +49,7 @@ class AppService:
         self.model_path = model_path
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="crowdturb-run")
         self._recover_interrupted_runs()
+        self.store.interrupt_floorplan_parses(utc_now())
 
     def close(self) -> None:
         self.executor.shutdown(wait=True, cancel_futures=False)
@@ -60,6 +66,161 @@ class AppService:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         return initial_building(self.team_fixtures)
+
+    def upload_floorplan(self, floor: str, filename: str, original: bytes) -> dict:
+        if floor not in ("0", "1"):
+            raise ApiError(400, "invalid_floor", "请选择一楼或二楼。")
+        if not filename or len(filename) > 255 or any(ord(char) < 32 or char in "/\\" for char in filename):
+            raise ApiError(400, "invalid_filename", "平面图文件名无效。")
+        if len(original) > MAX_IMAGE_BYTES:
+            raise ApiError(413, "request_too_large", "平面图须不超过 8 MiB。")
+        try:
+            media_type, width, height = inspect_image(original)
+        except ValueError as error:
+            raise ApiError(422, "invalid_floorplan", str(error)) from error
+        image_id = uuid.uuid4().hex
+        metadata = {
+            "image_id": image_id,
+            "floor_index": int(floor),
+            "file_name": filename,
+            "media_type": media_type,
+            "width_px": width,
+            "height_px": height,
+            "size_bytes": len(original),
+            "image_sha256": sha256(original).hexdigest(),
+            "uploaded_at": utc_now(),
+            "original_url": f"/api/workbench/floorplans/{image_id}/original",
+        }
+        self.store.save_floorplan(metadata, original)
+        return metadata
+
+    def get_floorplan(self, image_id: str) -> tuple[dict, bytes]:
+        image = self.store.get_floorplan(image_id)
+        if image is None:
+            raise ApiError(404, "floorplan_not_found", "未找到该楼层原图。")
+        return image
+
+    def _floorplan_draft_validator(self):
+        if self.team_fixtures is None:
+            raise ApiError(503, "draft_contract_unavailable", "未配置 A 编辑器的识别草稿契约。")
+        path = self.team_fixtures / "apps/web/scene-config/schema/floorplan_draft.schema.json"
+        try:
+            schema = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ApiError(503, "draft_contract_unavailable", "当前 A 编辑器缺少可用的识别草稿契约。") from error
+        return Draft7Validator(schema)
+
+    def save_floorplan_draft(self, image_id: str, draft: dict) -> None:
+        image, _ = self.get_floorplan(image_id)
+        problem = next(self._floorplan_draft_validator().iter_errors(draft), None)
+        if problem is not None:
+            raise ApiError(422, "invalid_draft", f"草稿不符合 A 契约：{problem.message[:220]}")
+        source = draft["source"]
+        if (source["image_name"] != image["file_name"]
+                or source["image_width_px"] != image["width_px"]
+                or source["image_height_px"] != image["height_px"]
+                or source.get("image_sha256", image["image_sha256"]).lower() != image["image_sha256"]):
+            raise ApiError(422, "draft_image_mismatch", "草稿对应的原图与所选楼层原图不一致。")
+        ids = [item["id"] for item in draft["objects"]]
+        if len(ids) != len(set(ids)):
+            raise ApiError(422, "invalid_draft", "草稿中的对象 ID 必须唯一。")
+        draft = {**draft, "source": {**source, "image_sha256": image["image_sha256"]}}
+        self.store.save_floorplan_draft(image_id, draft)
+
+    def start_floorplan_parse(self, image_id: str) -> dict:
+        image, original = self.get_floorplan(image_id)
+        validator = self._floorplan_draft_validator()
+        now = utc_now()
+        job = {
+            "job_id": uuid.uuid4().hex, "image_id": image_id, "source": PARSER_VERSION,
+            "status": "queued", "created_at": now, "updated_at": now,
+        }
+        if not self.store.enqueue_floorplan_parse(job):
+            return self.store.get_floorplan_parse(image_id)
+        self.executor.submit(self._parse_floorplan, job, image, original, validator)
+        return job
+
+    def _parse_floorplan(self, job: dict, image: dict, original: bytes, validator) -> None:
+        job = {**job, "status": "running", "updated_at": utc_now()}
+        if not self.store.update_floorplan_parse(job, "queued"):
+            return
+        try:
+            draft = parse_orthogonal_lines(original, image)
+            validator.validate(draft)
+            job.update(status="succeeded", draft=draft)
+        except ValueError as error:
+            job.update(status="failed", error=str(error))
+        except Exception:
+            LOGGER.exception("Floorplan parser failed")
+            job.update(status="failed", error="解析失败，请尝试另一张图纸或手工绘制。")
+        job["updated_at"] = utc_now()
+        self.store.update_floorplan_parse(job, "running")
+
+    def confirm_building(self, scene: dict, *, source_run=None, source_candidate=None, saved_sources=None) -> dict:
+        if self.team_fixtures is None:
+            raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
+        if not isinstance(scene, dict) or scene.get("version") != BUILDING_VERSION:
+            raise ApiError(400, "invalid_scene", "请提供完整双层场景。")
+        floors = scene.get("floors")
+        if not isinstance(floors, list) or len(floors) != 2:
+            raise ApiError(422, "invalid_scene", "双层场景需包含一楼和二楼。")
+        for floor in floors:
+            meta = floor.get("meta") if isinstance(floor, dict) else None
+            if not isinstance(meta, dict):
+                raise ApiError(422, "invalid_scene", "楼层缺少有效的场景信息。")
+            plan = meta.get("floorplan")
+            if plan is not None and (not isinstance(plan, dict) or not plan.get("calibration")):
+                raise ApiError(422, "unconfirmed_scale", "请先完成楼层平面图的比例尺标定。")
+        try:
+            normalized = run_live_layout(self.team_fixtures, scene)["scene"]
+        except (ValueError, TimeoutError) as error:
+            raise ApiError(422, "invalid_scene", str(error)) from error
+        meta = scene.get("meta")
+        if isinstance(meta, dict) and isinstance(meta.get("name"), str) and meta["name"].strip():
+            normalized["meta"]["name"] = meta["name"]
+        normalized["floorplan_sources"] = self._floorplan_sources(scene) if saved_sources is None else saved_sources
+        if source_run is not None:
+            normalized["applied_from"] = {"run_id": source_run, "candidate_id": source_candidate}
+        return self.store.save_confirmed_building(normalized)
+
+    def apply_candidate(self, run_id: str, candidate_id: str) -> dict:
+        record, artifacts = self.get_preview(run_id)
+        scene = artifacts.get("editable_scenes", {}).get(candidate_id)
+        if record["status"] != "succeeded" or scene is None:
+            raise ApiError(409, "candidate_unavailable", "此方案没有可以应用的已评估场景。")
+        base_revision = record.get("confirmed_scene_revision")
+        original = self.store.get_confirmed_building(base_revision) if base_revision else None
+        return self.confirm_building(
+            scene, source_run=run_id, source_candidate=candidate_id,
+            saved_sources=original.get("floorplan_sources", []) if original else None,
+        )
+
+    def _floorplan_sources(self, scene: dict) -> list[dict]:
+        hashes = scene.get("floorplan_hashes")
+        if not isinstance(hashes, list) or len(hashes) != 2:
+            return []
+        sources = []
+        for index, (floor, digest) in enumerate(zip(scene["floors"], hashes)):
+            plan = floor["meta"].get("floorplan")
+            if not isinstance(digest, str) or len(digest) != 64 or not isinstance(plan, dict):
+                continue
+            image = self.store.find_floorplan(index, digest, plan.get("file_name"))
+            if image is None or any(image[key] != plan.get(key) for key in ("width_px", "height_px", "size_bytes")):
+                continue
+            imported = self.store.get_floorplan_draft(image["image_id"])
+            job = self.store.get_floorplan_parse(image["image_id"])
+            if job and job["status"] != "succeeded":
+                job = None
+            sources.append({"image": image, "available_drafts": {"imported": imported, "detected": job}})
+        return sources
+
+    def get_confirmed_building(self, revision: int) -> dict:
+        if not 1 <= revision <= 2**63 - 1:
+            raise ApiError(404, "building_not_found", "未找到该双层场景版本。")
+        building = self.store.get_confirmed_building(revision)
+        if building is None:
+            raise ApiError(404, "building_not_found", "未找到该双层场景版本。")
+        return building
 
     def validate_scene(self, scene):
         if self.team_fixtures is None:
@@ -96,15 +257,27 @@ class AppService:
             "views": [],
             "optimization": optimization,
         }
+        revision = meta.get("revision")
+        if type(revision) is int and 1 <= revision <= 2**63 - 1:
+            confirmed = self.store.get_confirmed_building(revision)
+            if confirmed and all(confirmed[key] == scene.get(key) for key in ("floors", "stair")):
+                record["confirmed_scene_revision"] = revision
+                record["floorplan_images"] = [item["image"] for item in confirmed.get("floorplan_sources", [])]
         self.store.save_run(record, {"scene": scene, "views": {}})
         self.executor.submit(self._run_preview, record, scene)
         return record
 
     def _run_preview(self, queued: dict, scene: dict) -> None:
-        record = {**queued, "status": "running", "updated_at": utc_now()}
+        record = {**queued, "status": "running", "updated_at": utc_now(), "progress": {"stage": "preparing"}}
         self.store.update_run(record)
+
+        def save_progress(progress):
+            record.update(progress=progress, updated_at=utc_now())
+            self.store.update_run(record)
+
         try:
-            preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"))
+            preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"),
+                                  on_progress=save_progress)
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
                 **record,
@@ -118,10 +291,13 @@ class AppService:
                 "scene_revision": baseline["scene_revision"],
                 "input_hash": baseline["input_hash"],
                 "views": list(preview["views"]),
+                "applicable_candidates": list(preview["editable_scenes"]),
                 "comparison": preview["comparison"],
                 "problems": preview["problems"],
             }
-            self.store.update_run(completed, {"scene": preview["scene"], "views": preview["views"]})
+            self.store.update_run(completed, {
+                "scene": preview["scene"], "views": preview["views"], "editable_scenes": preview["editable_scenes"],
+            })
         except ValueError as error:
             self._fail_preview(record, "preview_failed", str(error))
         except TimeoutError:

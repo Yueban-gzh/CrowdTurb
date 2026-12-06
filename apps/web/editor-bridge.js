@@ -18,7 +18,7 @@ toolRail.append(toolSeg, checkButton);
 // Keep A's file controls reachable; these operate on the selected floor only.
 for (const id of ["btnSave", "btnLoad", "btnReset"]) toolRail.append(document.getElementById(id));
 editorMain.insertBefore(toolRail, editorMain.firstElementChild);
-editorToolbar.remove();
+if (!document.getElementById("imageIn")) editorToolbar.remove();
 const selectionBox = document.getElementById("selBox");
 const geometryHeading = document.getElementById("geoBox").previousElementSibling;
 geometryHeading.before(selectionBox.previousElementSibling, selectionBox);
@@ -51,6 +51,20 @@ const legend = document.querySelector(".legend");
 if (layers && legend) {
   layers.classList.add("legend-layers");
   legend.append(layers);
+}
+if (legend) {
+  const legendGroup = document.createElement("details");
+  legendGroup.className = "map-legend-menu";
+  const legendSummary = document.createElement("summary");
+  legendSummary.textContent = "图例与图层";
+  legend.before(legendGroup);
+  legendGroup.append(legendSummary, legend);
+}
+const panButton = document.getElementById("panView");
+if (panButton) {
+  panButton.textContent = "平移";
+  panButton.title = "切换平移模式，按住鼠标左键拖动画面";
+  panButton.setAttribute("aria-label", "平移地图");
 }
 
 const rangeNotice = document.createElement("p");
@@ -106,7 +120,29 @@ new ResizeObserver(([entry]) => {
   }
 }).observe(canvasWrap);
 
-window.addEventListener("message", (event) => {
+let loadedFloorplan;
+let loadedFloorplanHash;
+let lastImageSource;
+let lastImageHash;
+
+async function originalFloorplanHash() {
+  const plan = typeof floorplanMeta === "function" ? floorplanMeta() : null;
+  if (!plan) return null;
+  if (plan === loadedFloorplan && loadedFloorplanHash) return loadedFloorplanHash;
+  const src = typeof floorplanImage === "undefined" ? null : floorplanImage?.src;
+  if (!src?.startsWith("data:") || !crypto.subtle) return null;
+  if (src !== lastImageSource) {
+    const data = atob(src.slice(src.indexOf(",") + 1));
+    if (data.length !== plan.size_bytes) return null;
+    const bytes = Uint8Array.from(data, char => char.charCodeAt(0));
+    lastImageSource = src;
+    lastImageHash = crypto.subtle.digest("SHA-256", bytes).then(hash =>
+      Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""));
+  }
+  return lastImageHash;
+}
+
+window.addEventListener("message", async (event) => {
   if (event.origin !== location.origin || event.source !== window.parent) return;
   if (event.data?.type === "crowdturb:load-scene") {
     rangeAdjustments.clear();
@@ -118,6 +154,8 @@ window.addEventListener("message", (event) => {
     fitView();
     refreshAll();
     runCheck();
+    loadedFloorplan = typeof floorplanMeta === "function" ? floorplanMeta() : null;
+    loadedFloorplanHash = event.data.floorplanHash;
   } else if (event.data?.type === "crowdturb:request-scene") {
     refreshVariableParameters();
     const snapshot = structuredClone(scene);
@@ -125,7 +163,8 @@ window.addEventListener("message", (event) => {
       snapshot.meta.parent_revision = snapshot.meta.revision;
       snapshot.meta.revision += 1;
     }
-    window.parent.postMessage({type: "crowdturb:scene", scene: snapshot}, location.origin);
+    const floorplanHash = await originalFloorplanHash().catch(() => null);
+    window.parent.postMessage({type: "crowdturb:scene", scene: snapshot, floorplanHash}, location.origin);
   }
 });
 

@@ -9,8 +9,9 @@ import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
+from .floorplans import MAX_IMAGE_BYTES
 from .live_workbench import LiveWorkbench
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
@@ -18,6 +19,8 @@ from .team_assets import B_FILES, embedded_policy
 WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
+# Each floor can carry A's compressed preview in base64.
+MAX_BUILDING_BODY_BYTES = 4 * 1024 * 1024
 STATIC_FILES = {
     "/": ("landing.html", "text/html; charset=utf-8"),
     "/index.html": ("landing.html", "text/html; charset=utf-8"),
@@ -29,6 +32,7 @@ STATIC_FILES = {
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+    "/workbench-floorplans.js": ("workbench-floorplans.js", "text/javascript; charset=utf-8"),
     "/workbench-files.js": ("workbench-files.js", "text/javascript; charset=utf-8"),
     "/workbench-optimization.js": ("workbench-optimization.js", "text/javascript; charset=utf-8"),
     "/workbench-entry.js": ("workbench-entry.js", "text/javascript; charset=utf-8"),
@@ -69,7 +73,8 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
         def _dispatch(self, method: str) -> None:
             try:
-                path = urlsplit(self.path).path
+                url = urlsplit(self.path)
+                path = url.path
                 if method == "GET" and path.startswith(("/editor/", "/viewer/")):
                     self._team_asset(path)
                     return
@@ -81,7 +86,28 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return
                 if not path.startswith("/api/"):
                     raise ApiError(404, "not_found", "请求的页面或接口不存在。")
-                payload = self._json_body() if method == "POST" else None
+                floorplans = "/api/workbench/floorplans"
+                if path == floorplans and method == "POST":
+                    query = parse_qs(url.query)
+                    image = service.upload_floorplan(
+                        query.get("floor", [""])[0], query.get("filename", [""])[0],
+                        self._read_body(MAX_IMAGE_BYTES, "平面图须不超过 8 MiB。"),
+                    )
+                    self._json(HTTPStatus.CREATED, {"image": image})
+                    return
+                if path == floorplans and method == "GET":
+                    self._json(HTTPStatus.OK, {"images": service.store.latest_floorplans()})
+                    return
+                if method == "GET" and path.startswith(floorplans + "/") and path.endswith("/original"):
+                    image_id = path[len(floorplans) + 1:-len("/original")]
+                    image, original = service.get_floorplan(image_id)
+                    self._send_bytes(HTTPStatus.OK, original, image["media_type"])
+                    return
+                building_request = path.rstrip("/") in {
+                    "/api/workbench/scene/confirmed", "/api/workbench/scene/validate",
+                    "/api/workbench/runs", "/api/workbench/live",
+                } or (path.startswith("/api/workbench/live/") and path.endswith("/layout"))
+                payload = self._json_body(building_request) if method == "POST" else None
                 data, status = self._api(method, path, payload)
                 self._json(status, data)
             except ApiError as exc:
@@ -104,6 +130,30 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if parts == ["api", "workbench", "scene"] and method == "GET":
                 return {"building": service.get_workbench_scene(), "source": "stddn"}, HTTPStatus.OK
 
+            if parts == ["api", "workbench", "scene", "confirmed"]:
+                if method == "POST":
+                    return {"building": service.confirm_building(payload.get("scene"))}, HTTPStatus.CREATED
+                return {"building": service.store.latest_confirmed_building()}, HTTPStatus.OK
+
+            if method == "GET" and parts[:4] == ["api", "workbench", "scene", "confirmed"] and len(parts) == 5:
+                revision = parts[4]
+                if not revision.isascii() or not revision.isdecimal() or len(revision) > 19:
+                    raise ApiError(404, "building_not_found", "未找到该双层场景版本。")
+                return {"building": service.get_confirmed_building(int(revision))}, HTTPStatus.OK
+
+            if len(parts) == 5 and parts[:3] == ["api", "workbench", "floorplans"] and parts[4] == "draft":
+                if method == "POST":
+                    service.save_floorplan_draft(parts[3], payload)
+                    return {"source": "imported"}, HTTPStatus.CREATED
+                draft = service.store.get_floorplan_draft(parts[3])
+                if draft is None:
+                    raise ApiError(404, "draft_not_found", "这张原图没有已保存的识别草稿。")
+                return {"source": "imported", "draft": draft}, HTTPStatus.OK
+
+            if len(parts) == 5 and parts[:3] == ["api", "workbench", "floorplans"] and parts[4] == "parse":
+                if method == "POST":
+                    return {"job": service.start_floorplan_parse(parts[3])}, HTTPStatus.ACCEPTED
+                return {"job": service.store.get_floorplan_parse(parts[3])}, HTTPStatus.OK
             if parts == ["api", "workbench", "scene", "validate"] and method == "POST":
                 return service.validate_scene(payload.get("scene")), HTTPStatus.OK
 
@@ -111,6 +161,10 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 if method == "POST":
                     return {"run": service.create_preview(payload.get("scene"), payload.get("optimization"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
+
+            if (method == "POST" and len(parts) == 7 and parts[:3] == ["api", "workbench", "runs"]
+                    and parts[4] == "views" and parts[6] == "apply"):
+                return {"building": service.apply_candidate(parts[3], parts[5])}, HTTPStatus.CREATED
 
             if parts[:3] == ["api", "workbench", "live"]:
                 if method == "POST" and len(parts) == 3:
@@ -159,15 +213,22 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 raise ApiError(405, "method_not_allowed", "不支持该 HTTP 方法。")
             raise ApiError(404, "not_found", "请求的接口不存在。")
 
-        def _json_body(self) -> dict:
+        def _read_body(self, limit: int, size_error: str) -> bytes:
             length_text = self.headers.get("Content-Length", "0")
             try:
                 length = int(length_text)
             except ValueError as exc:
                 raise ApiError(400, "invalid_content_length", "Content-Length 无效。") from exc
-            if length < 0 or length > MAX_BODY_BYTES:
-                raise ApiError(413, "request_too_large", "请求体超过 2 MiB 限制。")
+            if length < 0 or length > limit:
+                raise ApiError(413, "request_too_large", size_error)
             raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ApiError(400, "incomplete_body", "请求体接收不完整。")
+            return raw
+
+        def _json_body(self, building_request: bool = False) -> dict:
+            limit = MAX_BUILDING_BODY_BYTES if building_request else MAX_BODY_BYTES
+            raw = self._read_body(limit, f"请求体超过 {limit // (1024 * 1024)} MiB 限制。")
             try:
                 payload = json.loads(raw.decode("utf-8"), parse_constant=_reject_nonfinite)
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:

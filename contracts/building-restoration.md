@@ -22,6 +22,10 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 
 ## 产物与显示
 
+### 运行进度
+
+轮询 `GET /api/workbench/runs/{run}` 时，评估运行可以返回可选的 `run.progress`。阶段依次为 `preparing`、`baseline`、`planning`、`candidates`、`comparing` 和 `complete`。候选阶段提供当前候选 ID、实际已开始的求解次数、求解次数上限，以及每个候选的状态和原因。基准求解不占候选次数。求解完成的候选仍需通过可比性检查，最终结果以 `run.comparison` 为准。刷新后可以读取已持久化的最新进度。旧记录可以没有 `progress`。
+
 编辑场景保存在运行快照；每个方案的清单提供实际计算几何、C 轨迹、D 分析及按需 D 聚合场。清单记录该方案的 input_hash、场景引用与模型哈希，不能用基准哈希标记候选。
 
 `GET /api/workbench/runs/{run}/views/{view}/field` 使用保存轨迹和分析阈值按 D 的 cell 方法生成 derived-field 0.3.0，不在数据库里重复存大数组；读取不触发仿真。B 默认仍从轨迹生成显示热力，可显式加载 field 复核；显示平滑/降采样不替代 D 指标。加载器核对几何、轨迹、分析和可选 field 的 input_hash 与 derived_from。实时会话仍是持续入场模式，不套用固定人群推荐。

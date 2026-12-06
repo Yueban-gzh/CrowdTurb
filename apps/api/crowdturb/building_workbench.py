@@ -90,14 +90,55 @@ def _layout(floors, stair, widths):
     }
 
 
+def _validate_building_routes(floors, rasters, layout):
+    from scene_io import _reachable, validate
+
+    lower, upper = rasters
+    stair = layout["building"]["stair"]
+    dx = layout["grid"]["dx"]
+    columns = range(round(stair["left_m"] / dx), round(stair["right_m"] / dx))
+    upper_row = math.floor(stair["upper_y_m"] / dx)
+    stair_cells = [(column, upper_row) for column in columns]
+    # Run A's geometry and crowd checks with the real upper-floor destination.
+    # Keep the original raster intact so stair targets are never exported as exits.
+    upper_validation = {**upper, "exit_cells": {"楼梯": stair_cells}, "exit_blocked_by_facility": {}}
+    problems = []
+    for label, floor, raster in (("一楼", floors[0], lower), ("二楼", floors[1], upper_validation)):
+        results = validate(floor, raster)
+        errors = [
+            item["msg"].replace("出口", "楼梯") if label == "二楼" and "人群区" in item["msg"] else item["msg"]
+            for item in results if item["level"] == "error"
+        ]
+        if errors:
+            raise ValueError(f"{label}场景校验失败：" + "；".join(errors))
+        problems.extend(results)
+    lower_exits = [cell for cells in lower["exit_cells"].values() for cell in cells]
+    reachable = _reachable(lower["walkable"], lower_exits)
+    lower_row = math.floor(stair["lower_y_m"] / dx)
+    if not all(reachable[lower_row, column] for column in columns):
+        raise ValueError("一楼楼梯平台无法到达外部出口，请检查楼梯与出口之间的通路。")
+    return problems
+
+
+def prepare_building_layout(scene, load_layout):
+    floors = scene.get("floors")
+    if not isinstance(floors, list) or len(floors) != 2:
+        raise ValueError("双层场景需要一楼和二楼两个布局。")
+    normalized, rasters = zip(*(load_layout(floor) for floor in floors))
+    widths = {item["id"]: item["width"] for item in normalized[0]["exits"]}
+    layout = _layout(rasters, scene.get("stair"), widths)
+    problems = _validate_building_routes(normalized, rasters, layout)
+    return normalized, rasters, layout, problems
+
+
 def prepare_building(scene, load_layout):
     if not isinstance(scene, dict) or scene.get("version") != BUILDING_VERSION:
         raise ValueError("工作台只支持完整双层场景。")
     floors = scene.get("floors")
     if not isinstance(floors, list) or len(floors) != 2:
         raise ValueError("双层场景需要一楼和二楼两个布局。")
-    loaded = [load_layout(floor) for floor in floors]
-    normalized = {**deepcopy(scene), "floors": [item[0] for item in loaded]}
+    loaded, rasters, layout, problems = prepare_building_layout(scene, load_layout)
+    normalized = {**deepcopy(scene), "floors": list(loaded)}
     meta = normalized.setdefault("meta", {})
     if not isinstance(meta, dict):
         raise ValueError("双层场景 meta 必须是对象。")
@@ -106,13 +147,10 @@ def prepare_building(scene, load_layout):
     if (not isinstance(meta["name"], str) or not meta["name"].strip()
             or type(meta["revision"]) is not int or meta["revision"] < 1):
         raise ValueError("场景名称须非空，修订号须为正整数。")
-    rasters = [item[1] for item in loaded]
-    widths = {item["id"]: item["width"] for item in normalized["floors"][0]["exits"]}
-    layout = _layout(rasters, normalized.get("stair"), widths)
-    return normalized, rasters, layout, [p for item in loaded for p in item[2]]
+    return normalized, rasters, layout, problems
 
 
-def build_building_preview(scene, load_layout, simulate, optimization=None):
+def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None):
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
 
@@ -160,16 +198,44 @@ def build_building_preview(scene, load_layout, simulate, optimization=None):
                   "provenance": {"input_hash": input_hash, "mask_hash": mask_hash}}
         return {"scene": bundle, "trajectory": trajectory, "analysis": analysis}
 
-    views = {"baseline": artifacts(scene, rasters, baseline, "baseline")}
-    plans = building_candidates(scene, options)
-    seen = {identity(baseline, rasters)[1]}
+    views = {}
+    plans = []
     attempts = 0
+
+    def report(stage, active_candidate=None):
+        if on_progress is None:
+            return
+        candidates = []
+        for plan in plans:
+            candidate_id = plan["candidate_id"]
+            state = plan["status"]
+            if candidate_id == active_candidate:
+                state = "running"
+            elif state == "pending":
+                if candidate_id in views:
+                    state = "evaluated"
+                elif plan.get("reasons"):
+                    state = "not_evaluated"
+            candidates.append({"candidate_id": candidate_id, "status": state, "reasons": plan.get("reasons", [])})
+        on_progress({
+            "stage": stage, "active_candidate": active_candidate, "attempts": attempts,
+            "max_runs": options["max_runs"], "candidates": candidates,
+        })
+
+    report("baseline")
+    views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
+    report("planning")
+    editable_scenes = {}
+    plans = building_candidates(scene, options)
+    report("candidates")
+    seen = {identity(baseline, rasters)[1]}
     for plan in plans:
         if plan["status"] != "pending":
             continue
         exceeded = over_budget(plan, options)
         if exceeded:
             plan.update(status="over_budget", reasons=["超出修改预算：" + ", ".join(exceeded)])
+            report("candidates")
             continue
         try:
             raw, candidate_rasters, candidate_layout, _ = prepare_building(plan["scene"], load_layout)
@@ -182,8 +248,18 @@ def build_building_preview(scene, load_layout, simulate, optimization=None):
                 plan["reasons"] = ["达到候选实际运行次数，尚未评价。"]
                 continue
             attempts += 1
+            report("candidates", plan["candidate_id"])
             views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
+            editable_scenes[plan["candidate_id"]] = raw
         except (RuntimeError, ValueError, ValidationError) as error:
             plan.update(status="failed", reasons=[str(error)])
+        finally:
+            report("candidates")
+    report("comparing")
     comparison = compare_building(views, plans, options, threshold, basis)
-    return {"scene": scene, "views": views, "comparison": comparison, "problems": problems}
+    plans = comparison["candidates"]
+    report("complete")
+    applied = {row["candidate_id"]: editable_scenes[row["candidate_id"]]
+               for row in comparison["candidates"] if row.get("metrics") is not None}
+    return {"scene": scene, "views": views, "editable_scenes": applied,
+            "comparison": comparison, "problems": problems}
