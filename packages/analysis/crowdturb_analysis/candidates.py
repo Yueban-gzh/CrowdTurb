@@ -7,7 +7,9 @@ from pathlib import Path
 import sys
 
 SCENE_LIB = Path(__file__).resolve().parents[3] / "apps/web/scene-config/python"
-sys.path.insert(0, str(SCENE_LIB))
+# The standalone analysis CLI uses the bundled editor as a fallback.
+# The workbench may already have selected a different A checkout.
+sys.path.append(str(SCENE_LIB))
 from layout_eval import evaluate_candidates
 from scene_io import validate, variable_parameters
 

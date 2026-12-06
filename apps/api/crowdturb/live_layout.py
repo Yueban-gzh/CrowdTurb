@@ -2,7 +2,7 @@
 
 import math
 
-from .building_workbench import BUILDING_VERSION, _layout
+from .building_workbench import BUILDING_VERSION, prepare_building_layout
 from .simulation_input import initial_agents
 
 
@@ -27,10 +27,7 @@ def prepare_live_layout(raw, load_layout):
 
     if raw.get("version") != BUILDING_VERSION:
         raise ValueError("实时仿真只支持双层场景。")
-    inputs = raw.get("floors")
-    if not isinstance(inputs, list) or len(inputs) != 2:
-        raise ValueError("实时仿真需要一楼和二楼两份布局。")
-    floors, rasters, _ = zip(*(load_layout(item) for item in inputs))
+    floors, rasters, layout, _ = prepare_building_layout(raw, load_layout)
     lower = rasters[0]
     resolution = float(lower["res"])
     speed = float(floors[0]["params"]["walk_speed"])
@@ -44,7 +41,6 @@ def prepare_live_layout(raw, load_layout):
                  "cells": [[x, y + row_offset] for x, y in cells]}
                 for key, cells in sorted(rasters[level]["exit_cells"].items())]
 
-    layout = _layout(rasters, raw.get("stair"), widths[0])
     building = layout["building"]
     offsets = [floor["row"] for floor in building["floors"]]
     stair = building["stair"]

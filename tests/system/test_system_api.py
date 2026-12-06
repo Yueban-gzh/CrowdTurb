@@ -9,11 +9,14 @@ import tempfile
 import threading
 import time
 import unittest
+from io import BytesIO
 from unittest.mock import patch
 from uuid import UUID
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -83,6 +86,140 @@ def dummy_model(directory: Path) -> Path:
 
 
 class ShellTests(unittest.TestCase):
+    def test_confirmed_building_survives_a_restart_and_failed_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "buildings.sqlite3"
+            model = dummy_model(Path(directory))
+            endpoint = "/api/workbench/scene/confirmed"
+            api = ApiServerHarness(database, model)
+            try:
+                scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                scene["floors"][1]["exits"] = []
+                scene["floors"][1]["variable_parameters"] = []
+                scene["stair"]["width_m"] = 2.5
+                status, result = api.request("POST", endpoint, {"scene": scene})
+                self.assertEqual(status, 201, result)
+                saved = result["building"]
+                self.assertEqual(saved["meta"]["revision"], 1)
+                run_endpoint = "/api/workbench/runs"
+                accepted, run = api.request("POST", run_endpoint, {"scene": saved})
+                self.assertEqual(accepted, 202)
+                self.assertEqual(run["run"]["confirmed_scene_revision"], 1)
+                changed = {**saved, "stair": {**saved["stair"], "width_m": 3}}
+                accepted, run = api.request("POST", run_endpoint, {"scene": changed})
+                self.assertEqual(accepted, 202)
+                self.assertNotIn("confirmed_scene_revision", run["run"])
+                scene["floors"][1]["geometry"]["walls"] = [[0, 13.75, 30, 13.75]]
+                status, failure = api.request("POST", endpoint, {"scene": scene})
+                self.assertEqual(status, 422, failure)
+                self.assertIn("无法到达任何楼梯", failure["error"]["message"])
+                scene["floors"][1]["geometry"]["walls"] = []
+                scene["stair"]["width_m"] = 99
+                self.assertEqual(api.request("POST", endpoint, {"scene": scene})[0], 422)
+                scene["stair"]["width_m"] = 2.5
+                scene["floors"][0]["exits"] = []
+                scene["floors"][0]["variable_parameters"] = []
+                status, failure = api.request("POST", endpoint, {"scene": scene})
+                self.assertEqual(status, 422)
+                self.assertIn("一楼", failure["error"]["message"])
+            finally:
+                api.close()
+            restarted = ApiServerHarness(database, model)
+            try:
+                self.assertEqual(restarted.request("GET", endpoint), (200, {"building": saved}))
+                self.assertEqual(restarted.request("GET", endpoint + "/1"), (200, {"building": saved}))
+            finally:
+                restarted.close()
+
+    def test_floorplan_upload_persists_original_by_floor_and_preserves_it_on_rejection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "floorplans.sqlite3"
+            model = dummy_model(Path(directory))
+            endpoint = "/api/workbench/floorplans"
+            original = BytesIO()
+            with Image.new("RGB", (1200, 600), "white") as image:
+                draw = ImageDraw.Draw(image)
+                draw.line((100, 150, 1000, 150), fill="black", width=7)
+                draw.line((115, 200, 115, 500), fill="black", width=7)
+                image.save(original, "PNG")
+            content = original.getvalue()
+            api = ApiServerHarness(database, model)
+            try:
+                url = api.url + endpoint + "?floor=1&filename=upper.png"
+                with urlopen(Request(url, data=content, method="POST"), timeout=5) as response:
+                    self.assertEqual(response.status, 201)
+                    record = json.load(response)["image"]
+                self.assertEqual(record["floor_index"], 1)
+                self.assertEqual((record["width_px"], record["height_px"]), (1200, 600))
+                if (TEAM / "apps/web/scene-config/schema/floorplan_draft.schema.json").is_file():
+                    draft = {
+                        "format": "crowdturb.floorplan-draft.v1", "objects": [],
+                        "source": {"image_name": "upper.png", "image_width_px": 1200, "image_height_px": 600},
+                    }
+                    draft_endpoint = endpoint + "/" + record["image_id"] + "/draft"
+                    self.assertEqual(api.request("POST", draft_endpoint, draft)[0], 201)
+                    draft["source"]["image_width_px"] = 1201
+                    self.assertEqual(api.request("POST", draft_endpoint, draft)[0], 422)
+                    status, result = api.request("GET", draft_endpoint)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(result["source"], "imported")
+                    self.assertEqual(result["draft"]["source"]["image_sha256"], record["image_sha256"])
+                    parse_endpoint = endpoint + "/" + record["image_id"] + "/parse"
+                    status, result = api.request("POST", parse_endpoint, {})
+                    self.assertEqual(status, 202, result)
+                    self.assertEqual(result["job"]["status"], "queued")
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        job = api.request("GET", parse_endpoint)[1]["job"]
+                        if job["status"] not in ("queued", "running"):
+                            break
+                        time.sleep(0.05)
+                    self.assertEqual(job["status"], "succeeded", job)
+                    walls = job["draft"]["objects"]
+                    self.assertEqual(len(walls), 2)
+                    self.assertTrue(all(w["type"] == "wall" and w["needs_review"] for w in walls))
+                    self.assertAlmostEqual(walls[0]["points"][0][1], 150, delta=1)
+                    self.assertAlmostEqual(walls[1]["points"][0][0], 115, delta=1)
+                    self.assertEqual(api.request("GET", draft_endpoint)[1]["draft"]["objects"], [])
+                    scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                    scene["floorplan_hashes"] = [None, record["image_sha256"]]
+                    scene["floors"][1]["meta"]["floorplan"] = {
+                        "format": "crowdturb.floorplan-image.v1",
+                        **{key: record[key] for key in ("file_name", "width_px", "height_px", "size_bytes", "media_type")},
+                        "calibration": {
+                            "point_a_px": [10, 500], "point_b_px": [410, 500],
+                            "real_distance_m": 10, "pixels_per_meter": 40, "origin_px": [0, 600],
+                            "rotation_deg": 0, "width_px": 1200, "height_px": 600,
+                        },
+                    }
+                    confirmed_endpoint = "/api/workbench/scene/confirmed"
+                    status, result = api.request("POST", confirmed_endpoint, {"scene": scene})
+                    self.assertEqual(status, 201, result)
+                    snapshot = result["building"]["floorplan_sources"][0]
+                    self.assertEqual(snapshot["image"], record)
+                    self.assertEqual(snapshot["available_drafts"]["detected"], job)
+                    draft["source"]["image_width_px"] = 1200
+                    draft["notes"] = ["Replacement draft after this revision was confirmed."]
+                    self.assertEqual(api.request("POST", draft_endpoint, draft)[0], 201)
+                    historical = api.request("GET", confirmed_endpoint + "/1")[1]["building"]
+                    self.assertEqual(historical["floorplan_sources"], [snapshot])
+                with self.assertRaises(HTTPError) as rejected:
+                    urlopen(Request(url, data=b"not a plan", method="POST"), timeout=5)
+                with rejected.exception as error:
+                    self.assertEqual(error.code, 422)
+            finally:
+                api.close()
+            restarted = ApiServerHarness(database, model)
+            try:
+                self.assertEqual(restarted.request("GET", endpoint), (200, {"images": [record]}))
+                if (TEAM / "apps/web/scene-config/schema/floorplan_draft.schema.json").is_file():
+                    self.assertEqual(restarted.request("GET", parse_endpoint)[1]["job"], job)
+                with urlopen(restarted.url + record["original_url"], timeout=5) as response:
+                    self.assertEqual(response.headers.get_content_type(), "image/png")
+                    self.assertEqual(response.read(), content)
+            finally:
+                restarted.close()
+
     def test_old_double_floor_run_has_saved_width_and_no_lazy_field_without_team(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy.sqlite3"
@@ -279,6 +416,23 @@ class OnnxWorkbenchTests(unittest.TestCase):
                     if view != "baseline":
                         self.assertNotEqual(trajectory["walkable"], baseline["walkable"])
                 self.assertEqual(run["comparison"]["policy"]["parameter"], options["parameter"])
+                chosen = next(item for item in run["comparison"]["candidates"]
+                              if item["candidate_id"] in run["applicable_candidates"])
+                status, applied = api.request("POST", prefix + chosen["candidate_id"] + "/apply", {})
+                self.assertEqual(status, 201, applied)
+                version = applied["building"]
+                self.assertEqual(version["applied_from"], {
+                    "run_id": run["run_id"], "candidate_id": chosen["candidate_id"],
+                })
+                change = chosen["changes"][0]
+                passage = next(item for item in version["floors"][0]["geometry"]["passages"]
+                               if item["id"] == change["passage_id"])
+                self.assertEqual(passage["width"], change["width"])
+                saved_path = f"/api/workbench/scene/confirmed/{version['meta']['revision']}"
+                self.assertEqual(api.request("GET", saved_path), (200, applied))
+                self.assertEqual(api.request("POST", prefix + "baseline/apply", {})[0], 409)
+                historical = api.request("GET", f"/api/workbench/runs/{run['run_id']}")[1]["scene"]
+                self.assertEqual(historical["floors"][0]["geometry"]["passages"][0]["width"], 4.0)
             finally:
                 api.close()
 
@@ -288,10 +442,32 @@ class OnnxWorkbenchTests(unittest.TestCase):
             try:
                 _, configuration = api.request("GET", "/api/workbench/scene")
                 building = configuration["building"]
-                status, payload = api.request("POST", "/api/workbench/runs", {"scene": building})
-                self.assertEqual(status, 202, payload)
-                run = api.wait_for_run(payload["run"]["run_id"])
+                building["floors"][1]["exits"] = []
+                building["floors"][1]["variable_parameters"] = []
+                building["stair"]["width_m"] = 2.5
+                options = {"max_runs": 2, "limits": {"exit_expansion_m": 1, "passage_added_area_m2": 8,
+                           "facility_move_m": 14, "facility_rotation_deg": 0, "stair_expansion_m": 0}}
+                store = api.server.service.store
+                update = store.update_run
+                progress = []
+
+                def capture(record, artifacts=None):
+                    progress.append(record.get("progress"))
+                    update(record, artifacts)
+
+                with patch.object(store, "update_run", side_effect=capture):
+                    status, payload = api.request("POST", "/api/workbench/runs", {"scene": building, "optimization": options})
+                    self.assertEqual(status, 202, payload)
+                    run = api.wait_for_run(payload["run"]["run_id"])
                 self.assertEqual(run["status"], "succeeded", run)
+                stages = [item["stage"] for item in progress if item]
+                self.assertEqual(stages[:3], ["preparing", "baseline", "planning"])
+                self.assertIn("comparing", stages)
+                started = [item["active_candidate"] for item in progress if item and item.get("active_candidate")]
+                self.assertEqual(len(started), 2)
+                self.assertEqual(run["progress"]["stage"], "complete")
+                self.assertEqual(run["progress"]["attempts"], 2)
+                self.assertIn("over_budget", [item["status"] for item in run["progress"]["candidates"]])
                 self.assertEqual(run["source"], "stddn")
                 self.assertEqual(len(run["model_sha256"]), 64)
                 self.assertIn("baseline", run["views"])
@@ -315,6 +491,8 @@ class OnnxWorkbenchTests(unittest.TestCase):
             api = ApiServerHarness(Path(directory) / "destinations.sqlite3", MODEL_PATH)
             try:
                 _, configuration = api.request("GET", "/api/workbench/scene")
+                configuration["building"]["floors"][1]["exits"] = []
+                configuration["building"]["floors"][1]["variable_parameters"] = []
                 # A random four-person sample need not contain two distinct labels.
                 # Fix the route-allocation seed so this diversity regression is repeatable.
                 with patch("apps.api.crowdturb.live_workbench.uuid4", return_value=UUID(int=0)):

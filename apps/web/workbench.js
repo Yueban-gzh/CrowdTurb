@@ -1,6 +1,7 @@
 "use strict";
 
 import { requestLiveWorkbench } from "./workbench-api.js";
+import { installFloorplans } from "./workbench-floorplans.js";
 import { installSceneFiles } from "./workbench-files.js";
 import { showOptimization, readOptimization } from "./workbench-optimization.js";
 import { createCity } from "./workbench-city.js";
@@ -641,6 +642,12 @@ function showCandidates(run) {
       compare.textContent = "同屏对比";
       compare.addEventListener("click", () => openPairedComparison(candidate.candidate_id, compare));
       actions.append(compare);
+      if (run.applicable_candidates?.includes(candidate.candidate_id)) {
+        const apply = document.createElement("button");
+        apply.textContent = "应用为新版本";
+        apply.addEventListener("click", () => applyEvaluatedCandidate(run.run_id, candidate.candidate_id));
+        actions.append(apply);
+      }
       item.append(actions);
     }
     return item;
@@ -679,6 +686,7 @@ function showRun(run, {loadView = true, quiet = false} = {}) {
   viewer.title = "B 三维回放与热力";
   byId("replay-choice").hidden = !loadView;
   currentRun = run;
+  assessmentNotice("succeeded", "评估成功", "结果已保存，可以查看方案比较或回放。");
   replayPose = undefined;
   showSource();
   showScene(currentScene);
@@ -877,6 +885,12 @@ function selectArchiveRun(run) {
   actionNote.className = "archive-action-note";
   actionNote.textContent = "从城市总览进入舞台或比较，查看这次运行的回放。";
   actions.append(home, actionNote);
+  if (run.confirmed_scene_revision) {
+    const reopen = document.createElement("a");
+    reopen.href = `${location.pathname}?building=${run.confirmed_scene_revision}`;
+    reopen.textContent = `打开确认场景版本 ${run.confirmed_scene_revision}`;
+    actions.append(reopen);
+  }
   const tech = document.createElement("details");
   tech.className = "archive-tech";
   const techSummary = document.createElement("summary");
@@ -896,7 +910,27 @@ function selectArchiveRun(run) {
     dd.textContent = value;
     techList.append(dt, dd);
   }
-  tech.append(techSummary, techList);
+  if (run.confirmed_scene_revision) {
+    const row = document.createElement("p");
+    const link = document.createElement("a");
+    link.href = `${base}/scene/confirmed/${run.confirmed_scene_revision}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = `确认场景版本 ${run.confirmed_scene_revision}（含草稿快照）`;
+    row.append(link);
+    tech.append(row);
+  }
+  for (const image of run.floorplan_images || []) {
+    const row = document.createElement("p");
+    const link = document.createElement("a");
+    link.href = image.original_url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = `${image.floor_index === 0 ? "一楼" : "二楼"}原图 · ${image.file_name}`;
+    row.append(link);
+    tech.append(row);
+  }
+  tech.prepend(techSummary, techList);
   detail.replaceChildren(eyebrow, title, facts, summary, preview, metrics, actions, tech);
   api(`/runs/${encodeURIComponent(run.run_id)}`).then((data) => {
     if (archiveSelection !== run.run_id) return;
@@ -1165,6 +1199,8 @@ function setBusy(value) {
   busy = value;
   const activeEditors = [editor, upperEditor];
   runButton.disabled = busy || activeEditors.some(frame => !readyEditors.has(frame));
+  byId("confirm-building").disabled = runButton.disabled;
+  byId("floorplan-upload").inert = busy;
   liveButton.disabled = runButton.disabled;
   viewLiveButton.disabled = runButton.disabled;
   byId("stage-empty-live").disabled = runButton.disabled;
@@ -1180,6 +1216,7 @@ function updateEditingFloor() {
   byId("building-controls").hidden = false;
   editor.hidden = upper;
   upperEditor.hidden = !upper;
+  byId("upper-stair-note").hidden = !upper;
   for (const button of document.querySelectorAll(".floor-tabs button")) {
     button.classList.toggle("is-active", (button.dataset.floor === "1") === upper);
   }
@@ -1210,6 +1247,15 @@ function updateLayoutChange() {
   }
 }
 
+function sendEditorScene(frame) {
+  const floor = frame === editor ? 0 : 1;
+  const scene = currentScene.floors[floor];
+  const source = currentScene.floorplan_sources?.find(item => item.image.floor_index === floor);
+  frame.contentWindow.postMessage({
+    type: "crowdturb:load-scene", scene, floorplanHash: source?.image.image_sha256,
+  }, location.origin);
+}
+
 function loadEditors() {
   showOptimization(currentScene);
   const stair = currentScene.stair ?? buildingTemplate?.stair;
@@ -1218,10 +1264,7 @@ function loadEditors() {
     for (const key of stairKeys) byId(`stair-${key}`).value = stair[key];
   }
   updateLayoutChange();
-  for (const frame of readyEditors) {
-    const scene = frame === editor ? currentScene.floors[0] : currentScene.floors[1];
-    frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
-  }
+  for (const frame of readyEditors) sendEditorScene(frame);
   updateEditingFloor();
 }
 
@@ -1251,12 +1294,67 @@ function showRunProgress(run) {
   showTab("edit");
   viewer.removeAttribute("src");
   if (run.status === "failed") {
-    status("评估失败", run.error?.message || "没有可用结果，请检查场景后重试。", "error");
+    const reason = run.error?.message || "没有可用结果，请检查场景后重试。";
+    assessmentNotice("failed", "评估失败", reason);
+    status("评估失败", reason, "error");
     workbenchSound.error();
   } else {
+    const progress = run.progress;
+    const messages = {
+      preparing: "正在校验双层场景和评估设置。",
+      baseline: "正在运行基准方案。",
+      planning: "基准已完成，正在生成候选。",
+      candidates: progress?.active_candidate ? `正在评估候选 ${progress.active_candidate}。` : "正在检查或整理候选。",
+      comparing: "候选求解结束，正在核对可比性并汇总结果。",
+      complete: "评估已汇总，正在保存结果。",
+    };
+    let message = messages[progress?.stage] || "运行记录已保存，可以刷新后继续查看。";
+    if (progress?.stage === "candidates") {
+      message += ` 已开始 ${progress.attempts} 次候选评估，预算上限 ${progress.max_runs} 次。`;
+    }
+    assessmentNotice(run.status, runLabels[run.status] || "正在评估", message);
     status(runLabels[run.status], "运行已保存，刷新页面后仍可查看。", "running");
   }
+  showAssessmentProgress(run);
 }
+
+function showAssessmentProgress(run) {
+  const panel = byId("assessment-progress");
+  const candidates = run.progress?.candidates ?? [];
+  panel.hidden = !candidates.length;
+  const key = JSON.stringify([run.status === "failed", candidates]);
+  if (panel.dataset.items === key) return;
+  panel.dataset.items = key;
+  const names = {running: "正在评估", evaluated: "求解完成", not_evaluated: "尚未评价", pending: "等待评估"};
+  panel.querySelector("ul").replaceChildren(...candidates.map(candidate => {
+    const item = document.createElement("li");
+    const label = run.status === "failed" && candidate.status === "running" ? "评估中断"
+      : (names[candidate.status] || candidateStatus[candidate.status] || candidate.status);
+    item.textContent = `${candidate.candidate_id} · ${label}${candidate.reasons.length ? " · " + candidate.reasons.join(" · ") : ""}`;
+    return item;
+  }));
+}
+
+function assessmentNotice(state, title, message) {
+  const notice = byId("assessment-notice");
+  notice.hidden = false;
+  notice.dataset.state = state;
+  const heading = byId("assessment-title");
+  const body = byId("assessment-message");
+  if (heading.textContent !== title) heading.textContent = title;
+  if (body.textContent !== message) body.textContent = message;
+  byId("assessment-actions").hidden = state !== "succeeded";
+  byId("assessment-progress").hidden = true;
+}
+
+byId("assessment-compare").addEventListener("click", () => {
+  if (currentRun?.status === "succeeded") showTab("compare");
+});
+byId("assessment-replay").addEventListener("click", () => {
+  if (currentRun?.status !== "succeeded") return;
+  showTab("view");
+  showRun(currentRun, {quiet: true});
+});
 
 function showRate(index, value) {
   byId(`live-rate-value-${index}`).value = `${Number(value).toFixed(1)} 人/秒`;
@@ -1350,7 +1448,7 @@ async function followRun(initial, {loadView = true} = {}) {
   } else {
     showRunProgress(run);
   }
-  await refreshHistory();
+  await refreshHistory().catch(() => {});
 }
 
 window.addEventListener("message", (event) => {
@@ -1387,15 +1485,14 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "crowdturb:editor-ready") {
     readyEditors.add(frame);
     applyFrameTheme(frame, "ct-editor");
-    const scene = frame === editor ? currentScene.floors[0] : currentScene.floors[1];
-    frame.contentWindow.postMessage({type: "crowdturb:load-scene", scene}, location.origin);
+    sendEditorScene(frame);
     setBusy(busy);
     if (!activeRunId && !liveSession && byId("status-title").textContent === "可编辑场景") {
       status("可编辑布局", "修改出口或展台后，可评估布局并比较拥堵指标。");
     }
     return;
   }
-  if (event.data?.type === "crowdturb:scene") draftRequests.get(frame)?.(event.data.scene);
+  if (event.data?.type === "crowdturb:scene") draftRequests.get(frame)?.(event.data);
 });
 
 async function editedScene() {
@@ -1403,14 +1500,49 @@ async function editedScene() {
   const [lower, upper] = await Promise.all([editor, upperEditor].map(requestDraft));
   const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
   if (Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
-  return {...structuredClone(currentScene), version: buildingTemplate.version, floors: [lower, upper], stair};
+  return {
+    version: buildingTemplate.version, meta: currentScene.meta,
+    floors: [lower.scene, upper.scene], stair,
+    floorplan_hashes: [lower.floorplanHash, upper.floorplanHash],
+  };
 }
+
+installFloorplans(byId("floorplan-upload"), floor => {
+  editingFloor.value = floor;
+  updateEditingFloor();
+  return floor === "1" ? upperEditor : editor;
+});
+
+byId("confirm-building").addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    const {building} = await api("/scene/confirmed", {scene: await editedScene()});
+    if (liveSession) closeLiveView();
+    currentScene = building;
+    currentRun = null;
+    byId("assessment-notice").hidden = true;
+    activeRunId = null;
+    viewer.removeAttribute("src");
+    byId("metric-panel").hidden = true;
+    byId("revision").hidden = true;
+    history.replaceState({}, "", location.pathname);
+    loadEditors();
+    showScene(building);
+    showComparisonEmpty();
+    status("双层场景已保存", `已保存修订 ${building.meta.revision}，刷新后可继续编辑。`);
+  } catch (error) {
+    status("场景保存失败", error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+});
 
 function applyImportedScene(scene) {
   closeLiveView();
   if (comparisonPlayback) closePairedComparison();
   currentScene = scene;
   currentRun = null;
+  byId("assessment-notice").hidden = true;
   activeRunId = null;
   viewer.removeAttribute("src");
   byId("metric-panel").hidden = true;
@@ -1422,6 +1554,23 @@ function applyImportedScene(scene) {
   showTab("edit");
 }
 
+async function applyEvaluatedCandidate(runId, candidateId) {
+  if (busy) return;
+  setBusy(true);
+  assessmentNotice("running", "正在应用方案", `正在保存候选 ${candidateId} 的可编辑布局。`);
+  try {
+    const path = `/runs/${encodeURIComponent(runId)}/views/${encodeURIComponent(candidateId)}/apply`;
+    const {building} = await api(path, {});
+    applyImportedScene(building);
+    const message = `候选 ${candidateId} 已保存为场景版本 ${building.meta.revision}。`;
+    assessmentNotice("ready", "方案已应用", message);
+    status("方案已应用", message);
+  } catch (error) {
+    assessmentNotice("failed", "无法应用方案", error.message);
+  } finally {
+    setBusy(false);
+  }
+}
 installSceneFiles({readScene: editedScene, applyScene: applyImportedScene,
   validate: scene => api("/scene/validate", {scene}),
   resetScene: async () => (await api("/scene")).building,
@@ -1594,6 +1743,7 @@ async function startOrApplyLive(update) {
 async function evaluateLayout() {
   setBusy(true);
   showSource();
+  assessmentNotice("running", "正在提交评估", "正在读取当前两层布局。");
   status("正在评估", "正在校验场景、按参数与预算生成候选并运行 STDDN。", "running");
   try {
     const scene = await editedScene();
@@ -1602,9 +1752,8 @@ async function evaluateLayout() {
     currentScene = scene;
     history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
     await followRun(run, {loadView: false});
-    showTab("edit");
-    status("ONNX 评估完成", "结果已保存。回到城市总览，再选择舞台、比较或记录查看。");
   } catch (error) {
+    assessmentNotice("failed", "无法确认评估结果", error.message);
     status("无法读取评估状态", error.message, "error");
     workbenchSound.error();
     showTab("edit");
@@ -1652,11 +1801,13 @@ for (const button of document.querySelectorAll(".floor-tabs button")) {
 async function start() {
   const params = new URLSearchParams(location.search);
   const saved = params.get("run");
+  const revision = params.get("building");
   const configuration = await api("/scene");
   buildingTemplate = configuration.building;
   if (!buildingTemplate?.floors) throw new Error("服务没有返回双层场景。");
-  const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`) : configuration;
-  currentScene = saved ? data.scene : buildingTemplate;
+  const data = saved ? await api(`/runs/${encodeURIComponent(saved)}`)
+    : await api(revision ? `/scene/confirmed/${encodeURIComponent(revision)}` : "/scene/confirmed");
+  currentScene = saved ? data.scene : data.building ?? buildingTemplate;
   if (!currentScene?.meta || !currentScene.floors) currentScene = buildingTemplate;
   showSource();
   showScene(currentScene);
@@ -1665,12 +1816,14 @@ async function start() {
   editor.src = "/editor/index.html";
   upperEditor.src = "/editor/index.html";
   if (data.run) {
+    cityHomeButton.hidden = false;
     setBusy(true);
     try {
       await followRun(data.run, {loadView: false});
     } finally {
       setBusy(false);
     }
+    return;
   }
   await openCityHome(params.get("enter") === "1");
 }

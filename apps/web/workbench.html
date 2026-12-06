@@ -68,6 +68,17 @@
         <button id="run" class="primary" disabled>评估布局</button>
       </div>
     </section>
+    <section id="assessment-notice" class="assessment-notice" aria-label="评估状态" hidden>
+      <div role="status"><strong id="assessment-title"></strong> <span id="assessment-message"></span></div>
+      <div id="assessment-actions" hidden>
+        <button id="assessment-compare" type="button" class="secondary">查看方案比较</button>
+        <button id="assessment-replay" type="button" class="secondary">查看回放</button>
+      </div>
+      <details id="assessment-progress" open hidden>
+        <summary>候选进度</summary>
+        <ul></ul>
+      </details>
+    </section>
     <div class="workspace" data-active-tab="edit">
       <section class="stage" aria-label="场景工作区">
         <div id="edit">
@@ -90,6 +101,23 @@
             <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
             <p>实时仿真中，两层行人经楼梯向对侧楼层通行。方案评估使用固定初始人群，从一楼离场。</p>
           </div>
+          <form id="floorplan-upload" class="building-controls">
+            <label>原图楼层 <select name="floor"><option value="0">一楼</option><option value="1">二楼</option></select></label>
+            <button name="choose" class="secondary" type="button">选择 PNG / JPG</button>
+            <input name="image" type="file" accept="image/png,image/jpeg" hidden>
+            <button name="upload" class="secondary" type="submit" disabled>保存原图</button>
+            <button name="editOriginal" class="secondary" type="button" disabled>原图送入编辑器</button>
+            <button name="parse" class="secondary" type="button" disabled>识别墙线</button>
+            <button name="loadParsed" class="secondary" type="button" disabled>加载识别结果</button>
+            <button name="saveDraft" class="secondary" type="button" disabled>保存草稿 JSON</button>
+            <input name="draft" type="file" accept=".json,application/json" hidden>
+            <button name="editDraft" class="secondary" type="button" disabled>加载已保存草稿</button>
+            <button id="confirm-building" class="secondary" type="button" disabled>确认并保存双层场景</button>
+            <span role="status"></span>
+            <span data-parse-status role="status"></span>
+            <a target="_blank" rel="noopener" hidden>打开已保存原图</a>
+          </form>
+          <p id="upper-stair-note" class="upper-stair-note" hidden>二楼经楼梯疏散，无需设置外部出口。以双层场景保存时的楼梯通路校验为准。</p>
           <details id="optimization-controls" class="building-controls">
             <summary>优化参数与预算</summary>
             <label>评估参数 <select id="optimization-parameter"><option value='{"type":"stair_width"}'>楼梯宽度</option></select></label>

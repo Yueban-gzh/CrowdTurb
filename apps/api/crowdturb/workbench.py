@@ -4,7 +4,9 @@ import json
 import math
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from time import monotonic
 
 from jsonschema import ValidationError
 
@@ -25,26 +27,25 @@ def initial_building(team_root: Path) -> dict:
     return default_building(floor)
 
 
-def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None) -> dict:
+def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None) -> dict:
     return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization},
-                                 [str(model_path.resolve())], timeout=90)
+                                 [str(model_path.resolve())], timeout=90, on_progress=on_progress)
 
 
 def run_live_layout(team_root: Path, scene: dict) -> dict:
     return _run_workbench_worker(team_root, scene, ["--live-layout"])
 
 
-def _run_workbench_worker(team_root, scene, options, timeout=35):
+def _run_workbench_worker(team_root, scene, options, timeout=35, *, on_progress=None):
     command = [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve()), *options]
     try:
-        result = subprocess.run(
-            command,
-            input=json.dumps(scene, allow_nan=False),
-            capture_output=True,
-            encoding="utf-8",
-            timeout=timeout,
-            check=False,
-        )
+        payload = json.dumps(scene, allow_nan=False)
+        if on_progress is None:
+            result = subprocess.run(
+                command, input=payload, capture_output=True, encoding="utf-8", timeout=timeout, check=False,
+            )
+        else:
+            result = _run_reporting_worker(command, payload, timeout, on_progress)
     except subprocess.TimeoutExpired as error:
         raise TimeoutError("预演超时。") from error
     if result.returncode:
@@ -52,17 +53,55 @@ def _run_workbench_worker(team_root, scene, options, timeout=35):
     return json.loads(result.stdout)
 
 
+def _run_reporting_worker(command, payload, timeout, on_progress):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "progress.jsonl"
+        path.touch()
+        command = [*command, str(path)]
+        deadline = monotonic() + timeout
+        with path.open("rb") as events, subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
+        ) as process:
+            try:
+                while True:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    try:
+                        output, stderr = process.communicate(payload, timeout=min(0.25, remaining))
+                    except subprocess.TimeoutExpired:
+                        payload = None
+                    else:
+                        _read_progress(events, on_progress)
+                        return subprocess.CompletedProcess(command, process.returncode, output, stderr)
+                    _read_progress(events, on_progress)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+
+
+def _read_progress(events, on_progress):
+    while True:
+        position = events.tell()
+        line = events.readline()
+        if not line.endswith(b"\n"):
+            events.seek(position)
+            return
+        on_progress(json.loads(line))
+
+
 def set_team_paths(team_root):
     sys.path[:0] = [
         str(team_root / "apps/web/scene-config/python"),
-        str(team_root / "packages/analysis"),
+        str(Path(__file__).resolve().parents[3] / "packages/analysis"),
     ]
 
 
 def load_layout(raw):
     import tempfile
 
-    from scene_io import load_scene, rasterize, validate
+    from scene_io import load_scene, rasterize
 
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "scene.json"
@@ -76,19 +115,14 @@ def load_layout(raw):
     resolution = layout["geometry"]["resolution"]
     if (length / resolution) * (height / resolution) > 12000:
         raise ValueError("评估最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
-    raster = rasterize(layout)
-    problems = validate(layout, raster)
-    errors = [problem["msg"] for problem in problems if problem["level"] == "error"]
-    if errors:
-        raise ValueError("场景校验失败：" + "；".join(errors))
-    return layout, raster, problems
+    return layout, rasterize(layout)
 
 
-def build_preview(team_root: Path, scene: dict, simulate, optimization=None) -> dict:
+def build_preview(team_root: Path, scene: dict, simulate, optimization=None, *, on_progress=None) -> dict:
     set_team_paths(team_root)
     if scene.get("version") != BUILDING_VERSION:
         raise ValueError("工作台只支持双层场景。")
-    return build_building_preview(scene, load_layout, simulate, optimization)
+    return build_building_preview(scene, load_layout, simulate, optimization, on_progress=on_progress)
 
 
 if __name__ == "__main__":
@@ -110,8 +144,14 @@ if __name__ == "__main__":
             from packages.solver.stddn import StddnModel
             from packages.solver.trajectory import TrajectorySolver
 
+            reporter = None
+            if len(sys.argv) > 3:
+                def reporter(progress):
+                    with Path(sys.argv[3]).open("a", encoding="utf-8") as stream:
+                        stream.write(json.dumps(progress, ensure_ascii=False, allow_nan=False) + "\n")
+
             preview = build_preview(team_root, scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))),
-                                    request.get("optimization"))
+                                    request.get("optimization"), on_progress=reporter)
         print(json.dumps(preview, ensure_ascii=False, allow_nan=False))
     except (ImportError, OSError, ValueError, ValidationError, RuntimeError, KeyError, TypeError) as error:
         print(str(error))
