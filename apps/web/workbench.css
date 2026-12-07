@@ -2911,7 +2911,7 @@ body.workbench .archive-row-preview {
 }
 
 /* Editor: embed the file actions, keep the drawing title on a paper label. */
-.ct-editor #btnSave, .ct-editor #btnLoad, .ct-editor #btnReset { display: none; }
+.ct-editor #btnSave, .ct-editor #btnLoad, .ct-editor #btnReset { display: inline-flex; }
 .ct-editor .toolbar-actions { grid-template-columns: minmax(0, 1fr); }
 .ct-editor .map-title {
   top: 14px;

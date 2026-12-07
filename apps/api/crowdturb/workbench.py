@@ -25,8 +25,9 @@ def initial_building(team_root: Path) -> dict:
     return default_building(floor)
 
 
-def run_preview(team_root: Path, scene: dict, model_path: Path) -> dict:
-    return _run_workbench_worker(team_root, scene, [str(model_path.resolve())], timeout=90)
+def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None) -> dict:
+    return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization},
+                                 [str(model_path.resolve())], timeout=90)
 
 
 def run_live_layout(team_root: Path, scene: dict) -> dict:
@@ -83,11 +84,11 @@ def load_layout(raw):
     return layout, raster, problems
 
 
-def build_preview(team_root: Path, scene: dict, simulate) -> dict:
+def build_preview(team_root: Path, scene: dict, simulate, optimization=None) -> dict:
     set_team_paths(team_root)
     if scene.get("version") != BUILDING_VERSION:
         raise ValueError("工作台只支持双层场景。")
-    return build_building_preview(scene, load_layout, simulate)
+    return build_building_preview(scene, load_layout, simulate, optimization)
 
 
 if __name__ == "__main__":
@@ -96,7 +97,11 @@ if __name__ == "__main__":
         request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         scene = request.get("scene", request)
         team_root = Path(sys.argv[1])
-        if sys.argv[2:] == ["--live-layout"]:
+        if sys.argv[2:] == ["--validate-scene"]:
+            from .building_workbench import prepare_building
+            set_team_paths(team_root)
+            preview = {"scene": prepare_building(scene, load_layout)[0]}
+        elif sys.argv[2:] == ["--live-layout"]:
             set_team_paths(team_root)
             preview = prepare_live_layout(scene, load_layout)
         else:
@@ -105,7 +110,8 @@ if __name__ == "__main__":
             from packages.solver.stddn import StddnModel
             from packages.solver.trajectory import TrajectorySolver
 
-            preview = build_preview(team_root, scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))))
+            preview = build_preview(team_root, scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))),
+                                    request.get("optimization"))
         print(json.dumps(preview, ensure_ascii=False, allow_nan=False))
     except (ImportError, OSError, ValueError, ValidationError, RuntimeError, KeyError, TypeError) as error:
         print(str(error))
