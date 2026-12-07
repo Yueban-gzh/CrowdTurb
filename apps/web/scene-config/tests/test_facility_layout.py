@@ -95,6 +95,43 @@ def messages(problems):
     return "\n".join(p["msg"] for p in problems)
 
 
+def load_temp_scene(sc):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "scene.json"
+        path.write_text(json.dumps(sc, ensure_ascii=False), encoding="utf-8")
+        return load_scene(path)
+
+
+class WallObjectCompatibilityTests(unittest.TestCase):
+    def test_legacy_wall_arrays_and_v03_wall_objects_rasterize_identically(self):
+        legacy = scene(walls=[[10.0, 0.0, 10.0, 10.0]])
+        modern = scene(walls=[{"id": "W1", "name": "中央隔墙", "a": [10.0, 0.0], "b": [10.0, 10.0]}])
+        modern["version"] = "0.3"
+        legacy_R = rasterize(load_temp_scene(legacy))
+        modern_R = rasterize(load_temp_scene(modern))
+        np.testing.assert_array_equal(legacy_R["wall_mask"], modern_R["wall_mask"])
+        self.assertEqual(legacy_R["mask_hash"], modern_R["mask_hash"])
+
+    def test_duplicate_wall_ids_rejected(self):
+        sc = scene(walls=[
+            {"id": "W1", "name": "墙 1", "a": [10.0, 0.0], "b": [10.0, 10.0]},
+            {"id": "W1", "name": "墙 2", "a": [12.0, 0.0], "b": [12.0, 10.0]},
+        ])
+        sc["version"] = "0.3"
+        with self.assertRaisesRegex(ValueError, "墙体 id 重复"):
+            load_temp_scene(sc)
+
+    def test_duplicate_obstacle_ids_rejected(self):
+        sc = scene()
+        sc["version"] = "0.3"
+        sc["geometry"]["obstacles"] = [
+            {"id": "O1", "name": "障碍 1", "x": 1.0, "y": 1.0, "w": 1.0, "h": 1.0},
+            {"id": "O1", "name": "障碍 2", "x": 3.0, "y": 1.0, "w": 1.0, "h": 1.0},
+        ]
+        with self.assertRaisesRegex(ValueError, "障碍 id 重复"):
+            load_temp_scene(sc)
+
+
 class BackwardCompatibilityTests(unittest.TestCase):
     def test_v01_example_still_valid_and_exports(self):
         sc = load_scene(ROOT / "scenes/gym_example.json")
@@ -384,6 +421,22 @@ class VariableParameterTests(unittest.TestCase):
         sc = scene(facilities=[facility(cx=14, cy=5, movable=False)])
         sc["variable_parameters"] = [center_x_declaration()]
         self.assertIn("不允许移动/旋转", messages(validate(sc)))
+
+    def test_facility_size_declaration_respects_hard_limits(self):
+        sc = scene(facilities=[facility(cx=14, cy=5, length=2.0, resizable=True)])
+        declaration = {
+            "name": "展台长度（m）",
+            "type": "facility_length",
+            "target_id": "F1",
+            "unit": "m",
+            "allowed_range": [1.5, 7.0],
+            "current_value": 2.0,
+            "scene_diff": [{"facility_id": "F1", "length": 2.0}],
+        }
+        sc["variable_parameters"] = [declaration]
+        self.assertIn("范围超出设施 size_limits", messages(validate(sc)))
+        declaration["allowed_range"] = [1.5, 6.0]
+        self.assertNotIn("范围超出设施 size_limits", messages(validate(sc)))
 
     def test_apply_layout_refreshes_values_and_diffs(self):
         sc = scene(facilities=[facility(cx=14, cy=5)])

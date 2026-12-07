@@ -25,6 +25,37 @@ class PassageTests(unittest.TestCase):
         Draft7Validator(schema).validate(self.scene)
         self.assertEqual(validate(self.scene), [])
 
+    def test_v03_wall_objects_and_floorplan_metadata_match_schema(self):
+        schema = json.loads((ROOT / "schema/scene_schema_v0.3.json").read_text(encoding="utf-8"))
+        self.scene["geometry"]["walls"] = [{
+            "id": "W1", "name": "中央隔墙", "a": [15.0, 0.0], "b": [15.0, 20.0],
+        }]
+        self.scene["geometry"]["obstacles"] = [{
+            "id": "O1", "name": "固定柱", "x": 18.0, "y": 8.0, "w": 1.0, "h": 1.0,
+        }]
+        self.scene["meta"]["floorplan"] = {
+            "format": "crowdturb.floorplan-image.v1",
+            "file_name": "plan.png", "media_type": "image/png", "size_bytes": 1024,
+            "width_px": 1600, "height_px": 1000,
+            "data_url": "data:image/webp;base64,AAAA",
+            "storage_width_px": 1260, "storage_height_px": 788,
+            "storage_media_type": "image/webp", "storage_bytes": 2048,
+            "calibration": {
+                "point_a_px": [160, 860], "point_b_px": [560, 860], "real_distance_m": 10,
+                "pixels_per_meter": 40, "origin_px": [160, 860], "rotation_deg": 0,
+                "width_px": 1600, "height_px": 1000,
+            },
+            "crop_px": [0, 0, 1600, 1000],
+            "object_map": [{
+                "draft_id": "manual-wall-W1", "scene_type": "wall",
+                "scene_ref": {"kind": "wall", "ids": ["W1"]}, "source_region_px": None,
+                "confidence": 1, "needs_review": True, "manual": True, "status": "modified",
+            }],
+            "draft_format": "crowdturb.floorplan-draft.v1", "draft_warnings": [],
+            "imported_at": "2026-11-30T00:00:00Z",
+        }
+        Draft7Validator(schema).validate(self.scene)
+
     def test_wider_passage_changes_real_geometry_preserves_crowd_and_fixed_structures(self):
         before = copy.deepcopy(self.scene)
         wider = apply_layout(self.scene, [{"passage_id": "P1", "width": 6}])
