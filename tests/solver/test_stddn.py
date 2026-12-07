@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from packages.solver.stddn import HISTORY_STEPS, StddnModel, step_inputs
+from packages.solver.trajectory import CrowdMotion, DT, Navigation
 
 
 def inputs(state):
@@ -42,6 +43,29 @@ class StepInputsTests(unittest.TestCase):
         target[0, 0] = np.nan
         with self.assertRaisesRegex(ValueError, "finite"):
             step_inputs(state, history, target, speed)
+
+
+class CrowdMotionTests(unittest.TestCase):
+    def test_pedestrian_can_detour_around_a_blocked_forward_step(self):
+        class ZeroAcceleration:
+            def predict(self, state, history, goals, speeds):
+                return np.zeros_like(state[:, :2])
+
+        grid = {"dx": 0.5, "dy": 0.5, "origin": [0, 0]}
+        corridor = Navigation([[True] * 6], grid, {"exit": [(5, 0)]}, {})
+        stationary = Navigation([[True] * 6], grid, {}, {})
+        crowd = CrowdMotion(ZeroAcceleration(), {0: corridor, 1: stationary}, 0.15)
+        crowd.admit("moving", [0.5, 0.25], [0, 0], 0, 1.2)
+        crowd.admit("blocking", [0.8, 0.25], [0, 0], 1, 1.2)
+
+        start, blocker = crowd.state[:, :2].copy()
+        crowd.advance(DT, DT)
+
+        moved = crowd.state[0, :2]
+        self.assertGreater(moved[0], start[0])
+        self.assertNotEqual(moved[1], start[1])
+        self.assertTrue(corridor.permits(start, moved))
+        self.assertGreaterEqual(np.linalg.norm(moved - blocker), 0.3)
 
 
 @unittest.skipUnless(os.environ.get("CROWDTURB_STDDN_MODEL"), "requires an external STDDN model")
