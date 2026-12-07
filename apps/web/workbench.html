@@ -71,6 +71,13 @@
     <div class="workspace" data-active-tab="edit">
       <section class="stage" aria-label="场景工作区">
         <div id="edit">
+          <div id="scene-files" class="building-controls" aria-label="场景文件">
+            <button id="scene-import" type="button">导入双层 JSON</button>
+            <button id="scene-export" type="button">导出双层 JSON</button>
+            <button id="scene-reset" type="button">恢复示例</button>
+            <input id="scene-file" type="file" accept=".json,application/json" hidden>
+            <span id="scene-file-status" role="status"></span>
+          </div>
           <div id="building-controls" class="building-controls" hidden>
             <div class="floor-tabs" role="group" aria-label="编辑楼层">
               <button type="button" data-floor="0" class="is-active">1F</button>
@@ -83,6 +90,17 @@
             <label>楼梯宽度 (m) <input id="stair-width_m" type="number" min="1" max="4" step="0.5"></label>
             <p>实时仿真中，两层行人经楼梯向对侧楼层通行。方案评估使用固定初始人群，从一楼离场。</p>
           </div>
+          <details id="optimization-controls" class="building-controls">
+            <summary>优化参数与预算</summary>
+            <label>评估参数 <select id="optimization-parameter"><option value='{"type":"stair_width"}'>楼梯宽度</option></select></label>
+            <label>候选运行次数 <input id="optimization-runs" type="number" min="1" max="6" step="1" value="1"></label>
+            <label>出口拓宽预算 (m) <input id="budget-exit_expansion_m" type="number" min="0" step="0.5" value="1"></label>
+            <label>通道新增面积预算 (m²) <input id="budget-passage_added_area_m2" type="number" min="0" step="1" value="8"></label>
+            <label>设施移动预算 (m) <input id="budget-facility_move_m" type="number" min="0" step="1" value="14"></label>
+            <label>设施旋转预算 (°) <input id="budget-facility_rotation_deg" type="number" min="0" step="5" value="0"></label>
+            <label>楼梯拓宽预算 (m) <input id="budget-stair_expansion_m" type="number" min="0" step="0.5" value="1"></label>
+            <p>从声明范围采样；非法、重复、超预算和未评价方案保留状态。运行次数不包含基准。</p>
+          </details>
           <iframe id="editor" title="A 场景编辑器"></iframe>
           <iframe id="editor-upper" title="二楼场景编辑器" hidden></iframe>
         </div>
