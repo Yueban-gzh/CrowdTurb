@@ -5,7 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from jsonschema import ValidationError
+from jsonschema import ValidationError, Draft202012Validator
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
@@ -15,6 +15,16 @@ from crowdturb_analysis.core import analyze, check_schema, validate_trajectory
 
 
 class ContractTests(unittest.TestCase):
+    def test_building_optimization_request_has_explicit_bindings_and_budgets(self):
+        schema = load_json(ROOT / "contracts/building-optimization.schema.json")
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+        validator.validate({"parameter": {"type": "passage_width", "floor_index": 1, "target_id": "P1"}, "max_runs": 2})
+        for request in ({"parameter": {"type": "exit_width", "target_id": "E1"}},
+                        {"max_runs": True}, {"max_runs": 7}, {"limits": {}}, {"unexpected": 1}):
+            with self.subTest(request=request), self.assertRaises(ValidationError):
+                validator.validate(request)
+
     def setUp(self):
         self.trajectory = load_json(ROOT / "examples/trajectory.mock.json")
         self.analysis = load_json(ROOT / "examples/analysis.mock.json")
