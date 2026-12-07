@@ -1592,8 +1592,15 @@ main().catch((err) => {
 
 async function main() {
   const params = new URLSearchParams(location.search);
+  const cmpParam = params.get('cmp');
+  if (cmpParam && !params.get('live')) {
+    await runCompare(params, cmpParam);
+    return;
+  }
   const liveId = params.get('live');
   const live = liveId ? await requestLiveWorkbench(liveId) : null;
+  const fieldRequested = params.get('field') === '1';
+  let fieldFallback = false;
   const view = live
     ? {
       scene: live.layout,
@@ -1603,7 +1610,12 @@ async function main() {
       },
       analysis: null, field: null, route: null,
     }
-    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline');
+    : await loadWorkbenchView(params.get('run'), params.get('view') || 'baseline', {includeField: fieldRequested})
+      .catch(async (error) => {
+        if (!fieldRequested) throw error;
+        fieldFallback = true;
+        return loadWorkbenchView(params.get('run'), params.get('view') || 'baseline', {includeField: false});
+      });
   const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
   if (live) {
     document.documentElement.classList.add('live-view');
@@ -1611,7 +1623,23 @@ async function main() {
     if (livePanel) livePanel.hidden = false;
   }
   document.querySelector('.mock-banner').textContent =
-    live ? 'STDDN · 实时仿真' : 'STDDN · 热力来自 D 的轨迹聚合';
+    live ? 'STDDN · 实时仿真'
+      : view.field ? 'STDDN · 热力来自 D 聚合场（复核）' : 'STDDN · 热力来自 D 的轨迹聚合';
+
+  // 热力复核入口：按需加载 D 的聚合场，与显示热力对照（B 侧复核，不改指标）。
+  const fieldButton = document.getElementById('btn-field-check');
+  if (fieldButton) {
+    const canCheck = !live && Boolean(view.manifest?.artifacts?.field);
+    fieldButton.hidden = !canCheck;
+    if (canCheck) {
+      fieldButton.textContent = view.field ? '还原轨迹热力' : '加载聚合场复核';
+      fieldButton.addEventListener('click', () => {
+        const next = new URLSearchParams(location.search);
+        next.set('field', view.field ? '0' : '1');
+        location.search = next.toString();
+      });
+    }
+  }
 
   // --- 适配层：原始数据 → 内部表示 ---
   const scene = rawScene.building
@@ -1646,6 +1674,7 @@ async function main() {
     throw new Error('契约校验未通过，请查看状态面板');
   }
   addStatusItem('ok', live ? 'STDDN 实时会话加载完成' : 'STDDN 运行产物加载完成');
+  if (fieldFallback) addStatusItem('fail', 'D 聚合场加载失败，已回退为轨迹聚合热力，可查看状态详情。');
 
   const check = directionSelfCheck(scene, playback);
   addStatusItem(check.pass ? 'ok' : 'fail', check.message);
@@ -1951,6 +1980,9 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     tab3d.setAttribute('aria-selected', String(!on));
     tab2d.setAttribute('aria-selected', String(on));
     if (viewToolbar) viewToolbar.classList.toggle('hidden', on);
+    // 2D 俯视时隐藏 3D 楼层标尺（N/比例/L1·L2），避免与底部单元数据条互相遮挡。
+    const mapMeta = document.querySelector('.map-meta');
+    if (mapMeta) mapMeta.style.display = on ? 'none' : '';
     if (!on) {
       // 回到 3D 时按新尺寸重设渲染器（3D 容器在隐藏期间尺寸为 0）
       const w = container.clientWidth;
@@ -2058,5 +2090,608 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     setTimeout(() => tick(performance.now()), 33);
   } else {
     requestAnimationFrame(tick);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 双方案对比（?run=…&cmp=视图A,视图B）
+// 同步回放 · 统一色标 · 指标与累计离场曲线对照；只消费运行产物，不重定义指标。
+// ---------------------------------------------------------------------------
+
+const CMP_METRIC_LABELS = {
+  exited_people: '累计离场',
+  remaining_at_end: '期末残留',
+  congestion_area_time: '累计拥堵',
+  evacuation_time: '疏散完成时间',
+};
+
+// 对比页配色跟随页面主题（纸张/墨色）计算，不写死深浅色。
+function cmpPalette(host) {
+  const css = getComputedStyle(host || document.body);
+  const pick = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  return {
+    bg: pick('--bg-raised', '#fbf7ed'),
+    axis: pick('--border', '#d6c8b2'),
+    text: pick('--text-dim', '#716b5c'),
+    colors: [pick('--accent', '#b4562e'), pick('--green', '#1d6b58')],
+  };
+}
+
+// 异常与参数错误的友好卡片：说明原因，并列出该运行中实际可对比的视图。
+async function cmpRenderError(pane, banner, runId, headline, detail) {
+  if (banner) banner.textContent = '两方案对比 · 无法对比';
+  if (!pane) return;
+  pane.replaceChildren();
+  const card = document.createElement('div');
+  card.className = 'cmp-error-card';
+  const h2 = document.createElement('h2');
+  h2.textContent = headline;
+  const p = document.createElement('p');
+  p.textContent = detail;
+  card.append(h2, p);
+  if (runId) {
+    let record = null;
+    try {
+      const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
+      if (resp.ok) record = (await resp.json()).run;
+    } catch { /* 记录读取失败不阻塞卡片展示 */ }
+    const views = record && (Array.isArray(record.views) ? record.views : Object.keys(record.views || {}));
+    const candidates = record?.comparison?.candidates || [];
+    if (views && views.length) {
+      const tip = document.createElement('p');
+      tip.textContent = '本次运行中已有产物的视图：';
+      const list = document.createElement('ul');
+      for (const view of views) {
+        const item = document.createElement('li');
+        const candidate = candidates.find((c) => c.candidate_id === view);
+        const statusText = candidate && candidate.status !== 'pending' ? `（${candidate.status}）` : '';
+        item.textContent = `${view}${statusText}`;
+        list.append(item);
+      }
+      card.append(tip, list);
+      if (views.length >= 2) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `改用 ${views[0]} vs ${views[1]} 对比`;
+        button.addEventListener('click', () => {
+          const next = new URLSearchParams(location.search);
+          next.set('cmp', `${views[0]},${views[1]}`);
+          location.search = next.toString();
+        });
+        card.append(button);
+      }
+    } else {
+      const tip = document.createElement('p');
+      tip.className = 'cmp-dim';
+      tip.textContent = '未读到本次运行的产物清单；请确认运行编号是否正确、运行是否已完成。';
+      card.append(tip);
+    }
+  }
+  const hint = document.createElement('p');
+  hint.className = 'cmp-dim';
+  hint.textContent = '地址格式：/viewer/index.html?run=<运行编号>&cmp=<视图A>,<视图B>；两个视图必须都已求解。';
+  card.append(hint);
+  pane.append(card);
+}
+
+function cmpMetric(metrics, id) {
+  return (metrics || []).find((m) => m.id === id) || null;
+}
+
+function cmpFormatValue(metric) {
+  if (!metric || !Number.isFinite(metric.value)) return '—';
+  return `${metric.value}${metric.unit ? ` ${metric.unit}` : ''}`;
+}
+
+function cmpExitedSeries(playback) {
+  const initial = playback.frames[0]?.agents.length ?? 0;
+  return playback.frames.map((f) => ({ timeS: f.timeS, exited: initial - f.agents.length }));
+}
+
+function cmpExitCells(scene) {
+  return new Set(scene.exits.flatMap((e) => e.cells.map(([x, y]) => `${x},${y}`)));
+}
+
+function cmpRenderMetrics(target, side, other, color) {
+  if (!target) return;
+  target.replaceChildren(...['exited_people', 'remaining_at_end', 'congestion_area_time'].map((id) => {
+    const wrap = document.createElement('div');
+    wrap.style.borderLeft = `3px solid ${color}`;
+    wrap.style.paddingLeft = '8px';
+    const dt = document.createElement('dt');
+    dt.textContent = CMP_METRIC_LABELS[id] || id;
+    const dd = document.createElement('dd');
+    const mine = cmpMetric(side.analysis.metrics, id);
+    const theirs = other ? cmpMetric(other.analysis.metrics, id) : null;
+    dd.textContent = cmpFormatValue(mine);
+    if (mine && theirs && Number.isFinite(mine.value) && Number.isFinite(theirs.value)) {
+      const delta = mine.value - theirs.value;
+      const small = document.createElement('small');
+      small.textContent = ` Δ ${delta >= 0 ? '+' : ''}${Number(delta.toFixed(4))}`;
+      dd.append(small);
+    }
+    wrap.append(dt, dd);
+    return wrap;
+  }));
+}
+
+function cmpDrawChart(canvas, sides, tau, tMin, tMax, palette) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, W, H);
+  const padL = 42;
+  const padR = 14;
+  const padT = 14;
+  const padB = 24;
+  const maxExited = Math.max(1, ...sides.map((s) => s.exitedSeries.at(-1)?.exited ?? 0));
+  const x = (t) => padL + ((t - tMin) / Math.max(tMax - tMin, EPS)) * (W - padL - padR);
+  const y = (v) => padT + (1 - v / maxExited) * (H - padT - padB);
+  ctx.strokeStyle = palette.axis;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, padT);
+  ctx.lineTo(padL, H - padB);
+  ctx.lineTo(W - padR, H - padB);
+  ctx.stroke();
+  ctx.fillStyle = palette.text;
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(String(maxExited), padL - 6, padT + 10);
+  ctx.fillText('0', padL - 6, H - padB);
+  ctx.textAlign = 'center';
+  ctx.fillText(`${tMax.toFixed(1)} s`, W - padR, H - 8);
+  ctx.fillText(`${tMin.toFixed(1)} s`, padL + 14, H - 8);
+  sides.forEach((side, index) => {
+    ctx.strokeStyle = palette.colors[index];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    for (const point of side.exitedSeries) {
+      if (point.timeS < tMin - EPS) continue;
+      const px = x(Math.max(point.timeS, tMin));
+      const py = y(Math.min(point.exited, maxExited));
+      if (!started) {
+        ctx.moveTo(px, py);
+        started = true;
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+    const frame = side.exitedSeries.findLast((p) => p.timeS <= tau) || side.exitedSeries[0];
+    if (frame) {
+      ctx.fillStyle = palette.colors[index];
+      ctx.beginPath();
+      ctx.arc(x(Math.max(frame.timeS, tMin)), y(frame.exited), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  ctx.strokeStyle = palette.text;
+  ctx.globalAlpha = 0.45;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x(tau), padT);
+  ctx.lineTo(x(tau), H - padB);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+function cmpRenderDelta(target, sides, rangeNote, palette) {
+  if (!target) return;
+  target.replaceChildren();
+  const legend = document.createElement('div');
+  sides.forEach((side, index) => {
+    const item = document.createElement('span');
+    item.className = 'cmp-legend';
+    const line = document.createElement('i');
+    line.style.background = palette.colors[index];
+    item.append(line, document.createTextNode(`${side.id} · ${side.name}`));
+    legend.append(item);
+  });
+  target.append(legend);
+  sides.forEach((side) => {
+    const check = directionSelfCheck(side.scene, side.playback);
+    const line = document.createElement('div');
+    line.textContent = `${check.pass ? '✓' : '✗'} ${side.id} 自检：${check.message}`;
+    if (!check.pass) line.style.color = 'var(--danger, #a83a2d)';
+    target.append(line);
+  });
+  const solved = sides.every((s) => s.analysis.available);
+  const note = document.createElement('div');
+  note.className = 'cmp-dim';
+  note.textContent = solved
+    ? (rangeNote || '两侧为同条件运行的产物；指标差异只来自几何变化，两图使用统一色标。')
+    : '存在未求解或无分析的方案：画面仍可播放，但指标栏缺失，不能当作有效的对比结论。';
+  target.append(note);
+}
+
+// ---------------------------------------------------------------------------
+// 几何变化标注（REQ-04）：两侧“运行快照场景 + 各自候选 changes”得到有效几何后 diff。
+// changes 口径按 D 的 building 契约：{floor_index, exit_id|passage_id|facility_id, ...}
+// 或 {stair_width_m}；不依赖 D 的指标结论，只看几何本身。
+// ---------------------------------------------------------------------------
+
+function cmpAngleDelta(a, b) {
+  return Math.abs((Number(b) - Number(a) + 180) % 360 - 180);
+}
+
+// 把一个视图的候选 changes 应用到保存的场景副本，得到该视图的实际计算几何。
+function cmpApplyChanges(saved, changes) {
+  const scene = JSON.parse(JSON.stringify(saved));
+  for (const change of changes || []) {
+    if (!change || typeof change !== 'object') continue;
+    if (Number.isFinite(change.stair_width_m) && scene.stair) {
+      scene.stair.width_m = change.stair_width_m;
+      continue;
+    }
+    const floor = (scene.floors || [])[change.floor_index ?? 0];
+    if (!floor) continue;
+    if (change.exit_id) {
+      const exit = (floor.exits || []).find((e) => e.id === change.exit_id);
+      if (exit && Number.isFinite(change.width)) exit.width = change.width;
+    } else if (change.passage_id) {
+      const passage = (floor.geometry?.passages || []).find((p) => p.id === change.passage_id);
+      if (passage && Number.isFinite(change.width)) passage.width = change.width;
+    } else if (change.facility_id) {
+      const facility = (floor.geometry?.facilities || []).find((f) => f.id === change.facility_id);
+      if (facility) {
+        if (Array.isArray(change.center) && change.center.length === 2) facility.center = [change.center[0], change.center[1]];
+        if (Number.isFinite(change.rotation_deg)) facility.rotation_deg = change.rotation_deg;
+        if (Number.isFinite(change.length)) facility.length = change.length;
+        if (Number.isFinite(change.width)) facility.width = change.width;
+      }
+    }
+  }
+  return scene;
+}
+
+// 出口在楼层局部坐标中的墙中点位置（标注定位用）
+function cmpExitPoint(exit, size) {
+  const [L, H] = Array.isArray(size) && size.length === 2 ? size : [0, 0];
+  const mid = exit.offset + exit.width / 2;
+  if (exit.side === 'S') return [mid, 0];
+  if (exit.side === 'N') return [mid, H];
+  if (exit.side === 'W') return [0, mid];
+  return [L, mid];
+}
+
+// 两侧有效几何 diff。position 为楼层局部坐标；画布标注时再叠加楼层行偏移。
+function cmpGeometryDiff(sceneA, sceneB) {
+  const items = [];
+  const fmt = (v) => Number(v.toFixed(2));
+  const floorCount = Math.max(sceneA.floors?.length ?? 0, sceneB.floors?.length ?? 0);
+  for (let fi = 0; fi < floorCount; fi++) {
+    const a = sceneA.floors?.[fi];
+    const b = sceneB.floors?.[fi];
+    if (!a || !b) continue;
+    const floorLabel = `L${fi + 1}`;
+    const size = a.geometry?.size;
+
+    const exitsB = new Map((b.exits || []).map((e) => [e.id, e]));
+    for (const exit of a.exits || []) {
+      const other = exitsB.get(exit.id);
+      const base = {kind: 'exit', floor: fi, floorLabel, id: exit.id, name: exit.name || exit.id, unit: 'm',
+        position: cmpExitPoint(exit, size), exitRef: {side: exit.side, offset: exit.offset, width: exit.width}};
+      if (!other) {
+        items.push({...base, values: [exit.width, null], note: '仅 A 侧存在'});
+      } else if (Math.abs(exit.width - other.width) > 1e-9) {
+        items.push({...base, values: [exit.width, other.width]});
+      }
+    }
+
+    const facilitiesB = new Map((b.geometry?.facilities || []).map((f) => [f.id, f]));
+    for (const facility of a.geometry?.facilities || []) {
+      const other = facilitiesB.get(facility.id);
+      if (!other) continue;
+      const move = Math.hypot(facility.center[0] - other.center[0], facility.center[1] - other.center[1]);
+      const rotation = cmpAngleDelta(facility.rotation_deg || 0, other.rotation_deg || 0);
+      const resize = Math.abs(facility.length - other.length) + Math.abs(facility.width - other.width);
+      if (move > 1e-9 || rotation > 1e-9 || resize > 1e-9) {
+        const parts = [];
+        if (move > 1e-9) parts.push(`位移 ${fmt(move)} m`);
+        if (rotation > 1e-9) parts.push(`旋转 ${fmt(rotation)}°`);
+        if (resize > 1e-9) parts.push(`尺寸 ${facility.length}×${facility.width} → ${other.length}×${other.width} m`);
+        items.push({kind: 'facility', floor: fi, floorLabel, id: facility.id, name: facility.name || facility.id,
+          text: parts.join(' · '), position: [...facility.center]});
+      }
+    }
+
+    const passagesB = new Map((b.geometry?.passages || []).map((p) => [p.id, p]));
+    for (const passage of a.geometry?.passages || []) {
+      const other = passagesB.get(passage.id);
+      if (other && Math.abs(passage.width - other.width) > 1e-9) {
+        items.push({kind: 'passage', floor: fi, floorLabel, id: passage.id, name: passage.name || passage.id,
+          values: [passage.width, other.width], unit: 'm', position: [...passage.center]});
+      }
+    }
+  }
+
+  const stairA = Number(sceneA.stair?.width_m);
+  const stairB = Number(sceneB.stair?.width_m);
+  if (Number.isFinite(stairA) && Number.isFinite(stairB) && Math.abs(stairA - stairB) > 1e-9) {
+    items.push({kind: 'stair', floorLabel: '楼梯', id: '楼梯', name: '楼梯宽度', values: [stairA, stairB], unit: 'm'});
+  }
+  return items;
+}
+
+// 在 2D 对比画布上叠加变化标记：琥珀色虚线圆 + 该侧数值标签。
+// 与 draw2d 相同的网格→像素映射（ix = (x-origin)/dx，canvas 行号 ny-1-iy）。
+function cmpDrawAnnotations(canvas, scene, items, sideIndex) {
+  if (!items.length || !scene?.grid) return;
+  const ctx = canvas.getContext('2d');
+  const { nx, ny, dx, dy, origin } = scene.grid;
+  const W = canvas.width;
+  const H = canvas.height;
+  const cs = Math.min((W - 70) / nx, (H - 70) / ny);
+  const ox = (W - cs * nx) / 2 + 25;
+  const oy = (H - cs * ny) / 2 + 25;
+  const toPx = (x, y) => [ox + ((x - origin[0]) / dx) * cs, oy + (ny - 1 - (y - origin[1]) / dy) * cs];
+  const floors = scene.building?.floors || [];
+  const rowOffset = (fi) => (floors[fi]?.row ?? 0) * dy;
+  const value = (item) => (Array.isArray(item.values) ? item.values[sideIndex] : null);
+
+  ctx.save();
+  ctx.font = '600 11px "Microsoft YaHei", sans-serif';
+  for (const item of items) {
+    let px, py, label;
+    if (item.kind === 'stair') {
+      // 楼梯区域直接用各侧 bundle 的 building.stair（已反映该侧有效宽度）
+      const stair = scene.building?.stair;
+      if (!stair) continue;
+      const [x0, y0] = toPx(stair.left_m, stair.row * dy);
+      const [x1, y1] = toPx(stair.right_m, (stair.row + stair.rows) * dy);
+      ctx.strokeStyle = '#d99a32';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(Math.min(x0, x1) - 4, Math.min(y0, y1) - 4, Math.abs(x1 - x0) + 8, Math.abs(y1 - y0) + 8);
+      ctx.setLineDash([]);
+      label = `${item.id} ${value(item)}${item.unit}`;
+      px = (x0 + x1) / 2;
+      py = Math.min(y0, y1) - 10;
+    } else {
+      if (!item.position) continue;
+      [px, py] = toPx(item.position[0], item.position[1] + rowOffset(item.floor ?? 0));
+      ctx.strokeStyle = '#d99a32';
+      ctx.fillStyle = 'rgba(217, 154, 50, 0.14)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(px, py, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      label = Array.isArray(item.values)
+        ? `${item.id} ${value(item) ?? '—'}${item.unit}`
+        : `${item.id} ${item.text || item.note || ''}`;
+    }
+    // 标签底牌
+    const tw = ctx.measureText(label).width;
+    const bx = Math.min(Math.max(px - tw / 2 - 6, 4), W - tw - 16);
+    const by = Math.max(py - 22, 4);
+    ctx.fillStyle = 'rgba(20, 16, 8, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw + 12, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#d99a32';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#f5d9a0';
+    ctx.fillText(label, bx + 6, by + 13);
+  }
+  ctx.restore();
+}
+
+// delta 区的几何变化清单
+function cmpRenderGeometry(target, items, note) {
+  if (!target) return;
+  const section = document.createElement('div');
+  section.className = 'cmp-geom';
+  const title = document.createElement('div');
+  title.className = 'cmp-geom-title';
+  title.textContent = items.length
+    ? `几何变化 · ${items.length} 处（画布上以琥珀虚线圈标注）`
+    : '几何变化 · 两侧有效几何一致';
+  section.append(title);
+  if (!items.length && note) {
+    const dim = document.createElement('div');
+    dim.className = 'cmp-dim';
+    dim.textContent = note;
+    section.append(dim);
+  }
+  const kindLabel = {exit: '出口', passage: '通道', facility: '设施', stair: '楼梯'};
+  const fmt = (v) => (Number.isFinite(v) ? Number(v.toFixed(2)) : '—');
+  for (const item of items) {
+    const line = document.createElement('div');
+    line.className = 'cmp-geom-item';
+    const change = Array.isArray(item.values)
+      ? `${fmt(item.values[0])} → ${fmt(item.values[1])} ${item.unit}`
+      : (item.text || item.note || '');
+    line.textContent = `${item.floorLabel} · ${kindLabel[item.kind] || item.kind} ${item.name}：${change}`;
+    section.append(line);
+  }
+  target.append(section);
+}
+
+async function runCompare(params, cmpParam) {
+  document.body.classList.add('cmp-mode');
+  const pane = document.getElementById('cmp-pane');
+  const mockBanner = document.querySelector('.mock-banner');
+  const runId = params.get('run');
+  const ids = cmpParam.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 2);
+  if (!runId || ids.length !== 2 || ids[0] === ids[1]) {
+    if (pane) pane.classList.remove('hidden');
+    await cmpRenderError(pane, mockBanner, runId,
+      '无法开始对比',
+      ids.length !== 2 ? '地址中的 cmp 参数需要恰好两个视图，例如 cmp=baseline,S0001。' : '两个视图相同：对比需要选择两个不同的方案视图。');
+    return;
+  }
+  if (mockBanner) mockBanner.textContent = 'STDDN · 两方案对比 · 统一色标 · 同步回放';
+  if (pane) pane.classList.remove('hidden');
+  const palette = cmpPalette(pane);
+
+  const includeField = params.get('field') === '1';
+  let sides;
+  try {
+    sides = await Promise.all(ids.map(async (id) => {
+      const view = await loadWorkbenchView(runId, id, {includeField});
+      const rawScene = view.scene;
+      const scene = rawScene.building
+        ? {...adaptSceneBundle(rawScene), building: rawScene.building}
+        : adaptSceneBundle(rawScene);
+      const stair = rawScene.stair || rawScene.building?.stair;
+      if (stair) scene.stair = stair;
+      const playback = adaptTrajectory(view.trajectory);
+      const analysis = view.analysis ? adaptAnalysis(view.analysis) : emptyAnalysis();
+      // 显示热力：默认从轨迹聚合；显式 ?field=1 时改用 D 聚合场复核。
+      const field = view.field ? adaptDerivedField(view.field) : trajectoryToField(playback, scene);
+      return {
+        id,
+        name: rawScene.meta?.name || rawScene.name || '未命名方案',
+        scene, playback, analysis, field,
+        exitedSeries: cmpExitedSeries(playback),
+      };
+    }));
+  } catch (error) {
+    await cmpRenderError(pane, mockBanner, runId,
+      `无法对比 ${ids.join(' 与 ')}：${error.message}`,
+      '通常是被选中的方案没有实际运行产物（例如超预算、重复、失败或尚未评价），或运行编号不存在。下方列出本次运行中可用的视图。');
+    return;
+  }
+
+  // 统一色标：两侧显示场与警示阈值一起取最大，保证同一颜色对应同一密度。
+  const dMax = Math.max(
+    robustDensityMax(sides[0].field.frames),
+    robustDensityMax(sides[1].field.frames),
+    ...sides.map((s) => s.analysis.threshold?.value ?? DENSITY_WARNING_THRESHOLD),
+  );
+  const legendDmax = document.getElementById('legend-dmax');
+  if (legendDmax) legendDmax.textContent = dMax.toFixed(2);
+
+  sides.forEach((side, index) => {
+    const title = document.getElementById(index === 0 ? 'cmp-title-a' : 'cmp-title-b');
+    if (title) title.textContent = `${side.id} · ${side.name}`;
+    const badge = document.getElementById(index === 0 ? 'cmp-badge-a' : 'cmp-badge-b');
+    if (badge) {
+      badge.textContent = side.analysis.available
+        ? (side.analysis.status === 'normal' ? '已求解' : side.analysis.status)
+        : '无分析';
+      badge.className = `status-badge ${side.analysis.available ? 'ok' : 'warn'}`;
+    }
+    cmpRenderMetrics(
+      document.getElementById(index === 0 ? 'cmp-metrics-a' : 'cmp-metrics-b'),
+      side, sides[1 - index], palette.colors[index],
+    );
+  });
+
+  // 时间范围：优先取两侧交集（同一时刻对照）；交集为空时退回并集并明确提示。
+  const tMinA = sides[0].field.frames[0]?.timeS ?? 0;
+  const tMaxA = sides[0].field.frames.at(-1)?.timeS ?? 0;
+  const tMinB = sides[1].field.frames[0]?.timeS ?? 0;
+  const tMaxB = sides[1].field.frames.at(-1)?.timeS ?? 0;
+  let tMin = Math.max(tMinA, tMinB);
+  let tMax = Math.min(tMaxA, tMaxB);
+  let rangeNote = '';
+  if (!(tMax > tMin)) {
+    tMin = Math.min(tMinA, tMinB);
+    tMax = Math.max(tMaxA, tMaxB);
+    rangeNote = '两侧时间范围不一致，已按并集播放；重叠区间之外没有可比性。';
+  }
+  const span = Math.max(tMax - tMin, EPS);
+  const timeMinEl = document.getElementById('time-min');
+  const timeMaxEl = document.getElementById('time-max');
+  if (timeMinEl) timeMinEl.textContent = `${tMin.toFixed(1)} s`;
+  if (timeMaxEl) timeMaxEl.textContent = `${tMax.toFixed(1)} s`;
+
+  // 播放控制：复用底部播放横栏，同步驱动两侧画面。
+  const btnPlay = document.getElementById('btn-play');
+  const slider = document.getElementById('timeline');
+  const speedSel = document.getElementById('speed');
+  const timeLabel = document.getElementById('time-label');
+  let playing = true;
+  let speed = 1;
+  let tau = tMin;
+  let lastClock = performance.now();
+  btnPlay.addEventListener('click', () => {
+    playing = !playing;
+    btnPlay.textContent = playing ? '暂停' : '播放';
+  });
+  slider.addEventListener('input', () => {
+    tau = tMin + (Number(slider.value) / 1000) * span;
+    playing = false;
+    btnPlay.textContent = '播放';
+    lastClock = performance.now();
+  });
+  speedSel.addEventListener('change', () => {
+    speed = Number(speedSel.value);
+  });
+
+  const exitSets = sides.map((s) => cmpExitCells(s.scene));
+  const canvasEls = [document.getElementById('cmp-canvas-a'), document.getElementById('cmp-canvas-b')];
+  cmpRenderDelta(document.getElementById('cmp-delta'), sides, rangeNote, palette);
+
+  // 几何变化标注：读取运行快照场景，叠加两侧候选 changes 后做几何 diff。
+  // 读取失败不阻塞对比（只少标注，不影响画面与指标）。
+  let geomItems = [];
+  let geomNote = '';
+  try {
+    const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
+    if (resp.ok) {
+      const data = await resp.json();
+      const saved = data.scene;
+      if (saved && Array.isArray(saved.floors)) {
+        const candidates = data.run?.comparison?.candidates || [];
+        const changesFor = (id) => candidates.find((c) => c.candidate_id === id)?.changes || [];
+        const effective = sides.map((side) => cmpApplyChanges(saved, changesFor(side.id)));
+        geomItems = cmpGeometryDiff(effective[0], effective[1]);
+      } else if (saved) {
+        geomNote = '运行快照不是双层楼层场景，未做几何 diff。';
+      }
+    } else {
+      geomNote = '读取运行快照失败，未做几何 diff。';
+    }
+  } catch {
+    geomNote = '读取运行快照失败，未做几何 diff。';
+  }
+  cmpRenderGeometry(document.getElementById('cmp-delta'), geomItems, geomNote);
+  const chart = document.getElementById('cmp-chart');
+
+  function drawAt(time) {
+    sides.forEach((side, index) => {
+      const sampled = sampleNearest(side.field.frames, time) || side.field.frames[0];
+      const people = sampleNearest(side.playback.frames, time) || side.playback.frames[0];
+      draw2d(canvasEls[index], side.scene, sampled.density, sampled.velocity, dMax, null,
+        exitSets[index], side.analysis, sampled.timeS, people?.agents ?? null, side.scene.grid);
+      cmpDrawAnnotations(canvasEls[index], side.scene, geomItems, index);
+    });
+    if (chart) cmpDrawChart(chart, sides, time, tMin, tMax, palette);
+    if (timeLabel) timeLabel.textContent = `t = ${time.toFixed(2)} s`;
+  }
+
+  function tickCompare(now) {
+    const dt = Math.min((now - lastClock) / 1000, 0.1);
+    lastClock = now;
+    // 写成 tau = tau + dt * speed：刻意避开联调补丁锚点 "    if (playing) {\n      tau += dt * speed;"（要求全文唯一）
+    if (playing) {
+      tau = tau + dt * speed;
+      if (tau > tMax) tau = tMin; // 循环播放
+      slider.value = String(Math.round(((tau - tMin) / span) * 1000));
+    }
+    drawAt(tau);
+    // 页面在后台/被遮挡时 rAF 会暂停；与单视图播放保持同一兜底策略
+    if (document.visibilityState === 'hidden' || window.__forceTimers) {
+      setTimeout(() => tickCompare(performance.now()), 33);
+    } else {
+      requestAnimationFrame(tickCompare);
+    }
+  }
+  if (params.get('driver') === 'timer') window.__forceTimers = true;
+  if (window.__forceTimers) {
+    setTimeout(() => tickCompare(performance.now()), 33);
+  } else {
+    requestAnimationFrame(tickCompare);
   }
 }
