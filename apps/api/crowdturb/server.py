@@ -22,6 +22,14 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 # Each floor can carry A's compressed preview in base64.
 MAX_BUILDING_BODY_BYTES = 4 * 1024 * 1024
 STATIC_FILES = {
+    "/scene-preview.html": ("scene-preview.html", "text/html; charset=utf-8"),
+    "/scene-preview.js": ("scene-preview.js", "text/javascript; charset=utf-8"),
+    "/scene-preview.css": ("scene-preview.css", "text/css; charset=utf-8"),
+    "/prototype/lib/three.module.js": ("prototype/lib/three.module.js", "text/javascript; charset=utf-8"),
+    "/prototype/lib/OrbitControls.js": ("prototype/lib/OrbitControls.js", "text/javascript; charset=utf-8"),
+    "/scene-config/scenes/floorplan_review_demo.json": (
+        "scene-config/scenes/floorplan_review_demo.json", "application/json; charset=utf-8",
+    ),
     "/": ("landing.html", "text/html; charset=utf-8"),
     "/index.html": ("landing.html", "text/html; charset=utf-8"),
     "/landing": ("landing.html", "text/html; charset=utf-8"),
@@ -244,7 +252,8 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 content = file_path.read_bytes()
             except OSError as exc:
                 raise ApiError(500, "static_asset_missing", f"缺少页面资源 {filename}。") from exc
-            self._send_bytes(HTTPStatus.OK, content, content_type)
+            policy = embedded_policy(content.decode("utf-8")) if path == "/scene-preview.html" else None
+            self._send_bytes(HTTPStatus.OK, content, content_type, policy=policy)
 
         def _team_asset(self, path: str) -> None:
             policy = None

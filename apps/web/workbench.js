@@ -304,6 +304,12 @@ function openPairedComparison(candidate, trigger) {
     message.textContent = "同屏对比加载超时。可以返回候选方案后重试。";
   }, 12000);
   byId("paired-title").focus();
+  const fullPage = document.createElement("a");
+  fullPage.textContent = "打开整页对比";
+  fullPage.href = `/viewer/index.html?${new URLSearchParams({run: currentRun.run_id, cmp: `baseline,${candidate}`})}`;
+  fullPage.target = "_blank";
+  fullPage.rel = "noopener";
+  byId("paired-delta").append(fullPage);
 }
 
 window.addEventListener("message", (event) => {
@@ -1217,6 +1223,7 @@ function updateEditingFloor() {
   editor.hidden = upper;
   upperEditor.hidden = !upper;
   byId("upper-stair-note").hidden = !upper;
+  byId("open-scene-preview").href = `/scene-preview.html?floor=${upper ? 1 : 0}`;
   for (const button of document.querySelectorAll(".floor-tabs button")) {
     button.classList.toggle("is-active", (button.dataset.floor === "1") === upper);
   }

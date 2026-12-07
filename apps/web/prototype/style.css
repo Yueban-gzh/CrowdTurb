@@ -898,6 +898,147 @@ body { background: var(--bg); color: var(--text); }
 .map-floors { color: #d99a32; }
 .ct-paired-view .map-meta { display: none; }
 
+/* ---------------------------------------------------------------------------
+   双方案对比模式（?run=…&cmp=视图A,视图B）
+   同步回放 · 统一色标 · 指标与累计离场曲线对照。
+   整页使用与其他页面一致的“纸张”色板；只有俯视画布保持舞台墨色。
+   --------------------------------------------------------------------------- */
+body.cmp-mode { height: auto; min-height: 100%; overflow-y: auto; }
+body.cmp-mode .layout { flex: none; display: block; }
+body.cmp-mode .stage-tabs,
+body.cmp-mode .viewport-3d,
+body.cmp-mode .map-meta,
+body.cmp-mode .view-2d-pane,
+body.cmp-mode .sidebar { display: none !important; }
+
+body.cmp-mode .stage {
+  height: auto;
+  min-height: 0;
+  /* 舞台区域在对比模式下回到纸张色板（与页面整体一致） */
+  --bg: #f3ecdd;
+  --bg-raised: #fbf7ed;
+  --panel: #fbf7ed;
+  --border: #d6c8b2;
+  --border-soft: #e4d8c4;
+  --text: #191c15;
+  --text-dim: #716b5c;
+  --text-faint: #978c78;
+  --accent: #b4562e;
+  --accent-soft: #f0e2cb;
+  --green: #1d6b58;
+  --amber: #d99a32;
+  --danger: #a83a2d;
+  --alarm: #a83a2d;
+  background: var(--bg);
+}
+body.cmp-mode .controls-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  box-shadow: 0 -4px 14px rgba(25, 28, 21, .14);
+}
+
+.cmp-pane { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 18px; }
+body.cmp-mode .cmp-pane.hidden { display: flex; }
+.cmp-pane:not(.hidden) { display: flex; }
+
+.cmp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cmp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+}
+.cmp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cmp-title { font-weight: 700; font-size: 13px; color: var(--text); }
+.cmp-side canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #12100b; /* 俯视画布保持舞台墨色，与 3D/2D 单视图一致 */
+}
+.cmp-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.cmp-metrics > div { display: flex; flex-direction: column; gap: 2px; }
+.cmp-metrics dt { font-size: 10px; color: var(--text-dim); }
+.cmp-metrics dd { margin: 0; font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--text); }
+.cmp-metrics dd small { font-weight: 400; font-size: 10px; color: var(--text-dim); }
+
+.cmp-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.cmp-chart-wrap {
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+}
+.cmp-chart-title { display: block; margin-bottom: 6px; font-size: 11px; color: var(--text-dim); }
+.cmp-chart-wrap canvas { width: 100%; height: auto; display: block; border: 1px solid var(--border-soft); border-radius: 4px; }
+.cmp-delta {
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--text);
+  overflow: auto;
+}
+.cmp-delta .cmp-dim { color: var(--text-dim); }
+.cmp-legend { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; font-size: 11px; color: var(--text-dim); }
+.cmp-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.cmp-geom { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.cmp-geom-title { font-size: 11px; font-weight: 700; color: var(--amber, #d99a32); margin-bottom: 2px; }
+.cmp-geom-item { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.cmp-geom-item::before { content: "◆ "; color: var(--amber, #d99a32); }
+
+.cmp-error-card {
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius, 6px);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--text);
+}
+.cmp-error-card h2 { margin: 0 0 8px; font-size: 15px; }
+.cmp-error-card .cmp-dim { color: var(--text-dim); font-size: 11.5px; }
+.cmp-error-card ul { margin: 8px 0; padding-left: 18px; }
+.cmp-error-card button {
+  margin-top: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.cmp-error-card button:hover { border-color: var(--accent); color: var(--accent); }
+
 /* Live session panel: one shell with replay. */
 .live-panel { order: -1; }
 .live-panel-grid {
