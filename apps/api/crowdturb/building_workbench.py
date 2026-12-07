@@ -4,6 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import math
+from jsonschema import ValidationError
 
 from .simulation_input import SimulationInput, initial_agents
 
@@ -89,90 +90,100 @@ def _layout(floors, stair, widths):
     }
 
 
-def build_building_preview(scene, load_layout, simulate):
-    from crowdturb_analysis.comparison import comparability_errors
-    from crowdturb_analysis.core import analyze
-
+def prepare_building(scene, load_layout):
+    if not isinstance(scene, dict) or scene.get("version") != BUILDING_VERSION:
+        raise ValueError("工作台只支持完整双层场景。")
     floors = scene.get("floors")
     if not isinstance(floors, list) or len(floors) != 2:
         raise ValueError("双层场景需要一楼和二楼两个布局。")
-    (lower, lower_raster, lower_problems), (upper, upper_raster, upper_problems) = map(load_layout, floors)
-    rasters = lower_raster, upper_raster
-    widths = {exit_item["id"]: exit_item["width"] for exit_item in lower["exits"]}
-    stair = scene.get("stair")
-    baseline = _layout(rasters, stair, widths)
-    upper_offset = baseline["building"]["floors"][1]["row"] * baseline["grid"]["dy"]
+    loaded = [load_layout(floor) for floor in floors]
+    normalized = {**deepcopy(scene), "floors": [item[0] for item in loaded]}
+    meta = normalized.setdefault("meta", {})
+    if not isinstance(meta, dict):
+        raise ValueError("双层场景 meta 必须是对象。")
+    meta.setdefault("name", "双层展厅")
+    meta.setdefault("revision", max(f["meta"].get("revision", 1) for f in normalized["floors"]))
+    if (not isinstance(meta["name"], str) or not meta["name"].strip()
+            or type(meta["revision"]) is not int or meta["revision"] < 1):
+        raise ValueError("场景名称须非空，修订号须为正整数。")
+    rasters = [item[1] for item in loaded]
+    widths = {item["id"]: item["width"] for item in normalized["floors"][0]["exits"]}
+    layout = _layout(rasters, normalized.get("stair"), widths)
+    return normalized, rasters, layout, [p for item in loaded for p in item[2]]
+
+
+def build_building_preview(scene, load_layout, simulate, optimization=None):
+    from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
+    from crowdturb_analysis.core import analyze
+
+    scene, rasters, baseline, problems = prepare_building(scene, load_layout)
+    options = optimization_settings(scene, optimization)
     agents = []
-    for level, (floor, raster) in enumerate(zip((lower, upper), rasters), 1):
-        people = sum(zone["count"] for zone in floor["crowd"]["zones"])
-        for agent in initial_agents(raster, people, id_prefix=f"F{level}"):
-            if level == 2:
-                agent["position_m"][1] += upper_offset
+    for index, (floor, raster) in enumerate(zip(scene["floors"], rasters)):
+        offset = baseline["building"]["floors"][index]["row"] * baseline["grid"]["dy"]
+        for agent in initial_agents(raster, sum(z["count"] for z in floor["crowd"]["zones"]), id_prefix=f"F{index + 1}"):
+            agent["position_m"][1] += offset
             agents.append(agent)
-    params = lower["params"]
+    params = scene["floors"][0]["params"]
     if not all(math.isfinite(params[key]) and params[key] > 0 for key in ("T", "walk_speed")):
         raise ValueError("评估时长和步行速度必须为正的有限数值。")
     threshold = params.get("jam_density", 1.5)
     basis = "楼层和楼梯的格子密度，阈值取自一楼场景参数"
-    revision = max(lower["meta"].get("revision", 1), upper["meta"].get("revision", 1))
 
-    def artifacts(layout, result_id):
+    def identity(layout, floor_rasters):
         mask_hash = _hash(layout["walkable"])
-        stair_layout = layout["building"]["stair"]
-        projected_stair = {key: stair_layout[key] for key in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}
-        input_hash = _hash({"floors": [raster["input_hash"] for raster in rasters],
-                            "mask": mask_hash, "stair": projected_stair})
-        cells = {exit_item["exit_id"]: exit_item["cells"] for exit_item in layout["exits"]}
+        stair = layout["building"]["stair"]
+        digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
+                       "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}})
+        return mask_hash, digest
+
+    def artifacts(raw, floor_rasters, layout, result_id):
+        mask_hash, input_hash = identity(layout, floor_rasters)
+        grid = layout["grid"]
+        for agent in agents:
+            x, y = agent["position_m"]
+            ix, iy = math.floor(x / grid["dx"]), math.floor(y / grid["dy"])
+            if not layout["walkable"][iy][ix] or layout["density"][iy][ix] <= 0:
+                raise ValueError("候选覆盖初始人员或改变了其初始支撑区域。")
+        revision = raw["meta"]["revision"]
+        cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
         trajectory = simulate(SimulationInput(
             result_id=result_id, scene_id="workbench-building", revision=revision, input_hash=input_hash,
-            scene=lower, grid=layout["grid"], walkable=layout["walkable"], exit_ids=tuple(cells), exit_cells=cells,
-            initial_agents=agents, seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
+            scene=raw["floors"][0], grid=grid, walkable=layout["walkable"], exit_ids=tuple(cells), exit_cells=cells,
+            initial_agents=deepcopy(agents), seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
             connections=layout["connections"],
         ))
         _, analysis = analyze(trajectory, threshold, basis)
         bundle = {"schema_version": "1.0.0", "scene_id": trajectory["scene_id"], "scene_revision": revision,
-                  "grid": layout["grid"], "walkable": layout["walkable"], "initial_density": layout["density"],
+                  "grid": grid, "walkable": layout["walkable"], "initial_density": layout["density"],
                   "exits": layout["exits"], "building": layout["building"],
                   "provenance": {"input_hash": input_hash, "mask_hash": mask_hash}}
-        # The viewer derives display heat from the trajectory; D's metrics stay authoritative.
         return {"scene": bundle, "trajectory": trajectory, "analysis": analysis}
 
-    views = {"baseline": artifacts(baseline, "baseline")}
-    metrics = views["baseline"]["analysis"]["metrics"]
-    width = stair["width_m"]
-    increment = max(0.5, 2 * baseline["grid"]["dx"])
-    expanded = width + increment
-    new_width = round(expanded if expanded <= 4 else max(1, width - increment), 4)
-    modified = {**stair, "width_m": new_width}
-    candidate_id = "S0001"
-    candidate = {"candidate_id": candidate_id, "changes": [{"stair_width_m": new_width}],
-                 "status": "pending", "reasons": [], "metrics": None}
-    recommendation = "baseline"
-    try:
-        alternate = _layout(rasters, modified, widths)
-        if baseline["walkable"] == alternate["walkable"]:
-            candidate.update(status="duplicate", reasons=["在当前栅格精度下，两种宽度使用相同的通行单元。"])
-        else:
-            result = artifacts(alternate, candidate_id)
-            errors = comparability_errors(views["baseline"]["trajectory"], result["trajectory"])
-            if errors:
-                candidate.update(status="incomparable", reasons=errors)
-            else:
-                views[candidate_id] = result
-                compared = result["analysis"]["metrics"]
-                deltas = {key: compared[key]["value"] - metric["value"] for key, metric in metrics.items()}
-                changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]
-                better = any(delta < -1e-9 for delta in changes)
-                worse = any(delta > 1e-9 for delta in changes)
-                status = "tradeoff" if better and worse else "worsened" if worse else "improved" if better else "unchanged"
-                candidate.update(status=status, metrics=compared, deltas=deltas)
-                if status == "improved":
-                    recommendation = candidate_id
-    except (RuntimeError, ValueError) as error:
-        candidate.update(status="failed", reasons=[str(error)])
-
-    return {"scene": {"version": BUILDING_VERSION, "meta": {"name": "双层展厅", "revision": revision},
-                      "floors": [lower, upper], "stair": stair},
-            "views": views, "comparison": {"baseline_metrics": metrics, "candidates": [candidate],
-                                           "recommendation": recommendation},
-            "problems": [*lower_problems, *upper_problems]}
+    views = {"baseline": artifacts(scene, rasters, baseline, "baseline")}
+    plans = building_candidates(scene, options)
+    seen = {identity(baseline, rasters)[1]}
+    attempts = 0
+    for plan in plans:
+        if plan["status"] != "pending":
+            continue
+        exceeded = over_budget(plan, options)
+        if exceeded:
+            plan.update(status="over_budget", reasons=["超出修改预算：" + ", ".join(exceeded)])
+            continue
+        try:
+            raw, candidate_rasters, candidate_layout, _ = prepare_building(plan["scene"], load_layout)
+            digest = identity(candidate_layout, candidate_rasters)[1]
+            if digest in seen:
+                plan.update(status="duplicate", reasons=["与基准或已有候选使用相同计算输入。"])
+                continue
+            seen.add(digest)
+            if attempts >= options["max_runs"]:
+                plan["reasons"] = ["达到候选实际运行次数，尚未评价。"]
+                continue
+            attempts += 1
+            views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
+        except (RuntimeError, ValueError, ValidationError) as error:
+            plan.update(status="failed", reasons=[str(error)])
+    comparison = compare_building(views, plans, options, threshold, basis)
+    return {"scene": scene, "views": views, "comparison": comparison, "problems": problems}

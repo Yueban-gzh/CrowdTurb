@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -75,6 +75,26 @@ try {
   await editor.getByText("一楼展厅", {exact: false}).waitFor();
   await page.locator("#run").waitFor({state: "visible"});
   await page.waitForFunction(() => !document.querySelector("#run").disabled);
+
+  assert.equal(await editor.locator("#btnSave").isVisible(), true);
+  const downloadEvent = page.waitForEvent("download");
+  await page.locator("#scene-export").click();
+  const download = await downloadEvent;
+  const exported = JSON.parse(await readFile(await download.path(), "utf8"));
+  assert.equal(exported.version, "crowdturb-building-1");
+  assert.equal(exported.floors.length, 2);
+  assert.equal(exported.floors[1].variable_parameters.some(item => item.type === "passage_width"), true);
+  const invalid = structuredClone(exported);
+  invalid.stair.width_m = 99;
+  await page.locator("#scene-file").setInputFiles({name: "invalid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(invalid))});
+  await page.waitForFunction(() => document.querySelector("#heading-status").textContent === "场景操作失败");
+  assert.equal(await page.locator("#stair-width_m").inputValue(), "2");
+  exported.meta.name = "Imported building";
+  exported.floors[0].meta.name = "Imported lower";
+  await page.locator("#scene-file").setInputFiles({name: "roundtrip.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported))});
+  await page.getByText("已导入 roundtrip.json", {exact: true}).waitFor();
+  await editor.getByText("Imported lower", {exact: false}).waitFor();
+  assert.equal(await page.locator("#optimization-parameter option").count() > 3, true);
 
   const openCity = async () => {
     await page.locator("#city-home-button").click();
@@ -154,8 +174,29 @@ try {
     await page.reload();
     await page.waitForSelector("body.city-ready", {timeout: 30000});
     assert.equal(await page.locator("#city-home").isVisible(), true, "reload returns to the city, not a deep-linked tab");
+
+    await enterDistrict("layout");
+    await page.locator("#optimization-controls summary").click();
+    const parameter = {type: "exit_width", floor_index: 0, target_id: "E1"};
+    await page.locator("#optimization-parameter").selectOption(JSON.stringify(parameter));
+    await page.locator("#budget-exit_expansion_m").fill("0");
+    const parameterQueued = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/workbench/runs" && response.request().method() === "POST");
+    await page.locator("#run").click();
+    const parameterRun = (await (await parameterQueued).json()).run;
+    await page.waitForURL(`**/workbench?run=${parameterRun.run_id}`, {timeout: 120000});
+    await page.waitForFunction(() => document.querySelector("#heading-status")?.textContent === "ONNX 评估完成", null, {timeout: 120000});
+    const parameterSaved = await (await page.request.get(`/api/workbench/runs/${parameterRun.run_id}`)).json();
+    assert.deepEqual(parameterSaved.run.comparison.policy.parameter, parameter);
+    assert.equal(parameterSaved.run.comparison.candidates.some(item => item.status === "over_budget"), true);
+    await openCity();
+    await enterDistrict("compare");
+    const solved = page.locator(".candidate").filter({has: page.getByRole("button", {name: "同屏对比"})}).first();
+    await solved.getByRole("button", {name: "同屏对比"}).click();
+    await page.locator("#paired-scale").waitFor();
+    assert.match(await page.locator("#paired-change").innerText(), /出口 E1/);
     assert.deepEqual(pageErrors, []);
-    console.log("PASS: city-gated destinations, ONNX run, replay chart, live stage shell, archive table");
+    console.log("PASS: scene JSON roundtrip/rejection, floor controls, parameter budgets, real ONNX, generic comparison, live and archive");
   }
 } catch (error) {
   console.error(logs);

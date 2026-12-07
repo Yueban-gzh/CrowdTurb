@@ -29,6 +29,8 @@ STATIC_FILES = {
     "/workbench": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
     "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+    "/workbench-files.js": ("workbench-files.js", "text/javascript; charset=utf-8"),
+    "/workbench-optimization.js": ("workbench-optimization.js", "text/javascript; charset=utf-8"),
     "/workbench-entry.js": ("workbench-entry.js", "text/javascript; charset=utf-8"),
     "/workbench-city.js": ("workbench-city.js", "text/javascript; charset=utf-8"),
     "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
@@ -46,6 +48,15 @@ def _reject_nonfinite(value: str) -> None:
 
 def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
     live = LiveWorkbench(service.team_fixtures, service.model_path)
+    analyze_field = None
+    if service.team_fixtures is not None:
+        from .workbench import set_team_paths
+
+        set_team_paths(service.team_fixtures)
+        try:
+            from crowdturb_analysis.core import analyze as analyze_field
+        except ImportError:
+            pass
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -93,9 +104,12 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             if parts == ["api", "workbench", "scene"] and method == "GET":
                 return {"building": service.get_workbench_scene(), "source": "stddn"}, HTTPStatus.OK
 
+            if parts == ["api", "workbench", "scene", "validate"] and method == "POST":
+                return service.validate_scene(payload.get("scene")), HTTPStatus.OK
+
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
-                    return {"run": service.create_preview(payload.get("scene"))}, HTTPStatus.ACCEPTED
+                    return {"run": service.create_preview(payload.get("scene"), payload.get("optimization"))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
 
             if parts[:3] == ["api", "workbench", "live"]:
@@ -118,13 +132,25 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     view = artifacts["views"].get(parts[5], {})
                     if view and len(parts) == 6:
                         prefix = f"/api/workbench/runs/{parts[3]}/views/{parts[5]}"
-                        return {
+                        manifest = {
                             "schema_version": "1.0.0",
                             "run_id": record["run_id"],
                             "view": parts[5],
                             "source": record["source"],
+                            "input_hash": view["trajectory"]["input_hash"],
+                            "scene_id": view["trajectory"]["scene_id"],
+                            "scene_revision": view["trajectory"]["scene_revision"],
+                            "model_sha256": view["trajectory"]["model_sha256"],
                             "artifacts": {name: f"{prefix}/{name}" for name in view},
-                        }, HTTPStatus.OK
+                        }
+                        if analyze_field is not None:
+                            manifest["artifacts"]["field"] = f"{prefix}/field"
+                            manifest["aggregation"] = {"method": "cell", "field_loading": "on_demand"}
+                        return manifest, HTTPStatus.OK
+                    if analyze_field is not None and view and len(parts) == 7 and parts[6] == "field":
+                        threshold = view["analysis"]["threshold"]
+                        field, _ = analyze_field(view["trajectory"], threshold["value"], threshold["basis"])
+                        return field, HTTPStatus.OK
                     if len(parts) == 7 and parts[6] in view:
                         return view[parts[6]], HTTPStatus.OK
                 raise ApiError(404, "preview_artifact_not_found", "未找到该预演产物。")
