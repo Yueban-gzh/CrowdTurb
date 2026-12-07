@@ -15,6 +15,8 @@ const toolRail = document.createElement("aside");
 toolRail.className = "editor-tool-rail";
 toolRail.setAttribute("aria-label", "地图工具");
 toolRail.append(toolSeg, checkButton);
+// Keep A's file controls reachable; these operate on the selected floor only.
+for (const id of ["btnSave", "btnLoad", "btnReset"]) toolRail.append(document.getElementById(id));
 editorMain.insertBefore(toolRail, editorMain.firstElementChild);
 editorToolbar.remove();
 const selectionBox = document.getElementById("selBox");

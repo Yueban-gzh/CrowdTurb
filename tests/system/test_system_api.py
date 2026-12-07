@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
+from uuid import UUID
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -27,12 +29,12 @@ MODEL_PATH = Path(os.environ.get("CROWDTURB_ONNX_MODEL") or os.environ.get("CROW
 
 
 class ApiServerHarness:
-    def __init__(self, database_path: Path, model_path: Path) -> None:
+    def __init__(self, database_path: Path, model_path: Path, team_fixtures: Path | None = TEAM) -> None:
         self.server = ApiServer(
             host="127.0.0.1",
             port=0,
             database_path=database_path,
-            team_fixtures=TEAM,
+            team_fixtures=team_fixtures,
             model_path=model_path,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -81,6 +83,81 @@ def dummy_model(directory: Path) -> Path:
 
 
 class ShellTests(unittest.TestCase):
+    def test_old_double_floor_run_has_saved_width_and_no_lazy_field_without_team(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "legacy.sqlite3"
+            version = "crowdturb-building-1"
+            run = {"run_id": "old", "created_at": "2026-12-01", "source": "stddn", "scene_version": version}
+            trajectory = {"input_hash": "input", "scene_id": "building", "scene_revision": 1, "model_sha256": "model"}
+            Store(database).save_run(run, {
+                "scene": {"version": version, "stair": {"width_m": 2.5}},
+                "views": {"baseline": {"trajectory": trajectory}},
+            })
+            api = ApiServerHarness(database, dummy_model(database.parent), team_fixtures=None)
+            try:
+                root = "/api/workbench/runs"
+                detail = root + "/old"
+                view = detail + "/views/baseline"
+                self.assertEqual(api.request("GET", root)[1]["runs"][0]["baseline_stair_width_m"], 2.5)
+                self.assertEqual(api.request("GET", detail)[1]["run"]["baseline_stair_width_m"], 2.5)
+                status, manifest = api.request("GET", view)
+                self.assertEqual(status, 200)
+                self.assertEqual(manifest["artifacts"], {"trajectory": view + "/trajectory"})
+                self.assertEqual(api.request("GET", view + "/trajectory"), (200, trajectory))
+                self.assertEqual(api.request("GET", view + "/field")[0], 404)
+            finally:
+                api.close()
+
+    def test_run_cache_does_not_reinsert_a_record_while_it_is_being_updated(self):
+        from apps.api.crowdturb import store as store_module
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "cache.sqlite3")
+            record = {"run_id": "r", "created_at": "2026-12-02", "status": "queued"}
+            store.save_run(record, {"scene": {}, "views": {}})
+            serializing, release, read_started, read_done = (threading.Event() for _ in range(4))
+            original = store_module._json
+            result = []
+            def serialize(value):
+                if value.get("status") == "running":
+                    serializing.set()
+                    release.wait(3)
+                return original(value)
+            def read():
+                read_started.set()
+                result.append(store.get_run("r"))
+                read_done.set()
+            with patch.object(store_module, "_json", side_effect=serialize):
+                writer = threading.Thread(target=store.update_run, args=({**record, "status": "running"},))
+                writer.start()
+                self.assertTrue(serializing.wait(3))
+                reader = threading.Thread(target=read)
+                reader.start()
+                try:
+                    self.assertTrue(read_started.wait(3))
+                    self.assertFalse(read_done.wait(0.1), "reader must not cache the old DB row during an update")
+                finally:
+                    release.set()
+                    writer.join(3)
+                    reader.join(3)
+            self.assertEqual(result[0][0]["status"], "running")
+            self.assertEqual(store.get_run("r")[0]["status"], "running")
+
+    def test_scene_validation_round_trip_preserves_both_floors_and_rejects_invalid_stairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "files.sqlite3", dummy_model(Path(directory)))
+            try:
+                scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                scene["meta"]["name"] = "Round trip"
+                scene["floors"][1]["meta"]["name"] = "Upper edited"
+                status, result = api.request("POST", "/api/workbench/scene/validate", {"scene": scene})
+                self.assertEqual(status, 200, result)
+                self.assertEqual(result["scene"], scene)
+                scene["stair"]["width_m"] = 99
+                self.assertEqual(api.request("POST", "/api/workbench/scene/validate", {"scene": scene})[0], 422)
+                self.assertEqual(api.request("GET", "/api/workbench/runs")[1]["runs"], [])
+            finally:
+                api.close()
+
     def test_health_scene_and_static_shell_are_available(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "shell.sqlite3", dummy_model(Path(directory)))
@@ -173,6 +250,38 @@ class ShellTests(unittest.TestCase):
 
 @unittest.skipUnless(MODEL_PATH.is_file(), "requires the local STDDN ONNX file")
 class OnnxWorkbenchTests(unittest.TestCase):
+    def test_floor_parameter_evaluation_keeps_population_and_exposes_lazy_field(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = ApiServerHarness(Path(directory) / "parameters.sqlite3", MODEL_PATH)
+            try:
+                scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                scene["meta"]["revision"] = 7
+                options = {"parameter": {"type": "passage_width", "floor_index": 0, "target_id": "P1"}, "max_runs": 2}
+                status, queued = api.request("POST", "/api/workbench/runs", {"scene": scene, "optimization": options})
+                self.assertEqual(status, 202, queued)
+                self.assertEqual(queued["run"]["scene_revision"], 7)
+                run = api.wait_for_run(queued["run"]["run_id"])
+                self.assertEqual(run["status"], "succeeded", run)
+                self.assertEqual(run["scene_revision"], 7)
+                self.assertEqual(run["baseline_stair_width_m"], scene["stair"]["width_m"])
+                self.assertGreater(len(run["views"]), 1)
+                prefix = f"/api/workbench/runs/{run['run_id']}/views/"
+                baseline = api.request("GET", prefix + "baseline/trajectory")[1]
+                for view in run["views"]:
+                    manifest = api.request("GET", prefix + view)[1]
+                    trajectory = api.request("GET", manifest["artifacts"]["trajectory"])[1]
+                    self.assertEqual(manifest["scene_revision"], 7)
+                    self.assertEqual(trajectory["scene_revision"], 7)
+                    field = api.request("GET", manifest["artifacts"]["field"])[1]
+                    self.assertEqual(field["input_hash"], trajectory["input_hash"])
+                    self.assertEqual(field["derived_from"], trajectory["result_id"])
+                    self.assertEqual(trajectory["initial_state_hash"], baseline["initial_state_hash"])
+                    if view != "baseline":
+                        self.assertNotEqual(trajectory["walkable"], baseline["walkable"])
+                self.assertEqual(run["comparison"]["policy"]["parameter"], options["parameter"])
+            finally:
+                api.close()
+
     def test_double_floor_run_produces_artifacts_and_a_stair_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "run.sqlite3", MODEL_PATH)
@@ -206,9 +315,12 @@ class OnnxWorkbenchTests(unittest.TestCase):
             api = ApiServerHarness(Path(directory) / "destinations.sqlite3", MODEL_PATH)
             try:
                 _, configuration = api.request("GET", "/api/workbench/scene")
-                status, session = api.request("POST", "/api/workbench/live", {
-                    "scene": configuration["building"], "rates": [0, 0],
-                })
+                # A random four-person sample need not contain two distinct labels.
+                # Fix the route-allocation seed so this diversity regression is repeatable.
+                with patch("apps.api.crowdturb.live_workbench.uuid4", return_value=UUID(int=0)):
+                    status, session = api.request("POST", "/api/workbench/live", {
+                        "scene": configuration["building"], "rates": [0, 0],
+                    })
                 self.assertEqual(status, 201, session)
                 destinations = {agent.get("destination") for agent in session["frame"]["agents"]}
                 self.assertGreaterEqual(len(destinations), 2)
