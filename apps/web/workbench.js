@@ -1,6 +1,8 @@
 "use strict";
 
 import { requestLiveWorkbench } from "./workbench-api.js";
+import { installSceneFiles } from "./workbench-files.js";
+import { showOptimization, readOptimization } from "./workbench-optimization.js";
 import { createCity } from "./workbench-city.js";
 import { bindSoundToggle, installTactileFeedback, workbenchSound } from "./workbench-sound.js";
 
@@ -80,7 +82,7 @@ function setStageMode(value, kind = stageKind) {
   stageHud.hidden = !value;
   stageModeLabel.textContent = kind === "LIVE" ? "实时" : "回放";
   if (value) {
-    stageClock.textContent = kind === "LIVE" ? "T+00:00.00" : "时长 60.00 s";
+    stageClock.textContent = kind === "LIVE" ? "T+00:00.00" : `时长 ${evaluationSeconds().toFixed(2)} s`;
   }
 }
 
@@ -114,9 +116,14 @@ function status(title, message, state = "ready") {
   headingStatus.dataset.state = state;
 }
 
+function evaluationSeconds() {
+  const range = currentRun?.comparison?.time_range_s;
+  return range ? range[1] - range[0] : (currentScene?.floors?.[0]?.params?.T ?? 60);
+}
+
 function showScene(scene) {
   const people = scene.floors.map(floor => floor.crowd.zones.reduce((sum, zone) => sum + zone.count, 0));
-  byId("scene-facts").textContent = `初始 一楼 ${people[0]} 人 · 二楼 ${people[1]} 人 · 楼梯 ${scene.stair.width_m} m · 60s`;
+  byId("scene-facts").textContent = `初始 一楼 ${people[0]} 人 · 二楼 ${people[1]} 人 · 楼梯 ${scene.stair.width_m} m · ${scene.floors[0].params.T}s`;
   updateCityStatus(people);
 }
 
@@ -124,7 +131,7 @@ function updateCityStatus(people) {
   if (people) {
     const total = people.reduce((sum, count) => sum + count, 0);
     const facts = byId("city-scene-facts");
-    if (facts) facts.textContent = `初始 ${total} 人 / 60 s`;
+    if (facts) facts.textContent = `初始 ${total} 人 / ${evaluationSeconds()} s`;
     const layout = byId("city-layout-state");
     if (layout) layout.textContent = "可编辑";
   }
@@ -228,6 +235,7 @@ function openPairedComparison(candidate, trigger) {
   byId("paired-candidate-change").textContent = item?.changes?.map(changeLabel).join(" / ") || "";
   const baseWidth = Number(currentScene?.stair?.width_m) || 2;
   const candidateWidth = Number(item?.changes?.find((change) => change.stair_width_m)?.stair_width_m) || baseWidth;
+  const isStair = item?.changes?.some(change => change.stair_width_m);
   const changeHost = byId("paired-change");
   const planA = document.createElement("span");
   planA.className = "paired-change-plan";
@@ -257,11 +265,17 @@ function openPairedComparison(candidate, trigger) {
   zoomDelta.className = "paired-zoom-delta";
   zoomDelta.textContent = `宽度 ${candidateWidth >= baseWidth ? "+" : ""}${(candidateWidth - baseWidth).toFixed(1)} m`;
   zoomHost.append(zoomNote, zoomDelta);
+  if (!isStair) {
+    planA.textContent = "A 基准布局";
+    planB.textContent = "B " + (item?.changes?.map(changeLabel).join(" / ") || "候选布局");
+    delta.textContent = "其余条件保持一致";
+    zoomHost.hidden = true;
+  } else zoomHost.hidden = false;
   const deltaHost = byId("paired-delta");
   const deltaItems = [["结论", item?.status === "unchanged" ? "未检出差异" : (candidateStatus[item?.status] || item?.status || "持平")]];
   if (item?.changes?.length) deltaItems.push(["几何", item.changes.map(changeLabel).join(" / ")]);
   const initial = (report?.baseline_metrics?.exited_people?.value || 0) + (report?.baseline_metrics?.remaining_at_end?.value || 0);
-  deltaItems.push(["样本", `${formatNumber(initial)} 人 · 60 s`]);
+  deltaItems.push(["样本", `${formatNumber(initial)} 人 · ${evaluationSeconds()} s`]);
   deltaHost.replaceChildren(...deltaItems.map(([label, value]) => {
     const span = document.createElement("span");
     const strong = document.createElement("strong");
@@ -281,7 +295,7 @@ function openPairedComparison(candidate, trigger) {
     const frame = document.createElement("iframe");
     frame.title = i === 0 ? "基准俯视图" : `候选 ${candidate} 俯视图`;
     frame.addEventListener("load", () => applyFrameTheme(frame, "ct-viewer"));
-    frame.src = `/viewer/index.html?${new URLSearchParams({run: currentRun.run_id, view, paired: "1"})}`;
+    frame.src = `/viewer/index.html?${new URLSearchParams({run: currentRun.run_id, view, paired: "1", overview: isStair ? "0" : "1"})}`;
     host.replaceChildren(frame);
     return frame;
   });
@@ -396,7 +410,11 @@ function metricTile(key, metric, delta, baseline) {
 
 function changeLabel(change) {
   if (change.stair_width_m) return `楼梯宽 ${Number(change.stair_width_m).toFixed(1)} m`;
-  return change.facility_id || "布局变化";
+  const prefix = Number.isInteger(change.floor_index) ? `${change.floor_index + 1}F · ` : "";
+  if (change.exit_id) return `${prefix}出口 ${change.exit_id} 宽 ${change.width} m`;
+  if (change.passage_id) return `${prefix}通道 ${change.passage_id} 宽 ${change.width} m`;
+  if (change.facility_id) return `${prefix}设施 ${change.facility_id} ${change.center ? `中心 (${change.center.join(", ")}) m` : `${change.rotation_deg}°`}`;
+  return "布局变化";
 }
 
 function stairPlanSvg(width) {
@@ -437,7 +455,7 @@ function stairSectionSvg(width) {
 
 function showComparisonVerdict(report) {
   const host = byId("comparison-verdict");
-  const candidate = report.candidates.find((entry) => entry.candidate_id === report.recommendation) || report.candidates[0];
+  const candidate = report.candidates.find((entry) => entry.candidate_id === report.recommendation) || report.candidates.find(entry => entry.metrics) || report.candidates[0];
   if (!candidate) {
     host.replaceChildren();
     return;
@@ -457,18 +475,18 @@ function showComparisonVerdict(report) {
   const note = document.createElement("p");
   const initial = (report.baseline_metrics.exited_people?.value || 0) + (report.baseline_metrics.remaining_at_end?.value || 0);
   note.textContent = candidate.status === "unchanged"
-    ? `${formatNumber(initial)} 人样本在 60 秒内全部离场；楼梯变化没有改变终局指标。`
-    : `${formatNumber(initial)} 人同条件对照；差值只来自几何变化。`;
+    ? `${formatNumber(initial)} 人同条件对照，当前指标未检出差异；不代表全部人员已离场。`
+    : `${formatNumber(initial)} 人同条件对照；未评价、失败和不可比较方案不进入推荐。`;
   copy.append(kicker, headline, note);
   const sample = document.createElement("div");
   sample.className = "verdict-sample";
-  sample.innerHTML = `<span>样本</span><strong>${formatNumber(initial)} 人</strong><span>时长</span><strong>60 s</strong>`;
+  sample.innerHTML = `<span>样本</span><strong>${formatNumber(initial)} 人</strong><span>时长</span><strong>${evaluationSeconds()} s</strong>`;
   host.replaceChildren(verdict, copy, sample);
 }
 
 function showComparisonDeltas(report) {
   const host = byId("comparison-deltas");
-  const candidate = report.candidates.find((entry) => entry.candidate_id === report.recommendation) || report.candidates[0];
+  const candidate = report.candidates.find((entry) => entry.candidate_id === report.recommendation) || report.candidates.find(entry => entry.metrics) || report.candidates[0];
   if (!candidate) {
     host.replaceChildren();
     return;
@@ -531,6 +549,7 @@ function showComparisonDeltas(report) {
 
 function showCandidates(run) {
   const report = run.comparison;
+  showOptimization(currentScene, report.policy);
   showComparisonVerdict(report);
   showComparisonDeltas(report);
   const filterLabel = filter.closest("label");
@@ -571,7 +590,17 @@ function showCandidates(run) {
     const facts = document.createElement("p");
     facts.className = "candidate-facts";
     const initialPeople = (report.baseline_metrics.exited_people?.value || 0) + (report.baseline_metrics.remaining_at_end?.value || 0);
-    facts.textContent = `初始 ${formatNumber(initialPeople)} 人 · 60 s · STDDN / ONNX`;
+    facts.textContent = `初始 ${formatNumber(initialPeople)} 人 · ${evaluationSeconds()} s · STDDN / ONNX`;
+    if (candidate.costs) {
+      const cost = document.createElement("p");
+      cost.className = "candidate-facts";
+      const labels = {exit_expansion_m: "出口拓宽 m", passage_added_area_m2: "通道新增面积 m²",
+        facility_move_m: "设施移动 m", facility_rotation_deg: "设施旋转 °", stair_expansion_m: "楼梯拓宽 m"};
+      cost.textContent = "修改量：" + Object.entries(candidate.costs).filter(([, value]) => value > 0)
+        .map(([key, value]) => `${labels[key]} ${formatNumber(value)}`).join(" · ");
+      if (!Object.values(candidate.costs).some(value => value > 0)) cost.textContent = "修改量：无增加项";
+      content.append(cost);
+    }
     content.append(title, changes, facts);
     item.append(content);
     if (stairChange) {
@@ -628,7 +657,7 @@ function showCandidates(run) {
     const time = new Date(currentRun.created_at).toLocaleString("zh-CN", {
       month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
     });
-    footer.textContent = `运行 ${time} · 场景 rev ${currentRun.scene_revision ?? 1} · 60 s · STDDN / ONNX`;
+    footer.textContent = `运行 ${time} · 场景 rev ${currentRun.scene_revision ?? 1} · ${evaluationSeconds()} s · STDDN / ONNX`;
   }
   if (report.candidates.length === 1) {
     const next = document.createElement("div");
@@ -834,7 +863,7 @@ function selectArchiveRun(run) {
   summary.className = "archive-summary";
   summary.textContent = run.status === "succeeded"
     ? (status.key === "unchanged"
-      ? "两套布局在 60 秒内均完成疏散；结束时在场与拥堵为 0。4 人样本下，几何变化没有改变指标。"
+      ? "本次已评价方案的指定指标未检出差异，具体人数、时长和残留请查看运行结果。"
       : `本次运行的结论为「${status.label}」。差值只在同一初始人员、时长和模型下比较。`)
     : "这次运行没有生成完整结果；可在技术信息中查看模型与输入版本。";
   const actions = document.createElement("div");
@@ -907,10 +936,11 @@ function archiveTitle(run) {
   const candidate = archiveCandidate(run);
   const width = Number(candidate?.changes?.find((change) => change.stair_width_m)?.stair_width_m);
   if (Number.isFinite(width)) {
-    const base = Number(currentScene?.stair?.width_m) || 2;
-    return `${run.scene_name} · 楼梯 ${base.toFixed(1)} → ${width.toFixed(1)} m`;
+    const base = run.baseline_stair_width_m;
+    const label = Number.isFinite(base) ? `${base.toFixed(1)} → ${width.toFixed(1)}` : width.toFixed(1);
+    return `${run.scene_name} · 楼梯 ${label} m`;
   }
-  return `${run.scene_name} · 基准评估`;
+  return `${run.scene_name} · ${candidate?.changes?.map(changeLabel).join(" / ") || "基准评估"}`;
 }
 
 function archiveResultLine(run) {
@@ -1141,6 +1171,8 @@ function setBusy(value) {
   applyButton.disabled = liveButton.disabled || !liveSession;
   for (const frame of activeEditors) frame.inert = busy;
   byId("building-controls").inert = busy;
+  byId("scene-files").inert = busy;
+  byId("optimization-controls").inert = busy;
 }
 
 function updateEditingFloor() {
@@ -1179,6 +1211,7 @@ function updateLayoutChange() {
 }
 
 function loadEditors() {
+  showOptimization(currentScene);
   const stair = currentScene.stair ?? buildingTemplate?.stair;
   if (stair) {
     baselineStair = {...stair};
@@ -1370,8 +1403,30 @@ async function editedScene() {
   const [lower, upper] = await Promise.all([editor, upperEditor].map(requestDraft));
   const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
   if (Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
-  return {version: buildingTemplate.version, meta: buildingTemplate.meta, floors: [lower, upper], stair};
+  return {...structuredClone(currentScene), version: buildingTemplate.version, floors: [lower, upper], stair};
 }
+
+function applyImportedScene(scene) {
+  closeLiveView();
+  if (comparisonPlayback) closePairedComparison();
+  currentScene = scene;
+  currentRun = null;
+  activeRunId = null;
+  viewer.removeAttribute("src");
+  byId("metric-panel").hidden = true;
+  byId("revision").hidden = true;
+  history.replaceState({}, "", location.pathname);
+  loadEditors();
+  showScene(scene);
+  showComparisonEmpty();
+  showTab("edit");
+}
+
+installSceneFiles({readScene: editedScene, applyScene: applyImportedScene,
+  validate: scene => api("/scene/validate", {scene}),
+  resetScene: async () => (await api("/scene")).building,
+  confirmReplace: () => !liveSession || confirm("导入将离开当前实时会话并载入新场景，历史运行不会删除。继续？"),
+  setBusy, status, ready: waitForEditors});
 
 const cityPhases = {
   street: ["街头视角", "第一视角 / 城市街道"],
@@ -1539,10 +1594,10 @@ async function startOrApplyLive(update) {
 async function evaluateLayout() {
   setBusy(true);
   showSource();
-  status("正在评估", "正在校验双层场景、生成楼梯宽度候选并聚合 STDDN 轨迹。", "running");
+  status("正在评估", "正在校验场景、按参数与预算生成候选并运行 STDDN。", "running");
   try {
     const scene = await editedScene();
-    const {run} = await api("/runs", {scene});
+    const {run} = await api("/runs", {scene, optimization: readOptimization()});
     closeLiveView();
     currentScene = scene;
     history.replaceState({}, "", `${location.pathname}?run=${encodeURIComponent(run.run_id)}`);
