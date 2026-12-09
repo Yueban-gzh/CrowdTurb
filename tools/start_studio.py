@@ -59,12 +59,13 @@ def main() -> int:
             if args.seed_db and args.seed_db.resolve() == target:
                 parser.error("评审数据库必须与源数据库不同。")
             if not target.exists():
-                if not args.seed_db or not args.seed_db.is_file():
-                    parser.error("首次启动请提供含已完成运行的 --seed-db；源文件只读，复制后供新版独立使用。")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with sqlite3.connect(args.seed_db.resolve().as_uri() + "?mode=ro", uri=True) as source:
-                    with sqlite3.connect(target) as destination:
-                        source.backup(destination)
+                if args.seed_db:
+                    if not args.seed_db.is_file():
+                        parser.error("指定的源数据库不存在。")
+                    with sqlite3.connect(args.seed_db.resolve().as_uri() + "?mode=ro", uri=True) as source:
+                        with sqlite3.connect(target) as destination:
+                            source.backup(destination)
             output = ROOT / "output"
             output.mkdir(exist_ok=True)
             log = (output / "studio-service.log").open("a", encoding="utf-8")

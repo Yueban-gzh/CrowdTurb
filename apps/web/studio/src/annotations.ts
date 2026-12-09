@@ -144,11 +144,11 @@ export class SceneAnnotations {
       let detail = "";
       if (selected || hovered) {
         if (object.kind === "stair") {
-          const old = p.view.scene.building.stair,
+          const old = e.displayScene.building.stair,
             design = p.native.stair.width_m;
           detail =
             `设计 ${design.toFixed(2)} m` +
-            (design === old.width_m
+            (!p.geometryOnly && design === old.width_m
               ? ` · 计算 ${(old.right_m - old.left_m).toFixed(2)} m`
               : " · 草稿");
         } else if (object.kind === "floor")
