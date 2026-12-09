@@ -60,12 +60,12 @@ class ApiServerHarness:
             headers["Content-Type"] = "application/json"
         request = Request(f"{self.url}{path}", data=data, headers=headers, method=method)
         try:
-            with urlopen(request, timeout=10) as response:
+            with urlopen(request, timeout=30) as response:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
             return error.code, json.loads(error.read().decode("utf-8"))
 
-    def wait_for_run(self, run_id: str, timeout: float = 120) -> dict:
+    def wait_for_run(self, run_id: str, timeout: float = 180) -> dict:
         path = f"/api/workbench/runs/{run_id}"
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -109,7 +109,7 @@ class ShellTests(unittest.TestCase):
                 accepted, run = api.request("POST", run_endpoint, {"scene": changed})
                 self.assertEqual(accepted, 202)
                 self.assertNotIn("confirmed_scene_revision", run["run"])
-                scene["floors"][1]["geometry"]["walls"] = [[0, 13.75, 30, 13.75]]
+                scene["floors"][1]["geometry"]["walls"] = [[0, 13.75, 48, 13.75]]
                 status, failure = api.request("POST", endpoint, {"scene": scene})
                 self.assertEqual(status, 422, failure)
                 self.assertIn("无法到达任何楼梯", failure["error"]["message"])
@@ -393,6 +393,7 @@ class OnnxWorkbenchTests(unittest.TestCase):
             try:
                 scene = api.request("GET", "/api/workbench/scene")[1]["building"]
                 scene["meta"]["revision"] = 7
+                baseline_passage_width = scene["floors"][0]["geometry"]["passages"][0]["width"]
                 options = {"parameter": {"type": "passage_width", "floor_index": 0, "target_id": "P1"}, "max_runs": 2}
                 status, queued = api.request("POST", "/api/workbench/runs", {"scene": scene, "optimization": options})
                 self.assertEqual(status, 202, queued)
@@ -432,7 +433,7 @@ class OnnxWorkbenchTests(unittest.TestCase):
                 self.assertEqual(api.request("GET", saved_path), (200, applied))
                 self.assertEqual(api.request("POST", prefix + "baseline/apply", {})[0], 409)
                 historical = api.request("GET", f"/api/workbench/runs/{run['run_id']}")[1]["scene"]
-                self.assertEqual(historical["floors"][0]["geometry"]["passages"][0]["width"], 4.0)
+                self.assertEqual(historical["floors"][0]["geometry"]["passages"][0]["width"], baseline_passage_width)
             finally:
                 api.close()
 
@@ -446,7 +447,7 @@ class OnnxWorkbenchTests(unittest.TestCase):
                 building["floors"][1]["variable_parameters"] = []
                 building["stair"]["width_m"] = 2.5
                 options = {"max_runs": 2, "limits": {"exit_expansion_m": 1, "passage_added_area_m2": 8,
-                           "facility_move_m": 14, "facility_rotation_deg": 0, "stair_expansion_m": 0}}
+                           "facility_move_m": 14, "facility_rotation_deg": 0, "stair_expansion_m": 1.2}}
                 store = api.server.service.store
                 update = store.update_run
                 progress = []

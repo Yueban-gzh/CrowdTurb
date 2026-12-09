@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
+import logging
 from threading import Lock
 from time import monotonic
 from uuid import uuid4
@@ -10,6 +11,7 @@ from .service import ApiError
 from .workbench import run_live_layout
 
 
+LOGGER = logging.getLogger(__name__)
 SESSION_TTL = 1800
 MAX_SESSIONS = 8
 
@@ -123,8 +125,9 @@ class LiveWorkbench:
                     and now - session.last_step >= session.dt * 0.92):
                 try:
                     session.crowd.advance()
-                except RuntimeError as error:
+                except Exception as error:
                     session.running = False
+                    LOGGER.exception("Live crowd advance failed at simulation step %s", step)
                     raise ApiError(500, "live_inference_failed", str(error)) from error
                 session.last_step = now
             return session.snapshot()
