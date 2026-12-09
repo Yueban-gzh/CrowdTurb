@@ -14,6 +14,8 @@ DT = 0.08
 OBSERVE_EVERY = 5
 MAX_STEPS = 1600
 MAX_PEOPLE = 120
+DETOUR_ANGLES = np.deg2rad([0, 35, -35, 65, -65, 85, -85])
+DETOUR_ROTATIONS = tuple(zip(np.cos(DETOUR_ANGLES), np.sin(DETOUR_ANGLES)))
 
 
 class Navigation:
@@ -119,6 +121,28 @@ class CrowdMotion:
             for identifier, row in zip(self.ids, self.state)
         ]}
 
+    def _accepted_step(self, route, start, proposed, goal, step_limit, neighbors):
+        minimum_spacing = np.minimum(self.radius * 2, np.linalg.norm(neighbors - start, axis=1))
+
+        def clear(end):
+            return (route.permits(start, end)
+                    and np.all(np.linalg.norm(neighbors - end, axis=1) >= minimum_spacing))
+
+        if clear(proposed) and np.any(proposed != start):
+            return proposed
+
+        delta = goal - start
+        distance = np.linalg.norm(delta)
+        if distance > 1e-6:
+            forward = delta * (min(distance, step_limit) / distance)
+            sideways = np.array([-forward[1], forward[0]])
+            for scale in (1.0, 0.5):
+                for along, across in DETOUR_ROTATIONS:
+                    end = start + scale * (along * forward + across * sideways)
+                    if clear(end):
+                        return end
+        return start
+
     def advance(self, elapsed, time):
         if not self.ids:
             return [], []
@@ -142,15 +166,15 @@ class CrowdMotion:
                 end = goal
             elif not route.permits(start, end) or float(np.dot(end - start, goal_delta)) <= 0:
                 end = start + goal_delta * min(1, elapsed * self.speeds[local_index] / max(goal_distance, 1e-6))
-            if route.permits(start, end):
-                distances = np.linalg.norm(accepted - end, axis=1)
-                distances[local_index] = np.inf
-                initial_distances = np.linalg.norm(accepted - start, axis=1)
-                if np.all(distances >= np.minimum(self.radius * 2, initial_distances)):
-                    accepted[local_index] = end
+            nearby = live.copy()
+            nearby[local_index] = False
+            neighbors = accepted[nearby]
+            accepted[local_index] = self._accepted_step(
+                route, start, end, goal, elapsed * self.speeds[local_index], neighbors,
+            )
             point = accepted[local_index]
             destination = route.transition(point)
-            if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= self.radius * 2):
+            if destination is not None and np.all(np.linalg.norm(neighbors - destination, axis=1) >= self.radius * 2):
                 transfers.append((point.tolist(), destination.tolist()))
                 accepted[local_index] = destination
                 jumped[local_index] = True
@@ -213,7 +237,7 @@ class TrajectorySolver:
             "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
-                                    "planner_version": "grid-four-neighbor-1", "collision_version": "local-separation-1"},
+                                    "planner_version": "grid-four-neighbor-1", "collision_version": "local-separation-2"},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,
         }
