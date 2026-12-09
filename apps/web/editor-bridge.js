@@ -156,6 +156,11 @@ window.addEventListener("message", async (event) => {
     runCheck();
     loadedFloorplan = typeof floorplanMeta === "function" ? floorplanMeta() : null;
     loadedFloorplanHash = event.data.floorplanHash;
+    if (event.data.requestId) {
+      window.parent.postMessage({
+        type: "crowdturb:scene-loaded", requestId: event.data.requestId,
+      }, location.origin);
+    }
   } else if (event.data?.type === "crowdturb:request-scene") {
     refreshVariableParameters();
     const snapshot = structuredClone(scene);

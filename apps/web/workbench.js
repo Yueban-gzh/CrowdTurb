@@ -14,6 +14,7 @@ const upperEditor = byId("editor-upper");
 const editingFloor = byId("editing-floor");
 const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
 const draftRequests = new Map();
+const sceneLoads = new Map();
 const readyEditors = new Set();
 const viewer = byId("viewer");
 const cityHome = byId("city-home");
@@ -1254,13 +1255,27 @@ function updateLayoutChange() {
   }
 }
 
-function sendEditorScene(frame) {
+function sendEditorScene(frame, requestId) {
   const floor = frame === editor ? 0 : 1;
   const scene = currentScene.floors[floor];
   const source = currentScene.floorplan_sources?.find(item => item.image.floor_index === floor);
   frame.contentWindow.postMessage({
-    type: "crowdturb:load-scene", scene, floorplanHash: source?.image.image_sha256,
+    type: "crowdturb:load-scene", scene, floorplanHash: source?.image.image_sha256, requestId,
   }, location.origin);
+}
+
+function loadEditorScene(frame) {
+  return new Promise((resolve) => {
+    const requestId = `scene-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const finish = () => {
+      sceneLoads.delete(requestId);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 1500);
+    sceneLoads.set(requestId, finish);
+    sendEditorScene(frame, requestId);
+  });
 }
 
 function loadEditors() {
@@ -1489,6 +1504,10 @@ window.addEventListener("message", (event) => {
   }
   const frame = [editor, upperEditor].find(item => item.contentWindow === event.source);
   if (!frame) return;
+  if (event.data?.type === "crowdturb:scene-loaded") {
+    sceneLoads.get(event.data.requestId)?.();
+    return;
+  }
   if (event.data?.type === "crowdturb:editor-ready") {
     readyEditors.add(frame);
     applyFrameTheme(frame, "ct-editor");
@@ -1504,6 +1523,8 @@ window.addEventListener("message", (event) => {
 
 async function editedScene() {
   if (!buildingTemplate) throw new Error("双层场景需要配置 STDDN 权重。");
+  await waitForEditors();
+  await Promise.all([editor, upperEditor].map(loadEditorScene));
   const [lower, upper] = await Promise.all([editor, upperEditor].map(requestDraft));
   const stair = Object.fromEntries(stairKeys.map(key => [key, byId(`stair-${key}`).valueAsNumber]));
   if (Object.values(stair).some(value => !Number.isFinite(value))) throw new Error("请填写四项楼梯参数。");
@@ -1638,16 +1659,32 @@ async function openCityHome(animateEnter = false) {
   await refreshHistory().catch(() => {});
 }
 
+function sameSceneShape(left, right) {
+  const a = left?.floors?.[0]?.geometry;
+  const b = right?.floors?.[0]?.geometry;
+  return Boolean(a && b && left.floors.length === right.floors.length
+    && a.size?.[0] === b.size?.[0] && a.size?.[1] === b.size?.[1]
+    && a.resolution === b.resolution);
+}
+
 async function loadLatestRun() {
-  const latest = archiveRuns.find((run) => run.status === "succeeded");
-  if (!latest) return null;
-  const data = await api(`/runs/${encodeURIComponent(latest.run_id)}`);
-  currentRun = data.run;
-  currentScene = data.scene;
-  activeRunId = data.run.run_id;
-  loadEditors();
-  showRun(data.run, {loadView: false, quiet: true});
-  return currentRun;
+  // Old databases may still contain 30×20 m two-person demo runs. Loading one
+  // of those into the live stage would silently replace the current mall and
+  // make the workbench look like the old empty box again. Keep history in the
+  // archive, but only auto-load a run whose floor geometry matches today's
+  // editable scene.
+  const candidates = archiveRuns.filter((run) => run.status === "succeeded").slice(0, 12);
+  for (const latest of candidates) {
+    const data = await api(`/runs/${encodeURIComponent(latest.run_id)}`);
+    if (currentScene && data.scene && !sameSceneShape(data.scene, currentScene)) continue;
+    currentRun = data.run;
+    currentScene = data.scene;
+    activeRunId = data.run.run_id;
+    loadEditors();
+    showRun(data.run, {loadView: false, quiet: true});
+    return currentRun;
+  }
+  return null;
 }
 
 async function enterDistrict(id) {

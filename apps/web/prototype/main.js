@@ -805,39 +805,38 @@ function createTrajectoryFigures(playback) {
   const frames = playback.frames;
   const maxAgents = frames.reduce((m, f) => Math.max(m, f.agents.length), 0);
 
-  // 人形 = 旋转成型的身体（下身收细的简化人体轮廓）+ 顶上圆球头，
-  // 真实比例约 1.3 m，与 1.8 m 墙高成比例；无走路动画，沿地面滑动（与演示视频一致）
-  const profile = [
-    [0.00, 0.00],
-    [0.12, 0.02],   // 底部收边
-    [0.13, 0.30],   // 腿部（下身细）
-    [0.17, 0.55],   // 臀部
-    [0.21, 0.80],   // 躯干最宽处
-    [0.19, 1.00],   // 肩部
-    [0.08, 1.12],   // 颈部
-    [0.02, 1.16],   // 颈顶闭合
-  ];
-  const bodyGeo = new THREE.LatheGeometry(
-    profile.map(([x, y]) => new THREE.Vector2(x, y)), 14);
-  const headGeo = new THREE.SphereGeometry(0.14, 10, 8);
-  const bodyMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.6,
-    metalness: 0.02,
-    emissive: 0x1a1510,
-    emissiveIntensity: 0.12,
+  // 人形由躯干、头、双臂和双腿组成。四肢用实例矩阵做步态摆动，
+  // 朝向跟随速度；不是把同一个胶囊整体平移，因此不会出现“滑行人偶”。
+  const torsoGeo = new THREE.CapsuleGeometry(0.16, 0.42, 4, 10);
+  const headGeo = new THREE.SphereGeometry(0.115, 10, 8);
+  const legGeo = new THREE.CapsuleGeometry(0.055, 0.46, 3, 8);
+  const armGeo = new THREE.CapsuleGeometry(0.045, 0.34, 3, 8);
+  const torsoMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.62, metalness: 0.02,
+    emissive: 0x1a1510, emissiveIntensity: 0.1,
   });
   const headMaterial = new THREE.MeshStandardMaterial({color: 0xd6b48f, roughness: 0.72});
-  const bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMaterial, Math.max(maxAgents, 1));
-  const headMesh = new THREE.InstancedMesh(headGeo, headMaterial, Math.max(maxAgents, 1));
-  bodyMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(maxAgents, 1) * 3).fill(1), 3);
-  bodyMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  for (const mesh of [bodyMesh, headMesh]) {
+  const legMaterial = new THREE.MeshStandardMaterial({color: 0x2d3038, roughness: 0.86});
+  const armMaterial = new THREE.MeshStandardMaterial({color: 0xc79a72, roughness: 0.78});
+  const makeMesh = (geo, material, colorable = false) => {
+    const mesh = new THREE.InstancedMesh(geo, material, Math.max(maxAgents, 1));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = true;
     mesh.count = 0;
     mesh.frustumCulled = false;
-  }
+    if (colorable) {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(
+        new Float32Array(Math.max(maxAgents, 1) * 3).fill(1), 3);
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    }
+    return mesh;
+  };
+  const torsoMesh = makeMesh(torsoGeo, torsoMaterial, true);
+  const headMesh = makeMesh(headGeo, headMaterial);
+  const leftLegMesh = makeMesh(legGeo, legMaterial);
+  const rightLegMesh = makeMesh(legGeo, legMaterial);
+  const leftArmMesh = makeMesh(armGeo, armMaterial);
+  const rightArmMesh = makeMesh(armGeo, armMaterial);
 
   // 每帧预建 id → agent 索引（只建一次）
   const idIndexPerFrame = frames.map((f) => {
@@ -846,15 +845,37 @@ function createTrajectoryFigures(playback) {
     return m;
   });
 
-  const dummy = new THREE.Object3D();
-  const headY = 1.26;          // 头心略嵌入颈部，衔接自然
   const clothing = [0x2b3a4a, 0x6b3f2a, 0x3f4a35, 0x4a4550, 0x1d6b58, 0x8a6a3a].map((color) => new THREE.Color(color));
-  return { bodyMesh, headMesh, dummy, maxAgents, count: 0, frames, idIndexPerFrame, headY, clothing };
+  return {
+    bodyMesh: torsoMesh, torsoMesh, headMesh, leftLegMesh, rightLegMesh, leftArmMesh, rightArmMesh,
+    maxAgents, count: 0, frames, idIndexPerFrame, headY: 1.5, clothing,
+    root: new THREE.Matrix4(), local: new THREE.Matrix4(), pose: new THREE.Matrix4(),
+    rot: new THREE.Matrix4(), drop: new THREE.Matrix4(),
+    position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
+    scale: new THREE.Vector3(), yaw: new THREE.Euler(),
+  };
 }
 
-// 在 playback.frames 上采样 t 时刻的全部个体位置，写入实例矩阵（身体 + 头同步）
+function figureIdSeed(agent) {
+  return typeof agent.id === "number"
+    ? agent.id
+    : String(agent.id).split("").reduce((sum, char) => sum + char.charCodeAt(0), 0);
+}
+
+// 把局部位姿写进实例矩阵：T(offset) · R_x(角度) · T(0,-长度/2,0)
+function setFigurePart(holder, mesh, n, x, y, z, angle, length) {
+  holder.local.makeTranslation(x, y, z);
+  holder.rot.makeRotationX(angle);
+  holder.drop.makeTranslation(0, -length / 2, 0);
+  holder.local.multiply(holder.rot).multiply(holder.drop);
+  holder.pose.multiplyMatrices(holder.root, holder.local);
+  mesh.setMatrixAt(n, holder.pose);
+}
+
+// 在 playback.frames 上采样 t 时刻的全部个体位置，写入实例矩阵（躯干、头、四肢同步）
 function updateTrajectoryFigures(holder, timeS) {
-  const { frames, idIndexPerFrame, dummy, bodyMesh, headMesh } = holder;
+  const { frames, idIndexPerFrame } = holder;
+  const world = (person) => [person.x, 0, -person.y];
   let n = 0;
   if (frames.length > 0) {
     let k = 0;
@@ -870,26 +891,51 @@ function updateTrajectoryFigures(holder, timeS) {
       if (n >= holder.maxAgents) break;
       const agent = lo.agents[i];
       const j = hiIndex.get(agent.id);
-      const x = j === undefined ? agent.x : agent.x + (hiAgents[j].x - agent.x) * a;
-      const y = j === undefined ? agent.y : agent.y + (hiAgents[j].y - agent.y) * a;
-      dummy.position.set(x, 0, -y);          // 轮廓几何从脚底 y=0 开始
-      dummy.updateMatrix();
-      bodyMesh.setMatrixAt(n, dummy.matrix);
-      dummy.position.set(x, holder.headY, -y);
-      dummy.updateMatrix();
-      headMesh.setMatrixAt(n, dummy.matrix);
-      const idSeed = typeof agent.id === "number"
-        ? agent.id
-        : String(agent.id).split("").reduce((sum, char) => sum + char.charCodeAt(0), 0);
-      bodyMesh.setColorAt(n, holder.clothing[(idSeed >>> 0) % holder.clothing.length]);
+      const start = world(agent);
+      const end = j === undefined ? start : world(hiAgents[j]);
+      const x = start[0] + (end[0] - start[0]) * a;
+      const y = start[1] + (end[1] - start[1]) * a;
+      const z = start[2] + (end[2] - start[2]) * a;
+      const vx = (agent.vx || 0) + (((hiAgents[j]?.vx) || 0) - (agent.vx || 0)) * a;
+      const vy = (agent.vy || 0) + (((hiAgents[j]?.vy) || 0) - (agent.vy || 0)) * a;
+      const speed = Math.hypot(vx, vy);
+      const seed = figureIdSeed(agent);
+      const scale = 0.92 + ((seed >>> 8) % 100) / 100 * 0.15;
+      const phase = timeS * (2.5 + speed * 1.8) + (seed % 628) / 100;
+      const swing = Math.sin(phase) * Math.min(0.58, 0.16 + speed * 0.26);
+      const bob = Math.abs(Math.sin(phase)) * 0.016;
+      const ahead = world({x: agent.x + vx * 0.2, y: agent.y + vy * 0.2});
+      const dx = ahead[0] - start[0];
+      const dz = ahead[2] - start[2];
+      const yaw = speed > 0.05 ? Math.atan2(dx, dz) : 0;
+      holder.position.set(x, y + bob, z);
+      holder.quaternion.setFromEuler(holder.yaw.set(0, yaw, 0));
+      holder.scale.set(scale, scale, scale);
+      holder.root.compose(holder.position, holder.quaternion, holder.scale);
+
+      // 躯干略前倾；左右腿和手臂反相摆动。
+      setFigurePart(holder, holder.torsoMesh, n, 0, 1.02, 0, -Math.min(0.12, speed * 0.06), 0);
+      setFigurePart(holder, holder.headMesh, n, 0, 1.5, 0, 0, 0);
+      setFigurePart(holder, holder.leftLegMesh, n, -0.085, 0.68, 0, swing, 0.57);
+      setFigurePart(holder, holder.rightLegMesh, n, 0.085, 0.68, 0, -swing, 0.57);
+      setFigurePart(holder, holder.leftArmMesh, n, -0.205, 1.28, 0, -swing * 0.9, 0.43);
+      setFigurePart(holder, holder.rightArmMesh, n, 0.205, 1.28, 0, swing * 0.9, 0.43);
+
+      holder.torsoMesh.setColorAt(n, holder.clothing[(seed >>> 0) % holder.clothing.length]);
       n++;
     }
   }
-  bodyMesh.count = n;
-  headMesh.count = n;
-  bodyMesh.instanceMatrix.needsUpdate = true;
-  headMesh.instanceMatrix.needsUpdate = true;
-  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+  holder.torsoMesh.count = n;
+  holder.headMesh.count = n;
+  holder.leftLegMesh.count = n;
+  holder.rightLegMesh.count = n;
+  holder.leftArmMesh.count = n;
+  holder.rightArmMesh.count = n;
+  for (const mesh of [holder.torsoMesh, holder.headMesh, holder.leftLegMesh, holder.rightLegMesh,
+    holder.leftArmMesh, holder.rightArmMesh]) {
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  if (holder.torsoMesh.instanceColor) holder.torsoMesh.instanceColor.needsUpdate = true;
   holder.count = n;
 }
 
@@ -1752,10 +1798,10 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   // 相机预设：透视 / 俯视，过渡用缓动补间
   const VIEWS = {
     persp: {
-      // 相机距离按场馆尺寸收敛：场馆占满画面且不被裁切，个体点才看得清。
-      // 单层体育馆多为宽扁形状，因此相机更偏俯角、距离略放远。
-      pos: [centerX + worldW * 0.24, maxDim * 0.86 + 2, centerZ + worldD * 0.68],
-      target: [centerX, 0, centerZ],
+      // 低斜角更接近站在中庭里看商场：能看到店面、招牌和人的高度，
+      // 不再是从屋顶俯视一片方块。俯视仍可从“俯视”按钮进入。
+      pos: [centerX + worldW * 0.18, Math.max(8, maxDim * 0.32 + 1.5), centerZ + worldD * 0.64],
+      target: [centerX, 1.0, centerZ - worldD * 0.04],
     },
     top: {
       pos: [centerX, maxDim * 1.05 + 4, centerZ + maxDim * 0.02],
@@ -1866,8 +1912,11 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     ? createTrajectoryFigures(playback)
     : null;
   if (trajectoryFigures) {
-    sceneRoot.add(trajectoryFigures.bodyMesh);
-    sceneRoot.add(trajectoryFigures.headMesh);
+    for (const mesh of [trajectoryFigures.torsoMesh, trajectoryFigures.headMesh,
+      trajectoryFigures.leftLegMesh, trajectoryFigures.rightLegMesh,
+      trajectoryFigures.leftArmMesh, trajectoryFigures.rightArmMesh]) {
+      sceneRoot.add(mesh);
+    }
     const paths = new Map();
     for (const frame of playback.frames) {
       for (const agent of frame.agents || []) {

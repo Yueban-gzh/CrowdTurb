@@ -14,6 +14,8 @@
 
 着陆页使用 `landing.html` / `landing.css` / `landing.js`，以 8×12 栅格、45° 斜切和酸绿/余烬/米白构成五个场景化区块；入口按钮跳转 `/workbench?enter=1`。这是进入工作台的唯一前门，直接访问 `/workbench` 会被送回着陆页；进入后同标签页的刷新与深链保持可用。开场先逐字输入两行标题，再放大到首屏尺度；可跳过、按 Esc 或按 `prefers-reduced-motion` 直接进入，会话内只播放一次。工作台通过 `/api/workbench/scene` 获取 `crowdturb-building-1` 场景，通过 `POST /api/workbench/runs` 创建评估，通过 `/api/workbench/live/*` 管理实时会话。回放器不自行读取单层样例或 `.onnx` 文件。
 
+默认场景来自 `scene-config/scenes/mall_demo.json`：48×32 m 合成中庭商场，南北商铺门面、入口街、侧向疏散门和四个中庭设施，36 人/层、评估 45 s。B 的透视相机降低到中庭视角，行人由躯干/头/四肢实例组成并带步态；这些是显示和演示场景，不是实测建筑或模型精度证据。
+
 ## A：楼层场景与编辑
 
 `apps/web/scene-config/` 保留 A 的场景 Schema、栅格化、几何校验、通道/设施编辑和测试。单层场景 JSON 只作为双层 `floors[0]` / `floors[1]` 的输入模板，不再作为产品单层入口。
