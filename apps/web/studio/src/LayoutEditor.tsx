@@ -1,161 +1,102 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, LoaderCircle, Redo2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Copy, Focus, RotateCcw, Trash2 } from "lucide-react";
 import SceneView from "./SceneView";
-import { kindLabels } from "./model.mjs";
-import { editorBackupKey, layoutCommand, normalizeLayout, planObjects, readEditorBackup, snapPoint, toolNames } from "./layout-editor.mjs";
+import PlanEditor from "./PlanEditor";
+import { fieldsFor, valuesFor } from "./layout-controls";
+import { api } from "./data";
+import { kindLabels, objectsFor } from "./model.mjs";
+import { sameLayout } from "./versions.mjs";
+import { editorBackupKey, layoutCommand, readEditorBackup, transformLayout, validationTargets } from "./layout-editor.mjs";
 import "./layout-editor.css";
 
-function fieldsFor(o: any) {
-  const s = o?.source;
-  if (!s) return [];
-  const fields: any[] = [["name", "名称", s.name, "text"]];
-  const add = (key: string, label: string, value: any, type = "number") => fields.push([key, label, value, type]);
-  if (s.center) { add("cx", "中心 X（m）", s.center[0]); add("cy", "中心 Y（m）", s.center[1]); }
-  if (o.kind === "wall") for (const [p, label] of [["a", "起点"], ["b", "终点"]]) { add(p + "x", label + " X（m）", s[p][0]); add(p + "y", label + " Y（m）", s[p][1]); }
-  if (o.kind === "obstacle") for (const [key, label] of [["x", "左下 X（m）"], ["y", "左下 Y（m）"], ["w", "横向尺寸（m）"], ["h", "纵向尺寸（m）"]]) add(key, label, s[key]);
-  if (["facility", "passage"].includes(o.kind)) { add("length", "长度（m）", s.length); add("width", "宽度（m）", s.width); }
-  if (o.kind === "facility") add("rotation_deg", "方向（°）", s.rotation_deg);
-  if (o.kind === "passage") { add("direction", "方向", s.direction, "direction"); add("envelope_width", "预留总宽（m）", s.envelope_width); add("minWidth", "比较最小净宽（m）", s.width_limits[0]); add("maxWidth", "比较最大净宽（m）", s.width_limits[1]); }
-  if (o.kind === "exit") { add("side", "所在边界", s.side, "side"); add("offset", "沿边界起点（m）", s.offset); add("width", "开口宽度（m）", s.width); }
-  if (o.kind === "crowd") { add("count", "初始人数", s.count); add("polygon", "区域顶点（每行 X,Y）", s.polygon.map((p) => p.join(",")).join("\n"), "polygon"); }
-  return fields;
-}
-function valuesFor(o: any, form: any) {
-  const values: any = {};
-  for (const [key, , , type] of fieldsFor(o)) {
-    if (type === "polygon") values.polygon = form[key].trim().split(/\n/).map((line) => { const p = line.trim().split(/[,，\s]+/); if (p.length !== 2 || p.some((n) => !n.trim() || !Number.isFinite(Number(n)))) throw new Error("每行顶点须填写两个有效坐标，以逗号或空格分隔。"); return p.map(Number); });
-    else if (type === "number") { if (!String(form[key]).trim() || !Number.isFinite(Number(form[key]))) throw new Error("请完整填写有效数值。"); values[key] = Number(form[key]); }
-    else values[key] = form[key];
-  }
-  if (o.source.center) { values.center = [values.cx, values.cy]; delete values.cx; delete values.cy; }
-  if (o.kind === "wall") { values.a = [values.ax, values.ay]; values.b = [values.bx, values.by]; for (const key of ["ax", "ay", "bx", "by"]) delete values[key]; }
-  if (o.kind === "passage") { values.width_limits = [values.minWidth, values.maxWidth]; delete values.minWidth; delete values.maxWidth; }
-  return values;
-}
-function PlanShape({ object, size, selected, onDown }: any) {
-  const o = object.source, [w, h] = size, props = { "data-plan-id": object.id, className: `plan-shape ${object.kind}${selected ? " selected" : ""}`, onPointerDown: onDown, tabIndex: 0, role: "button", "aria-label": `${kindLabels[object.kind]} ${object.name}`, onKeyDown: (e) => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); onDown(e); } } };
-  if (object.kind === "wall") return <line {...props} x1={o.a[0]} y1={o.a[1]} x2={o.b[0]} y2={o.b[1]} />;
-  if (object.kind === "crowd") return <polygon {...props} points={o.polygon.map((p) => p.join(",")).join(" ")} />;
-  if (object.kind === "obstacle") return <rect {...props} x={o.x} y={o.y} width={o.w} height={o.h} />;
-  if (object.kind === "exit") { const horizontal = ["N", "S"].includes(o.side); return <line {...props} x1={horizontal ? o.offset : o.side === "W" ? 0 : w} x2={horizontal ? o.offset + o.width : o.side === "W" ? 0 : w} y1={horizontal ? o.side === "S" ? 0 : h : o.offset} y2={horizontal ? o.side === "S" ? 0 : h : o.offset + o.width} />; }
-  const length = o.kind === "passage" && o.direction === "y" ? o.envelope_width : o.length, width = o.kind === "passage" ? o.direction === "y" ? o.length : o.envelope_width : o.width;
-  return <g {...props} transform={`translate(${o.center.join(" ")}) rotate(${o.rotation_deg || 0})`}><rect x={-length / 2} y={-width / 2} width={length} height={width} />{object.kind === "passage" && <line x1={o.direction === "x" ? -length / 2 : 0} x2={o.direction === "x" ? length / 2 : 0} y1={o.direction === "y" ? -width / 2 : 0} y2={o.direction === "y" ? width / 2 : 0} />}</g>;
-}
-
-export default function LayoutEditor({ initial, onApply, onClose }: { initial: any; onApply: (scene: any) => Promise<void>; onClose: () => void }) {
-  const [scene, setScene] = useState(() => normalizeLayout(initial)), [floor, setFloor] = useState(0), [selected, setSelected] = useState("");
-  const [tool, setTool] = useState("select"), [snap, setSnap] = useState("0.5"), [undo, setUndo] = useState<any[]>([]), [redo, setRedo] = useState<any[]>([]);
-  const [error, setError] = useState(""), [notice, setNotice] = useState(""), [storageError, setStorageError] = useState(""), [busy, setBusy] = useState(false);
-  const [backup, setBackup] = useState<any>(() => { try { return readEditorBackup(localStorage); } catch { return { invalid: true }; } });
-  const [form, setForm] = useState<any>({}), [pending, setPending] = useState(false), [preview, setPreview] = useState(false), [pose, setPose] = useState<any>();
-  const [gesture, setGesture] = useState<any>(null), [zoom, setZoom] = useState(1), [pan, setPan] = useState([0, 0]);
-  const svg = useRef<SVGSVGElement>(null), dialog = useRef<HTMLDivElement>(null), gestureRef = useRef<any>(null), recoveredForm = useRef<any>(null);
-  const objects = useMemo(() => planObjects(scene, floor), [scene, floor]), object = objects.find((o) => o.id === selected), [w, h] = scene.floors[floor].geometry.size;
-  const objectFields = fieldsFor(object);
-  const storeBackup = () => {
-    try { localStorage.setItem(editorBackupKey, JSON.stringify({ format: "studio-layout-draft-1", scene, floor, selected, form, pending, undo: undo.slice(-30), redo: redo.slice(-30), saved_at: new Date().toISOString() })); return true; }
-    catch { setStorageError("浏览器未能保存草稿。返回前请先应用到工作台，并保存场景或导出 JSON。"); return false; }
-  };
-  useEffect(() => { if (!backup) storeBackup(); }, [scene, floor, selected, form, pending, backup]);
+type Props = { scene: any; selected: string; floor: number; intent: "building" | "scenario"; onSelect: (id: string) => void; onFloor: (floor: number) => void; onChange: (scene: any) => void; properties: HTMLElement | null; disabled: boolean; scope: string; onFieldIssues: (issues: boolean) => void; onNew: () => void; onOpenProperties: () => void };
+export default function LayoutEditor({ scene, selected, floor, intent, onSelect, onFloor, onChange, properties, disabled, scope, onFieldIssues, onNew, onOpenProperties }: Props) {
+  const [dimension, setDimension] = useState("3d"), [tool, setTool] = useState("select"), [transform, setTransform] = useState<"translate" | "rotate">("translate"), [snap, setSnap] = useState(.5);
+  useEffect(() => { setTool("select"); setCopy(""); }, [intent]);
+  const [copy, setCopy] = useState(""), [error, setError] = useState(""), [pose, setPose] = useState<any>(), [focus, setFocus] = useState(0), [reset, setReset] = useState(0), [interacting, setInteracting] = useState(false);
+  const fieldsKey = `archflow.studio.fields.v1:${scope}`;
+  const [inputs, setInputs] = useState<any>(() => { try { return JSON.parse(localStorage.getItem(fieldsKey) || "{}"); } catch { return {}; } });
+  const previousFieldsKey = useRef(fieldsKey);
+  const [legacy, setLegacy] = useState<any>(() => { try { return readEditorBackup(localStorage); } catch { return null; } });
+  const [check, setCheck] = useState<any>({ state: "pending", message: "等待检查布局" });
+  const requestSeq = useRef(0), nativeRef = useRef(scene);
+  nativeRef.current = scene;
+  const objects = useMemo(() => objectsFor(scene), [scene]), object = objects.find((o) => o.id === selected), fields = fieldsFor(object);
+  const stairFields = [["x_m", "楼梯横坐标（m）"], ["lower_y_m", "一层端点 Y（m）"], ["upper_y_m", "二层端点 Y（m）"], ["width_m", "楼梯设计宽度"]];
+  const defaults = selected === "stair" ? Object.fromEntries(Object.entries(scene.stair).map(([k, v]) => [k, String(v)])) : Object.fromEntries(fields.map(([k, , v]) => [k, String(v)]));
+  const form = inputs[selected]?.form || defaults;
+  const targets = validationTargets(scene, check.state === "invalid" ? check.message : "");
+  const pendingInputs = Object.keys(inputs).filter((id) => objects.some((o) => o.id === id));
   useEffect(() => {
-    const before = document.activeElement as HTMLElement; dialog.current?.focus();
-    return () => before?.isConnected && before.focus();
-  }, []);
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", handler); return () => window.removeEventListener("beforeunload", handler);
-  }, []);
-  useEffect(() => {
-    if (recoveredForm.current) { setForm(recoveredForm.current.form); setPending(recoveredForm.current.pending); recoveredForm.current = null; return; }
-    const source = selected === "stair" ? scene.stair : object?.source;
-    setForm(selected === "stair" ? Object.fromEntries(Object.entries(source || {}).map(([k, v]) => [k, String(v)])) : Object.fromEntries(fieldsFor(object).map(([key, , value]) => [key, String(value)])));
-    setPending(false);
-  }, [selected, scene]);
-  function change(next: any, message = "") {
-    setUndo((u) => [...u.slice(-49), { scene, selected }]); setRedo([]);
-    setScene(next.scene); setSelected(next.selected); setError(""); setNotice(message); setTool("select");
-  }
-  function command(action: any) { try { change(layoutCommand(scene, action), action.type === "copy" ? "已复制并选中副本，请移动到新位置；重叠会在应用时被检查。" : ""); } catch (e: any) { setError(e.message); } }
-  function ready() { if (busy || backup) return false; if (pending) { setError("请先应用右侧数值，或放弃本次输入。"); return false; } return true; }
-  function choose(id: string) { if (ready()) { setSelected(id); setError(""); } }
-  function history(back: boolean) {
-    if (!ready()) return; const list = back ? undo : redo, item = list.at(-1); if (!item) return;
-    (back ? setRedo : setUndo)((u) => [...u, { scene, selected }]);
-    (back ? setUndo : setRedo)(list.slice(0, -1)); setScene(item.scene); setSelected(item.selected); setError(""); setTool("select");
-  }
-  function point(e: any) {
-    const p = svg.current!.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-    const v = p.matrixTransform(svg.current!.getScreenCTM()!.inverse()); return snapPoint([v.x, h - v.y], Number(snap));
-  }
-  function down(e: any, id = "") {
-    if (e.type === "keydown") { choose(id); return; }
-    if (e.button !== 0 || !ready()) return; e.stopPropagation();
-    const p = point(e); setSelected(tool === "select" ? id : selected);
-    const g = { a: p, b: p, id, tool, pointerId: e.pointerId, client: [e.clientX, e.clientY], pan, scale: svg.current!.getScreenCTM()!.a }; gestureRef.current = g; setGesture(g);
-    svg.current?.setPointerCapture(e.pointerId);
-  }
-  function move(e: any) { if (!gestureRef.current) return; const g = { ...gestureRef.current, b: point(e) }; if (g.tool === "pan") setPan([g.pan[0] - (e.clientX - g.client[0]) / g.scale, g.pan[1] - (e.clientY - g.client[1]) / g.scale]); gestureRef.current = g; setGesture(g); }
-  function up(e: any) {
-    const g = gestureRef.current; gestureRef.current = null; setGesture(null); if (!g) return;
-    const b = point(e); if (svg.current?.hasPointerCapture(e.pointerId)) svg.current.releasePointerCapture(e.pointerId);
-    if (g.tool === "pan") return;
-    if (g.tool !== "select") command({ type: "add", kind: g.tool, floor, a: g.a, b });
-    else if (g.id && Math.hypot(b[0] - g.a[0], b[1] - g.a[1]) > .01) command({ type: "move", id: g.id, delta: [b[0] - g.a[0], b[1] - g.a[1]] });
-  }
-  function applyFields() {
-    try {
-      const next = layoutCommand(scene, selected === "stair" ? { type: "stair", values: Object.fromEntries(["x_m", "lower_y_m", "upper_y_m", "width_m"].map((k) => { if (!form[k]?.trim()) throw new Error("请填写完整楼梯参数。"); return [k, Number(form[k])]; })) } : { type: "edit", id: selected, values: valuesFor(object, form) });
-      change(next); setPending(false);
-    } catch (e: any) { setError(e.message); }
-  }
-  function rotate() {
-    if (!ready() || !object) return; const s = object.source;
-    if (object.kind === "facility") command({ type: "edit", id: selected, values: { rotation_deg: s.rotation_deg + 90 } });
-    if (object.kind === "passage") command({ type: "edit", id: selected, values: { direction: s.direction === "x" ? "y" : "x" } });
-    if (object.kind === "obstacle") command({ type: "edit", id: selected, values: { x: s.x + (s.w - s.h) / 2, y: s.y + (s.h - s.w) / 2, w: s.h, h: s.w } });
-    if (["wall", "crowd"].includes(object.kind)) {
-      const pts = s.polygon || [s.a, s.b], cx = pts.reduce((n, p) => n + p[0], 0) / pts.length, cy = pts.reduce((n, p) => n + p[1], 0) / pts.length;
-      const moved = pts.map(([x, y]) => [cx - y + cy, cy + x - cx]);
-      command({ type: "edit", id: selected, values: s.polygon ? { polygon: moved } : { a: moved[0], b: moved[1] } });
+    if (previousFieldsKey.current !== fieldsKey) {
+      previousFieldsKey.current = fieldsKey;
+      try { setInputs(JSON.parse(localStorage.getItem(fieldsKey) || "{}")); } catch { setInputs({}); }
+      return;
     }
+    onFieldIssues(pendingInputs.length > 0 || interacting);
+    try { if (pendingInputs.length) localStorage.setItem(fieldsKey, JSON.stringify(inputs)); else localStorage.removeItem(fieldsKey); }
+    catch { setError("浏览器不能保留属性输入，请及时保存布局。"); }
+  }, [inputs, interacting, fieldsKey, scene]);
+  useEffect(() => {
+    const seq = ++requestSeq.current, controller = new AbortController();
+    if (disabled || interacting) return;
+    setCheck({ state: "pending", message: "正在检查当前布局…" });
+    const timer = setTimeout(async () => {
+      try { await api("/api/workbench/scene/validate", { scene }, controller.signal); if (seq === requestSeq.current) setCheck({ state: "valid", message: "当前布局检查通过" }); }
+      catch (e: any) { if (!controller.signal.aborted && seq === requestSeq.current) setCheck({ state: "invalid", message: e.message }); }
+    }, 700);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [scene, disabled, interacting]);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
+      if (e.key === "Escape") { setCopy(""); setTool("select"); }
+      if (e.key === "Delete" && !disabled && selected && !["stair", "floor"].includes(object?.kind)) { e.preventDefault(); execute({ type: "delete", id: selected }); }
+    };
+    window.addEventListener("keydown", handler); return () => window.removeEventListener("keydown", handler);
+  }, [selected, scene, disabled]);
+  function commit(result: any) {
+    if (disabled) return;
+    onChange(result.scene); if (result.selected) onSelect(result.selected); else if (result.selected === "") onSelect(`floor:${floor}`);
+    setError("");
   }
-  async function apply() {
-    if (!ready()) return; setBusy(true); setError("");
-    try { await onApply(scene); try { localStorage.removeItem(editorBackupKey); } catch { /* Parent retains the applied draft. */ } }
-    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  function execute(action: any) { try { commit(layoutCommand(scene, action)); if (action.type === "delete") setInputs((prev) => { const next = { ...prev }; delete next[action.id]; return next; }); } catch (e: any) { setError(e.message); } }
+  function updateForm(key: string, value: string) { setInputs((prev) => ({ ...prev, [selected]: { form: { ...form, [key]: value }, error: "" } })); }
+  function commitForm() {
+    if (!inputs[selected]) return;
+    try {
+      const action = selected === "stair" ? { type: "stair", values: Object.fromEntries(stairFields.map(([key]) => { if (!String(form[key] ?? "").trim()) throw new Error("请完整填写楼梯坐标与宽度。"); return [key, Number(form[key])]; })) } : { type: "edit", id: selected, values: valuesFor(object, form) };
+      commit(layoutCommand(nativeRef.current, action));
+      setInputs((prev) => { const next = { ...prev }; delete next[selected]; return next; });
+    } catch (e: any) { setInputs((prev) => ({ ...prev, [selected]: { ...prev[selected], error: e.message } })); }
   }
-  const delta = gesture?.tool === "select" ? [gesture.b[0] - gesture.a[0], gesture.b[1] - gesture.a[1]] : [0, 0];
-  const viewWidth = (w + 4) / zoom, viewHeight = (h + 4) / zoom;
-  return <div className="layout-editor-backdrop"><div className="layout-editor" role="dialog" aria-modal="true" aria-label="编辑建筑布局" ref={dialog} tabIndex={-1} onKeyDown={(e) => {
-    e.stopPropagation();
-    if (e.key === "Tab") { const nodes = [...dialog.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter((el) => el.getClientRects().length); const first = nodes[0], last = nodes.at(-1); if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { e.preventDefault(); last?.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); } }
-    if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
-    if (e.key === "Escape") { gestureRef.current = null; setGesture(null); setTool("select"); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); history(!e.shiftKey); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); history(false); }
-    if (e.key === "Delete" && selected && selected !== "stair" && ready()) { e.preventDefault(); command({ type: "delete", id: selected }); }
-  }}>
-    <header className="layout-editor-header"><div><h2>编辑建筑布局</h2><p>建模工作区 · 两层固定层高 3.5 m · 单位：米</p></div><button className="outlined" disabled={busy} onClick={() => { if (backup || storeBackup()) onClose(); }}>暂存并返回<X size={14} /></button><button className="run-button" disabled={busy || !!backup || pending} onClick={apply}>{busy ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}检查并应用布局</button></header>
-    {backup && <div className="editor-recovery" role="status"><b>{backup.invalid ? "发现无法读取的本地草稿" : "发现上次未完成的编辑草稿"}</b><span>{backup.scene?.meta?.name} · {backup.saved_at && new Date(backup.saved_at).toLocaleString()}</span>{!backup.invalid && <button onClick={() => { setScene(normalizeLayout(backup.scene)); setFloor(backup.floor === 1 ? 1 : 0); setSelected(backup.selected || ""); recoveredForm.current = backup.pending && backup.form ? { form: backup.form, pending: true } : null; setUndo(backup.undo || []); setRedo(backup.redo || []); setBackup(null); setNotice("已恢复上次布局和属性输入，请核对后继续。"); }}>恢复上次编辑</button>}<button onClick={() => setBackup(null)}>使用本次布局</button></div>}
-    <div className="editor-guidance">这里修改建筑本身，不受方案比较的可调项限制；原有允许区域、比较范围仍保留并接受校验。新增构件不会自动成为比较变量。<strong>旧回放与指标不用于新布局。</strong></div>
-    <div className="editor-toolbar" aria-label="布局工具"><select aria-label="编辑楼层" disabled={busy || pending || !!backup} value={floor} onChange={(e) => { setFloor(Number(e.target.value)); setPan([0, 0]); setSelected(""); setTool("select"); }}><option value={0}>L1 · 一层</option><option value={1}>L2 · 二层</option></select><button aria-pressed={tool === "pan"} disabled={busy || pending || !!backup} onClick={() => setTool("pan")}>平移视图</button>{Object.entries(toolNames).map(([key, title]) => <button key={key} aria-pressed={tool === key} disabled={busy || pending || !!backup || key === "exit" && floor !== 0} onClick={() => { setTool(key); setError(""); }}>{title as string}</button>)}<label>吸附<select aria-label="绘图吸附" value={snap} onChange={(e) => setSnap(e.target.value)}><option value="0.5">0.5 m</option><option value="0.1">0.1 m</option><option value="0">关闭</option></select></label><button aria-label="编辑器撤销" disabled={!undo.length || busy || pending || !!backup} onClick={() => history(true)}><Undo2 size={15} /></button><button aria-label="编辑器重做" disabled={!redo.length || busy || pending || !!backup} onClick={() => history(false)}><Redo2 size={15} /></button><button aria-pressed={preview} onClick={() => setPreview((v) => !v)}>三维预览</button></div>
-    {(error || notice || storageError) && <div className={error ? "editor-feedback error" : "editor-feedback"} role={error ? "alert" : "status"}>{error || storageError || notice}</div>}
-    <div className="editor-body"><div className="editor-canvas-column"><div className="plan-heading"><span>{tool === "pan" ? "拖动画面平移；选择全场缩放可复位" : tool === "select" ? "点击选择，拖动移动；右侧可精确填写坐标" : tool === "exit" ? "点击一层边界附近放置出口，再调整起点与宽度" : tool === "passage" ? "拖出通道预留范围，虚线内包含净通道及两侧隔挡" : "在平面拖动绘制；Escape 取消当前工具"}</span><label>缩放<select aria-label="平面缩放" value={zoom} onChange={(e) => { setZoom(Number(e.target.value)); setPan([0, 0]); }}><option value={0.75}>75%</option><option value={1}>全场</option><option value={1.5}>150%</option><option value={2}>200%</option></select></label></div>
-      <div className="plan-scroll"><svg ref={svg} className="floor-plan" role="img" aria-label="可编辑楼层平面" viewBox={`${w / 2 + pan[0] - viewWidth / 2} ${h / 2 + pan[1] - viewHeight / 2} ${viewWidth} ${viewHeight}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gestureRef.current = null; setGesture(null); }}>
-        <defs><pattern id="editor-grid" width={1} height={1} patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#dde4ed" strokeWidth="0.025" /></pattern></defs>
-        <g transform={`translate(0 ${h}) scale(1 -1)`}><rect x={0} y={0} width={w} height={h} fill="#fafbfd" stroke="#8897a7" strokeWidth={.1} /><rect x={0} y={0} width={w} height={h} fill="url(#editor-grid)" pointerEvents="none" />
-          {[...objects.filter((o) => o.kind === "crowd"), ...objects.filter((o) => o.kind !== "crowd")].map((o) => <g key={o.id} transform={gesture?.id === o.id && gesture.tool === "select" ? `translate(${delta.join(" ")})` : undefined}><PlanShape object={o} size={[w, h]} selected={selected === o.id} onDown={(e) => down(e, o.id)} /></g>)}
-          <rect className={selected === "stair" ? "plan-stair selected" : "plan-stair"} role="button" tabIndex={0} aria-label="连接楼梯" x={scene.stair.x_m - scene.stair.width_m / 2} y={Math.min(scene.stair.lower_y_m, scene.stair.upper_y_m)} width={scene.stair.width_m} height={Math.abs(scene.stair.upper_y_m - scene.stair.lower_y_m)} onPointerDown={(e) => { e.stopPropagation(); if (tool === "select") choose("stair"); else down(e); }} onKeyDown={(e) => { if (e.key === "Enter") choose("stair"); }} />
-          {gesture && gesture.tool !== "select" && gesture.tool !== "exit" && gesture.tool !== "pan" && (gesture.tool === "wall" ? <line className="plan-gesture" x1={gesture.a[0]} y1={gesture.a[1]} x2={gesture.b[0]} y2={gesture.b[1]} /> : <rect className="plan-gesture" x={Math.min(gesture.a[0], gesture.b[0])} y={Math.min(gesture.a[1], gesture.b[1])} width={Math.abs(gesture.b[0] - gesture.a[0])} height={Math.abs(gesture.b[1] - gesture.a[1])} />)}
-        </g>
-        <text x={0} y={h + 1.2} className="plan-axis">0,0 · X → · Y ↑ · {w} × {h} m · 参考网格 1 m</text>
-      </svg></div>
-      <div className="plan-legend"><span>深灰：墙 / 障碍</span><span>浅木：设施</span><span>虚线：通道预留</span><span>淡紫：人群区域</span><span>绿色：出口</span><span>蓝灰：连接楼梯</span></div>
-      {preview && <div className="editor-preview viewports"><span>未校验的建筑预览 · 不含仿真人员或指标</span><SceneView view={null} native={scene} geometryOnly time={0} floor={floor} selected={selected} onSelect={choose} dimension="3d" exploded={false} cutaway labels={false} legend={false} heat={false} people={false} grid={false} reset={0} focus={0} hotspotFocus={0} editing pose={pose} onPose={setPose} label="布局预览" /></div>}
-    </div><aside className="editor-properties"><h3>本层构件 <span>{objects.length}</span></h3><select aria-label="编辑对象" value={selected === "stair" ? "stair" : object ? selected : ""} disabled={busy || pending || !!backup} onChange={(e) => choose(e.target.value)}><option value="">选择构件</option><option value="stair">连接楼梯 · 两层共享</option>{objects.map((o) => <option key={o.id} value={o.id}>{kindLabels[o.kind]} · {o.name}</option>)}</select>
-      {selected === "stair" ? <><h3>连接楼梯</h3><p>固定两层之间的一座楼梯；两端和宽度一起通过连接及可达性检查。</p>{[["x_m", "横坐标 X（m）"], ["lower_y_m", "一层端点 Y（m）"], ["upper_y_m", "二层端点 Y（m）"], ["width_m", "设计宽度（m）"]].map(([key, label]) => <label className="editor-field" key={key}>{label}<input aria-label={label} type="number" value={form[key] ?? ""} onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setPending(true); }} /></label>)}</> : object ? <><h3>{kindLabels[object.kind]} · {object.source.id}</h3><div className="editor-object-actions"><button disabled={busy || pending || !!backup} onClick={() => command({ type: "copy", id: selected })}><Copy size={14} />复制</button>{object.kind !== "exit" && <button disabled={busy || pending || !!backup} onClick={rotate}><RotateCcw size={14} />旋转 90°</button>}<button disabled={busy || pending || !!backup} onClick={() => command({ type: "delete", id: selected })}><Trash2 size={14} />删除</button></div>{objectFields.map(([key, label, , type]) => <label className="editor-field" key={key}>{label}{type === "polygon" ? <textarea aria-label={label} rows={5} value={form[key] ?? ""} onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setPending(true); }} /> : ["side", "direction"].includes(type) ? <select aria-label={label} value={form[key] ?? ""} onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setPending(true); }}>{(type === "side" ? [["S", "南边界"], ["N", "北边界"], ["W", "西边界"], ["E", "东边界"]] : [["x", "沿 X"], ["y", "沿 Y"]]).map(([v, text]) => <option value={v} key={v}>{text}</option>)}</select> : <input aria-label={label} type={type} step="any" value={form[key] ?? ""} onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setPending(true); }} />}</label>)}{object.source.allowed_region && <p>原有允许区域保留，移动或旋转后的整个设施仍须位于区域内。</p>}</> : <p>选择工具后在平面绘制，或从列表选择已有构件。新增人群区默认 4 人，请按实际场景修改。</p>}
-      {selected && (object || selected === "stair") && <><button className="outlined full" disabled={!pending || busy || !!backup} onClick={applyFields}>应用属性到平面</button>{pending && <button className="text-action" onClick={() => { setForm(selected === "stair" ? Object.fromEntries(Object.entries(scene.stair).map(([k, v]) => [k, String(v)])) : Object.fromEntries(objectFields.map(([key, , value]) => [key, String(value)]))); setPending(false); }}>放弃本次输入</button>}</>}
-      <p className="editor-boundary-note">蓝色选中框不代表已通过校验。布局检查会沿用已有规则，拒绝非法几何、重叠设施、封路和不合法楼梯；失败时保留编辑内容，可继续修正或撤销。</p>
-    </aside></div>
-  </div></div>;
+  function choose(id: string) {
+    if (intent === "scenario" && objects.find((o) => o.id === id)?.kind !== "crowd") id = `floor:${floor}`;
+    onSelect(id); setCopy("");
+    const item = objects.find((o) => o.id === id); if (item && [0, 1].includes(item.floor)) onFloor(item.floor);
+  }
+  const editable = object && !["floor", "stair"].includes(object.kind) && (intent === "building" || object.kind === "crowd");
+  const rotatable = editable && ["facility", "wall", "crowd"].includes(object?.kind);
+  const panel = <div className="unified-properties" data-testid="editor-properties"><div className="property-object"><div><h2>{object?.name || "选择一个构件"}</h2><span>{kindLabels[object?.kind] || "建筑"} · {object?.source.id || (selected === "stair" ? "L1 ↔ L2" : `L${floor + 1}`)}</span></div></div>
+    <p className="editor-property-help">拖动画面上的方向箭头移动，旋转圈调整方向。数值按回车或离开输入框后进入草稿。</p>
+    {editable && <div className="editor-object-actions"><button disabled={disabled} onClick={() => { setCopy(selected); setDimension("2d"); setTool("select"); }}><Copy size={14} />复制并放置</button><button disabled={disabled} onClick={() => { try { commit(transformLayout(scene, selected, { rotation: 90 })); } catch (e: any) { setError(e.message); } }}><RotateCcw size={14} />转向 90°</button><button disabled={disabled} onClick={() => execute({ type: "delete", id: selected })}><Trash2 size={14} />删除</button></div>}
+    {selected === "stair" && <p className="editor-property-help">一座楼梯连接两层；修改端点后重新检查平台及通路。当前层高固定为 3.5 m。</p>}
+    {(selected === "stair" ? stairFields.map(([key, label]) => [key, label, null, "number"]) : fields).map(([key, label, , type]) => <label className="editor-field" key={key}>{label}{type === "polygon" ? <textarea disabled={disabled} aria-label={label} rows={5} value={form[key] ?? ""} onChange={(e) => updateForm(key, e.target.value)} onBlur={commitForm} /> : ["side", "direction"].includes(type) ? <select disabled={disabled} aria-label={label} value={form[key] ?? ""} onChange={(e) => updateForm(key, e.target.value)} onBlur={commitForm}>{(type === "side" ? [["S", "南边界"], ["N", "北边界"], ["W", "西边界"], ["E", "东边界"]] : [["x", "沿 X"], ["y", "沿 Y"]]).map(([v, text]) => <option value={v} key={v}>{text}</option>)}</select> : <input aria-label={label} type={type} step="any" disabled={disabled} value={form[key] ?? ""} onChange={(e) => updateForm(key, e.target.value)} onBlur={commitForm} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />}</label>)}
+    {inputs[selected]?.error && <p role="alert" className="parameter-error">{inputs[selected].error}</p>}
+    {pendingInputs.length > 0 && <div className="editor-input-issues"><p>{pendingInputs.length} 个对象有待处理的属性输入；可以先选择其他对象继续编辑。</p>{pendingInputs.map((id) => <button key={id} onClick={() => choose(id)}>{objects.find((o) => o.id === id)?.name}</button>)}<button onClick={() => setInputs({})}>放弃这些未完成输入</button></div>}
+    {object?.source.allowed_region && <p className="editor-property-help">原有允许区域保留；移动后的整个设施仍须位于该范围内。</p>}
+    <div className={`layout-check ${check.state}`} role="status" data-testid="layout-check"><b>{check.state === "valid" ? "布局检查通过" : check.state === "invalid" ? "需要修正布局" : "检查布局"}</b><p>{check.message}</p>{targets.map((id) => <button key={id} onClick={() => { choose(id); setFocus((v) => v + 1); }}>定位：{objects.find((o) => o.id === id)?.name || "连接楼梯"}</button>)}</div><p className="editor-property-help">草稿自动保留在本浏览器。保存和运行仍会执行完整检查；修改后旧回放与指标属于原版本。</p>
+  </div>;
+  return <div className="unified-editor" data-testid="unified-editor">
+    <div className="unified-toolbar"><div className="editor-view-switch" aria-label="编辑视图">{[["3d", "三维"], ["2d", "二维"], ["split", "分屏"]].map(([key, name]) => <button key={key} aria-pressed={dimension === key} disabled={interacting} onClick={() => setDimension(key)}>{name}</button>)}</div><select aria-label="编辑楼层" value={floor} disabled={interacting} onChange={(e) => { onFloor(Number(e.target.value)); onSelect(`floor:${e.target.value}`); setCopy(""); }}><option value={0}>L1 · 一层</option><option value={1}>L2 · 二层</option></select>{intent === "building" ? <button disabled={interacting} onClick={onNew}>新建场馆</button> : <button onClick={() => onSelect(`floor:${floor}`)}>全场人群</button>}<button aria-label="编辑视图复位" onClick={() => setReset((n) => n + 1)}><Focus size={14} /></button><button className="editor-mobile-properties" onClick={onOpenProperties}>属性</button></div>
+    <div className="unified-tools"><select aria-label="建筑工具" value={tool} disabled={disabled || interacting} onChange={(e) => { setTool(e.target.value); setCopy(""); if (!["select", "pan"].includes(e.target.value) && dimension === "3d") setDimension("split"); }}><optgroup label="选择"><option value="select">选择构件</option><option value="pan">平移平面</option></optgroup>{intent === "scenario" ? <option value="crowd">绘制人群区</option> : <optgroup label="结构与设施"><option value="wall">绘制墙体</option><option value="obstacle">绘制固定障碍</option><option value="facility">放置设施</option><option value="passage">设置可调通道</option><option value="exit" disabled={floor !== 0}>设置外部出口</option></optgroup>}</select><button aria-pressed={transform === "translate"} disabled={!editable || interacting} onClick={() => setTransform("translate")}>移动</button><button aria-pressed={transform === "rotate"} disabled={!rotatable || interacting} onClick={() => setTransform("rotate")}>旋转</button><label>吸附<select aria-label="绘图吸附" value={snap} onChange={(e) => setSnap(Number(e.target.value))}><option value={.5}>0.5 m</option><option value={.1}>0.1 m</option><option value={0}>关闭</option></select></label><span>L{floor + 1} 本层编辑 · 旋转吸附 15°</span></div>
+    {legacy && !sameLayout(legacy.scene, scene) && <div className="editor-recovery"><span>发现上次未应用的编辑草稿。</span><button onClick={() => { onChange(legacy.scene); choose(legacy.selected || `floor:${legacy.floor || 0}`); onFloor(legacy.floor === 1 ? 1 : 0); setLegacy(null); localStorage.removeItem(editorBackupKey); }}>恢复旧编辑草稿</button><button onClick={() => { setLegacy(null); localStorage.removeItem(editorBackupKey); }}>保留当前布局</button></div>}
+    {error && <div className="editor-feedback error" role="alert">{error}<button aria-label="关闭编辑提示" onClick={() => setError("")}>×</button></div>}
+    <div className={`unified-canvases ${dimension}`}>
+      {dimension !== "3d" && <PlanEditor scene={scene} floor={floor} selected={selected} onSelect={choose} tool={tool} snap={snap} copy={copy} onCopyDone={() => setCopy("")} onChange={commit} onError={setError} disabled={disabled} issues={targets} />}
+      {dimension !== "2d" && <div className="editor-three viewports"><div className="editor-three-caption">三维编辑 · L{floor + 1}{selected === "stair" ? " · 楼梯端点在右侧调整" : " · 方向箭头在本层移动"}</div><SceneView view={null} native={scene} geometryOnly time={0} floor={floor} selected={selected} onSelect={choose} dimension="3d" exploded={false} cutaway labels legend={false} heat={false} people={false} grid={false} reset={reset} focus={focus} hotspotFocus={0} editing pose={pose} onPose={setPose} transformMode={transform} transformSnap={snap} onInteraction={setInteracting} onTransform={disabled || !editable ? undefined : (id, change) => { try { commit(transformLayout(nativeRef.current, id, change)); } catch (e: any) { setError(e.message); } }} label="建筑编辑" /></div>}
+    </div><div className="editor-footnote">{copy ? "正在放置副本，点击二维平面确定位置。" : check.state === "invalid" ? "布局有待修正项，可继续编辑或撤销；保存和运行前须通过检查。" : "修改直接进入同一份草稿 · 可撤销 · 不会套用旧计算结果"}</div>
+    {properties && createPortal(panel, properties)}
+  </div>;
 }

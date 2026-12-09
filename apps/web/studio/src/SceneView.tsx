@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { buildingProjection } from "../../workbench-building.js";
 import {
   adaptTrajectory,
@@ -13,7 +14,7 @@ import {
 import { floorOf } from "./model.mjs";
 import { materials as palette, densityHex } from "./visuals.mjs";
 import { SceneAnnotations } from "./annotations";
-import { geometryDisplay } from "./layout-editor.mjs";
+import { geometryDisplay, objectCenter } from "./layout-editor.mjs";
 
 export type Pose = { position: number[]; target: number[] };
 type Props = {
@@ -40,6 +41,10 @@ type Props = {
   hotspot?: any;
   hotspotFocus: number;
   geometryOnly?: boolean;
+  transformMode?: "translate" | "rotate";
+  transformSnap?: number;
+  onTransform?: (id: string, change: any) => void;
+  onInteraction?: (active: boolean) => void;
 };
 function floorSlab(w: number, d: number, material: THREE.Material) {
   const fascia = new THREE.MeshStandardMaterial({
@@ -85,6 +90,12 @@ export class StudioScene {
   observer: ResizeObserver;
   props: Props;
   displayScene: any;
+  transform: any;
+  transformPivot = new THREE.Group();
+  transformParents: { object: THREE.Object3D; parent: THREE.Object3D }[] = [];
+  transformStamp = "";
+  transformStart: any;
+  transformActive = false;
   frame = 0;
   onDown: any;
   onUp: any;
@@ -217,11 +228,13 @@ export class StudioScene {
     this.heatMesh.count = 0;
     this.heatMesh.frustumCulled = false;
     this.scene.add(this.heatMesh);
-    let down = [0, 0];
+    let down = [0, 0], transformingPointer = false;
     this.onDown = (e) => {
       down = [e.clientX, e.clientY];
+      transformingPointer = !!this.transform?.axis;
     };
     this.onUp = (e) => {
+      if (transformingPointer) return;
       if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const hit = this.pickAt(e.clientX, e.clientY);
       if (hit) this.props.onSelect(hit.object.userData.objectId);
@@ -249,6 +262,7 @@ export class StudioScene {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.update(props);
+    if (props.transformMode) this.setupTransform();
     this.resize();
     this.animate();
     (host as any).__studioScene = this;
@@ -256,6 +270,59 @@ export class StudioScene {
   isShown(obj: THREE.Object3D) {
     for (let p: any = obj; p; p = p.parent) if (!p.visible) return false;
     return true;
+  }
+  setupTransform() {
+    this.scene.add(this.transformPivot);
+    this.transform = new TransformControls(this.camera, this.renderer.domElement);
+    this.transform.setSize(0.85);
+    this.scene.add(this.transform.getHelper());
+    this.transform.addEventListener("dragging-changed", (event: any) => {
+      const active = event.value;
+      this.transformActive = active;
+      this.controls.enabled = !active;
+      this.props.onInteraction?.(active);
+      if (active) this.transformStart = { position: this.transformPivot.position.clone(), angle: this.transformPivot.rotation.y, id: this.props.selected, mode: this.props.transformMode || "translate" };
+      else if (this.transformStart) {
+        const start = this.transformStart;
+        const change = start.mode === "rotate" ? { rotation: THREE.MathUtils.radToDeg(this.transformPivot.rotation.y - start.angle) } : { delta: [this.transformPivot.position.x - start.position.x, -(this.transformPivot.position.z - start.position.z)] };
+        this.transformPivot.position.copy(start.position); this.transformPivot.rotation.y = start.angle; this.transformPivot.updateMatrixWorld(true);
+        this.transformStart = null;
+        if (change.delta ? Math.hypot(...change.delta) > 1e-5 : Math.abs(change.rotation) > 1e-5) this.props.onTransform?.(start.id, change);
+      }
+    });
+    this.transform.addEventListener("objectChange", () => this.annotations.invalidate());
+    this.syncTransform();
+  }
+  clearTransform() {
+    this.transform?.detach();
+    for (const item of this.transformParents) item.parent.attach(item.object);
+    this.transformParents = [];
+    this.transformPivot.position.set(0, 0, 0); this.transformPivot.rotation.set(0, 0, 0);
+  }
+  syncTransform() {
+    if (!this.transform || this.transformActive) return;
+    const p = this.props, stamp = `${p.selected}/${p.floor}/${p.dimension}/${p.transformMode}/${p.transformSnap}/${!!p.onTransform}`;
+    if (stamp === this.transformStamp) return;
+    this.transformStamp = stamp;
+    this.clearTransform();
+    const object = p.selected.split(":"), fi = Number(object[1]), kind = object[0];
+    const center = objectCenter(p.native, p.selected);
+    if (!center || !p.onTransform || p.dimension !== "3d" || fi !== p.floor) return;
+    const meshes = (this.objectGroups.get(p.selected) || []).filter((mesh) => {
+      for (let parent = mesh.parent; parent && parent !== this.scene; parent = parent.parent) if (parent.userData.objectId === p.selected) return false;
+      return this.isShown(mesh);
+    });
+    if (!meshes.length) return;
+    const rotating = p.transformMode === "rotate";
+    if (rotating && !["facility", "wall", "crowd"].includes(kind)) return;
+    this.transformPivot.position.set(center[0], fi === 1 ? 3.55 : .05, -center[1]); this.transformPivot.updateMatrixWorld(true);
+    for (const mesh of meshes) { this.transformParents.push({ object: mesh, parent: mesh.parent! }); this.transformPivot.attach(mesh); }
+    this.transform.camera = this.camera;
+    this.transform.setMode(rotating ? "rotate" : "translate");
+    this.transform.showX = !rotating; this.transform.showY = rotating; this.transform.showZ = !rotating;
+    if (kind === "exit") { const exit = p.native.floors[fi].exits.find((o) => o.id === object.slice(2).join(":")); this.transform.showX = ["N", "S"].includes(exit.side); this.transform.showZ = !this.transform.showX; }
+    this.transform.setTranslationSnap(p.transformSnap || null); this.transform.setRotationSnap(THREE.MathUtils.degToRad(15));
+    this.transform.attach(this.transformPivot);
   }
   pointShown(object: any, point: THREE.Vector3) {
     const materials = Array.isArray(object.material)
@@ -923,6 +990,7 @@ export class StudioScene {
       this.setPose(props.pose);
     this.heatMesh.visible = props.heat;
     this.updateHotspot();
+    this.syncTransform();
   }
   updateTime() {
     if (this.props.geometryOnly || !this.props.view) return;
@@ -1039,6 +1107,8 @@ export class StudioScene {
     });
   }
   dispose() {
+    this.clearTransform();
+    this.transform?.dispose();
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
