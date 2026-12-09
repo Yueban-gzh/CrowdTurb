@@ -36,6 +36,8 @@ type Props = {
   legend: boolean;
   focus: number;
   editing: boolean;
+  hotspot?: any;
+  hotspotFocus: number;
 };
 function floorSlab(w: number, d: number, material: THREE.Material) {
   const fascia = new THREE.MeshStandardMaterial({
@@ -63,6 +65,8 @@ export class StudioScene {
   pickables: THREE.Object3D[] = [];
   objectGroups = new Map<string, THREE.Object3D[]>();
   outline = new THREE.Group();
+  hotspotMarker = new THREE.Group();
+  hotspotStamp = "";
   appearances = new Map<
     THREE.Material,
     { base: THREE.Color; id: string; kind: string }
@@ -180,6 +184,8 @@ export class StudioScene {
     this.outline.visible = false;
     this.outline.renderOrder = 20;
     this.scene.add(this.outline);
+    this.hotspotMarker.visible = false;
+    this.scene.add(this.hotspotMarker);
     this.registerAppearance();
     this.annotations = new SceneAnnotations(this);
     const playback = adaptTrajectory(props.view.trajectory);
@@ -775,6 +781,41 @@ export class StudioScene {
     this.props.onPose?.(this.getPose());
     this.annotations.invalidate();
   }
+  displayPoint(x: number, y: number, lift = 0) {
+    const s = this.props.view.scene, f = floorOf(y, s), v = this.projection.point(x, y, lift);
+    if (this.props.exploded && this.props.floor === -1) {
+      if (f === 1) v[1] += 5;
+      else if (f === 2) v[1] += 5 * ((y - s.building.stair.row * s.grid.dy) / (s.building.stair.rows * s.grid.dy));
+    }
+    return v;
+  }
+  updateHotspot() {
+    const p = this.props, item = p.hotspot;
+    this.hotspotMarker.visible = !!item && (item.floor === -1 || p.floor === -1 || p.floor === item.floor);
+    const stamp = `${item?.id}/${p.floor}/${p.exploded}`;
+    if (stamp === this.hotspotStamp) return;
+    this.hotspotStamp = stamp;
+    for (const child of [...this.hotspotMarker.children]) { this.hotspotMarker.remove(child); this.disposeObject(child); }
+    if (!item) return;
+    const grid = p.view.scene.grid, cx = grid.origin[0] + (item.ix + 0.5) * grid.dx, cy = grid.origin[1] + (item.iy + 0.5) * grid.dy;
+    const points = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, y]) => new THREE.Vector3(...this.displayPoint(cx + x * grid.dx, cy + y * grid.dy, 0.12)));
+    this.hotspotMarker.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: palette.selection, depthWrite: false })));
+    const cross = [[-0.16, 0], [0.16, 0], [0, -0.16], [0, 0.16]].map(([x, y]) => new THREE.Vector3(...this.displayPoint(cx + x * grid.dx, cy + y * grid.dy, 0.13)));
+    this.hotspotMarker.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cross), new THREE.LineBasicMaterial({ color: palette.selection, depthWrite: false })));
+  }
+  focusHotspot() {
+    const item = this.props.hotspot;
+    if (!item) return;
+    const center = new THREE.Vector3(...this.displayPoint(item.x, item.y, 0.1));
+    if (this.props.dimension === "2d") {
+      this.ortho.zoom = 6; this.ortho.updateProjectionMatrix();
+      this.setPose({ position: [center.x, 100, center.z + 0.001], target: center.toArray() });
+    } else {
+      const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+      this.setPose({ position: center.clone().add(direction.multiplyScalar(13)).toArray(), target: center.toArray() });
+    }
+    this.props.onPose?.(this.getPose()); this.annotations.invalidate();
+  }
   setPose(pose: Pose) {
     this.applyingPose = true;
     this.camera.position.fromArray(pose.position);
@@ -876,6 +917,7 @@ export class StudioScene {
     )
       this.setPose(props.pose);
     this.heatMesh.visible = props.heat;
+    this.updateHotspot();
   }
   updateTime() {
     const p = this.props,
@@ -884,19 +926,7 @@ export class StudioScene {
     // Reuse B's identity-based figure updates but use sample-and-hold positions.
     // Exact exit events hide people between saved frames; no interpolated path is invented.
     const projection = {
-      point: (x, y) => {
-        const f = floorOf(y, s),
-          v = this.projection.point(x, y);
-        if (p.exploded && p.floor === -1) {
-          if (f === 1) v[1] += 5;
-          else if (f === 2)
-            v[1] +=
-              5 *
-              ((y - s.building.stair.row * s.grid.dy) /
-                (s.building.stair.rows * s.grid.dy));
-        }
-        return v;
-      },
+      point: (x, y) => this.displayPoint(x, y),
     };
     let index = 0;
     while (
@@ -1066,5 +1096,8 @@ export default function SceneView(props: Props) {
   useEffect(() => {
     if (props.focus) engine.current?.focusObject();
   }, [props.focus]);
+  useEffect(() => {
+    if (props.hotspot && props.hotspotFocus) engine.current?.focusHotspot();
+  }, [props.hotspotFocus]);
   return <div ref={host} className="scene-host" data-view={props.label} />;
 }

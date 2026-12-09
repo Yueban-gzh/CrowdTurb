@@ -50,7 +50,7 @@ export class SceneAnnotations {
       [...e.camera.matrixWorld.elements, ...e.camera.projectionMatrix.elements]
         .map((v) => v.toFixed(3))
         .join(",") +
-      `/${p.floor}/${p.exploded}/${p.cutaway}/${p.selected}/${e.hovered}/${p.heat}/${p.legend}/${w}/${h}`;
+      `/${p.floor}/${p.exploded}/${p.cutaway}/${p.selected}/${p.hotspot?.id}/${e.hovered}/${p.heat}/${p.legend}/${w}/${h}`;
     if (stamp === this.stamp) return;
     this.stamp = stamp;
     const objects = objectsFor(p.native),
@@ -193,7 +193,7 @@ export class SceneAnnotations {
     for (const widget of e.host
       .closest(".viewports")
       ?.querySelectorAll<HTMLElement>(
-        ".canvas-tools,.orientation,.heat-legend,.viewport-label,.viewport-caption,.material-legend",
+        ".canvas-tools,.orientation,.heat-legend,.viewport-label,.viewport-caption,.material-legend,.hotspot-focus-note",
       ) || []) {
       const r = widget.getBoundingClientRect();
       if (!r.width || !r.height) continue;

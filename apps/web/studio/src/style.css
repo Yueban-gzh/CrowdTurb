@@ -624,6 +624,37 @@ small {
 .decision-receipt b, .decision-receipt span { display: block; }
 .decision-receipt b { font-size: 11px; font-weight: 550; }
 .decision-receipt p { margin-top: 6px; white-space: pre-wrap; }
+.analysis-overview { padding: 0 20px 17px; border-bottom: 1px solid var(--line); }
+.analysis-overview h2 { font-size: 15px; font-weight: 550; color: #49617b; line-height: 1.65; }
+.analysis-overview > p { font-size: 10px; color: #8c9bad; margin-top: 8px; line-height: 1.8; }
+.analysis-overview dl { display: grid; grid-template-columns: 1fr auto; font-size: 11px; gap: 11px; margin-top: 15px; }
+.analysis-overview dt { color: #8293a7; }
+.analysis-overview dd { margin: 0; color: #4d6887; }
+.analysis-color-scale { display: flex; justify-content: space-between; flex-wrap: wrap; font-size: 9px; color: #7c8ea3; margin-top: 14px; gap: 5px; }
+.analysis-color-scale i { flex-basis: 100%; height: 7px; border-radius: 2px; }
+.analysis-sample { font-size: 10px; color: #627e9c; line-height: 1.8; margin-top: 12px; }
+.analysis-method { margin-top: 13px; font-size: 10px; color: #7c8da2; line-height: 1.8; }
+.analysis-method summary { cursor: pointer; color: #6380a4; }
+.analysis-method p { margin-top: 8px; }
+.hotspot-filters { display: flex; gap: 7px; margin-top: 13px; }
+.hotspot-filters select { width: 50%; min-width: 0; font-size: 10px; padding: 7px 4px; border: 1px solid #dde4ee; border-radius: 4px; background: white; }
+.hotspot-list { margin-top: 10px; }
+.hotspot-list > button { display: block; width: 100%; text-align: left; padding: 11px 9px; border: 1px solid #e4e9f1; border-radius: 4px; margin: 7px 0; white-space: normal; }
+.hotspot-list > button[aria-pressed="true"] { background: #f2f6ff; border-color: #9caedb; }
+.hotspot-list strong { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 550; color: #597392; }
+.hotspot-list span, .hotspot-list small { display: block; font-size: 10px; color: #8a99aa; margin-top: 6px; }
+.analysis-empty { margin-top: 14px; font-size: 11px; line-height: 1.8; color: #8a98a9; }
+.selected-hotspot > p { color: #788da3; font-size: 10px; line-height: 1.8; margin-top: 8px; }
+.selected-hotspot > button { margin-top: 12px; }
+.analysis-chart { margin-top: 13px; }
+.analysis-chart > b { display: block; font-size: 11px; font-weight: 550; color: #617d9b; }
+.analysis-chart > small { display: block; font-size: 9px; color: #93a0b0; margin-top: 6px; line-height: 1.7; }
+.analysis-chart svg { display: block; width: 100%; margin-top: 8px; cursor: crosshair; }
+.analysis-chart svg text { font-size: 9px; fill: #8a9aac; }
+.hotspot-focus-note { position: absolute; left: 14px; bottom: 52px; z-index: 4; padding: 8px 10px; background: #f7faffed; border: 1px solid #c4d4ec; border-radius: 4px; color: #5f7b9d; pointer-events: none; max-width: calc(100% - 28px); font-size: 10px; }
+.hotspot-focus-note b { display: block; font-size: 10px; font-weight: 550; }
+.hotspot-focus-note span { display: block; color: #889aae; font-size: 9px; margin-top: 4px; }
+.hotspot-focus-note button { pointer-events: auto; font-size: 10px; padding: 4px 0 0; color: #315cdd; }
 .run-setup { width: 700px; }
 .run-input-summary { margin-top: 17px; background: #f5f8fc; border: 1px solid #dde5f0; border-radius: 6px; padding: 13px 15px; }
 .run-input-summary strong { font-size: 12px; font-weight: 550; color: #4e688b; }

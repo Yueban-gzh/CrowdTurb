@@ -50,6 +50,8 @@ import VersionHistory from "./VersionHistory";
 import DecisionPanel from "./DecisionPanel";
 import RunSetup from "./RunSetup";
 import RunTaskPanel from "./RunTaskPanel";
+import AnalysisPanel from "./AnalysisPanel";
+import { frameAt } from "./model.mjs";
 import { sameLayout, makeDecision, readDecision, decisionKey } from "./versions.mjs";
 import { materialLegend, densityStops } from "./visuals.mjs";
 import {
@@ -247,6 +249,8 @@ export default function App() {
   const [labels, setLabels] = useState(true),
     [materialKey, setMaterialKey] = useState(false),
     [focus, setFocus] = useState(0);
+  const [hotspot, setHotspot] = useState<any>(null),
+    [hotspotFocus, setHotspotFocus] = useState(0);
   const [leftOpen, setLeftOpen] = useState(innerWidth > 900),
     [rightOpen, setRightOpen] = useState(innerWidth > 900),
     [projects, setProjects] = useState(false),
@@ -312,6 +316,18 @@ export default function App() {
   const counts = current
     ? countsAt(current.trajectory, current.scene, time)
     : null;
+  const activeHotspot = !dirty && hotspot?.inputHash === current?.trajectory.input_hash && hotspot?.analysisId === current?.analysis.analysis_id ? hotspot : null;
+  useEffect(() => { setHotspot(null); }, [current?.trajectory, dirty]);
+  function locateHotspot(item: any) {
+    if (dirty || item.inputHash !== current.trajectory.input_hash || item.analysisId !== current.analysis.analysis_id) return;
+    setHotspot(item); setHotspotFocus((n) => n + 1);
+    setFloor(item.floor); setTime(item.start_time_s); setPlaying(false); setHeat(true);
+    if (innerWidth <= 900) setRightOpen(false);
+  }
+  function showHotspotDetails() {
+    openRight();
+    requestAnimationFrame(() => document.querySelector('[data-testid="selected-hotspot"]')?.scrollIntoView({ block: "start" }));
+  }
   const maxTime = current?.stats.horizon || 60;
   const notify = (text: string) => {
     clearTimeout(toastTimer.current);
@@ -920,7 +936,7 @@ export default function App() {
   const sceneProps = {
     time,
     floor,
-    selected,
+    selected: mode === "analysis" && activeHotspot ? "" : selected,
     onSelect: selectedObject,
     dimension,
     exploded,
@@ -935,6 +951,8 @@ export default function App() {
     legend: materialKey,
     focus,
     editing: mode === "building",
+    hotspot: mode === "analysis" ? activeHotspot : null,
+    hotspotFocus,
   };
   const filtered = allObjects.filter(
     (o) =>
@@ -1535,7 +1553,7 @@ export default function App() {
                   </div>
                   {heat && (
                     <div className="heat-legend">
-                      <span>密度 · 人/m²</span>
+                      <span>当前帧密度 · 人/m²</span>
                       <i
                         style={{
                           background: `linear-gradient(90deg,${densityStops.join(",")})`,
@@ -1545,9 +1563,10 @@ export default function App() {
                         <b>0 · 不着色</b>
                         <b>6+</b>
                       </div>
-                      <small>格内计数 · 统一量尺</small>
+                      <small>保存帧 {frameAt(mainView.trajectory, time).time_s.toFixed(2)} s · 格内计数</small>
                     </div>
                   )}
+                  {mode === "analysis" && activeHotspot && <div className="hotspot-focus-note"><b>已定位：{activeHotspot.label} · 网格 {activeHotspot.ix}, {activeHotspot.iy}</b><span>指示框标记所选网格，拖动时间轴查看过程。</span><button onClick={showHotspotDetails}>查看选中网格过程</button></div>}
                 </>
               )
             )}
@@ -2053,6 +2072,8 @@ export default function App() {
                           </div>
                         )}
                       </>
+                    ) : mode === "analysis" ? (
+                      <AnalysisPanel key={`${bundle.run.run_id}:${key}`} view={current} time={time} heat={heat} selected={activeHotspot} onHeat={loadHeat} onLocate={locateHotspot} onClear={() => setHotspot(null)} onTime={(value) => { setTime(value); setPlaying(false); }} views={bundle.run.views} viewKey={key} onView={switchKey} onCompare={() => switchMode("compare")} />
                     ) : (
                       <>
                         <div className="primary-metric">
@@ -2103,33 +2124,6 @@ export default function App() {
                             % 已离场 <span>共 {current.stats.initial} 人</span>
                           </p>
                         </div>
-                        {mode === "analysis" ? (
-                          <div className="property-section">
-                            <h3>空间测量</h3>
-                            <button
-                              className={
-                                "outlined full " + (heat ? "chosen" : "")
-                              }
-                              onClick={loadHeat}
-                            >
-                              <Grip size={14} />{" "}
-                              {heat ? "关闭密度图" : "显示密度图"}
-                            </button>
-                            <dl>
-                              <dt>方法</dt>
-                              <dd>格内人数 / 单元面积</dd>
-                              <dt>分辨率</dt>
-                              <dd>{current.scene.grid.dx} m</dd>
-                              <dt>显示色阶</dt>
-                              <dd>0–6+ 人/m²</dd>
-                              <dt>保存的指标门槛</dt>
-                              <dd>{current.analysis.threshold?.value} 人/m²</dd>
-                            </dl>
-                            <p className="property-note">
-                              门槛是研究设置，色阶不代表安全等级；显示图层按保存帧位置聚合，不修改原始指标。
-                            </p>
-                          </div>
-                        ) : (
                           <div className="property-section">
                             <h3>选中构件</h3>
                             <button
@@ -2147,7 +2141,6 @@ export default function App() {
                               <ChevronRight size={14} />
                             </button>
                           </div>
-                        )}
                         <div className="property-section">
                           <h3>结果视图</h3>
                           <select
