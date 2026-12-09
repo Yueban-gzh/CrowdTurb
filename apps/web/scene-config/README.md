@@ -24,6 +24,7 @@ apps/web/scene-config/
 ├── scenes/gym_example.json            ← v0.1 体育馆兼容示例
 ├── scenes/gym_facilities_example.json ← v0.2 体育馆 + 两个可移动临时展台
 ├── scenes/arena_complex_example.json  ← v0.2 复杂场馆：分区、环廊、固定房间、四个展台
+├── scenes/mall_demo.json              ← 工作台默认合成中庭商场（48×32 m，36 人/层，演示用）
 ├── scenes/floorplan_draft_example.json ← 合成平面图识别草稿示例
 ├── scenes/candidates_example.json     ← D 的候选布局示例（含重复/非法候选）
 ├── editor/editor.html                 ← v0.3 网页编辑器：设施/通道/墙体/障碍/优化范围/平面图导入

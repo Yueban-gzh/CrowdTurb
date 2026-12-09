@@ -95,6 +95,31 @@ def prepare_live_layout(raw, load_layout):
     if not destinations:
         raise ValueError("实时仿真没有可用的目的地。")
 
+    def near_cells(raster, targets, radius_m):
+        """Walkable cells within radius_m of a door or stair landing."""
+        walkable = raster["walkable"]
+        ny, nx = walkable.shape
+        cells, seen = [], set()
+        radius = max(1, int(round(radius_m / resolution)))
+        for target in targets:
+            cx, cy = int(target[0] / resolution), int(target[1] / resolution)
+            for iy in range(max(0, cy - radius), min(ny, cy + radius + 1)):
+                for ix in range(max(0, cx - radius), min(nx, cx + radius + 1)):
+                    if walkable[iy][ix] and (ix, iy) not in seen:
+                        seen.add((ix, iy))
+                        cells.append([ix, iy])
+        return cells
+
+    exit_targets = [
+        [(x + 0.5) * resolution, (y + 0.5) * resolution]
+        for cells in rasters[0]["exit_cells"].values() for x, y in cells
+    ]
+    lower_sources = near_cells(rasters[0], exit_targets, 2.4)
+    stair_top = (stair["x_m"], stair["upper_y_m"])
+    upper_sources = near_cells(rasters[1], [stair_top], 2.4)
+    if not lower_sources or not upper_sources:
+        raise ValueError("入口或楼梯附近没有可用的入场栅格。")
+
     openings = []
     agents = []
     for level, (floor, raster, offset) in enumerate(zip(floors, rasters, offsets)):
@@ -102,7 +127,8 @@ def prepare_live_layout(raw, load_layout):
         for agent in initial_agents(raster, people, id_prefix=f"F{level + 1}"):
             agent["position_m"][1] += offset * resolution
             agents.append({**agent, "floor": level, "route": destinations[0]["id"]})
-        openings.append([[int(x), int(y) + offset] for y, x in np.argwhere(raster["rho0"] > 0)])
+        sources = lower_sources if level == 0 else upper_sources
+        openings.append([[int(x), int(y) + offset] for x, y in sources])
 
     bundle.update(schema_version="1.0.0", scene_id="workbench-live", scene_revision=1,
                   grid=grid, walkable=walkable, initial_density=density,

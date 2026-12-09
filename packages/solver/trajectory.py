@@ -58,7 +58,7 @@ class Navigation:
             a = b
         return True
 
-    def goal(self, position):
+    def goal(self, position, lane_offset=0.0):
         cell = self.cell(position)
         following = self.next_cell.get(cell)
         if following is None:
@@ -76,6 +76,22 @@ class Navigation:
         goal = self.center(target)
         if not self.permits(position, self.center(following)):
             return self.center(cell)
+        if abs(lane_offset) < 1e-6:
+            return goal
+        # A single BFS flow field otherwise converges every pedestrian onto the
+        # same cell-centre line. Offset the aim point sideways by a stable,
+        # agent-specific amount so the same corridor carries a band of walkers
+        # instead of a one-person queue. Narrow passages fall back towards zero
+        # when the offset target loses line of sight.
+        direction = self.center(following) - self.center(cell)
+        norm = float(np.linalg.norm(direction))
+        if norm < 1e-9:
+            return goal
+        normal = np.array([direction[1], -direction[0]], dtype=np.float32) / norm
+        for factor in (1.0, 0.65, 0.35):
+            candidate = goal + normal * np.float32(lane_offset * factor)
+            if self.permits(position, candidate):
+                return candidate
         return goal
 
     def transition(self, point):
@@ -92,6 +108,12 @@ def _digest(data):
     return sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _stable_unit(identifier):
+    """Deterministic [0, 1] value for an agent id, stable across runs."""
+    digest = sha256(str(identifier).encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big") / 0xFFFFFFFF
+
+
 class CrowdMotion:
     """Advance a working population over one or more destination routing maps."""
 
@@ -104,14 +126,19 @@ class CrowdMotion:
         self.state = np.empty((0, 6), dtype=np.float32)
         self.history = np.empty((0, HISTORY_STEPS, 6), dtype=np.float32)
         self.speeds = np.empty(0, dtype=np.float32)
+        self.lane_offsets = np.empty(0, dtype=np.float32)
 
     def admit(self, identifier, position, velocity, route_id, speed):
         row = np.array([*position, *velocity, 0, 0], dtype=np.float32)
+        # Stable per-agent lateral preference, derived from the id so replay,
+        # comparison runs and live sessions use the same walking line.
+        lane_offset = np.float32((_stable_unit(identifier) - 0.5) * 0.9 + 0.12)
         self.ids.append(identifier)
         self.route_ids.append(route_id)
         self.state = np.concatenate((self.state, row[None]))
         self.history = np.concatenate((self.history, np.repeat(row[None, None], HISTORY_STEPS, axis=1)))
         self.speeds = np.append(self.speeds, np.float32(speed))
+        self.lane_offsets = np.append(self.lane_offsets, lane_offset)
 
     def frame(self, time):
         return {"time_s": time, "agents": [
@@ -125,12 +152,26 @@ class CrowdMotion:
         rows = self.state.copy()
         points = rows[:, :2].copy()
         navigation = [self.routes[key] for key in self.route_ids]
-        goals = np.array([route.goal(point) for route, point in zip(navigation, points)], dtype=np.float32)
+        goals = np.array([route.goal(point, lane) for route, point, lane in
+                          zip(navigation, points, self.lane_offsets)], dtype=np.float32)
         acceleration = self.model.predict(rows, self.history, goals, self.speeds).clip(-3, 3)
         velocity = rows[:, 2:4] + elapsed * acceleration
+        # A light social-force term keeps neighbouring walkers from collapsing
+        # onto one another when the learned acceleration is too weak.
+        if len(points) > 1:
+            delta = points[:, None, :] - points[None, :, :]
+            distance = np.linalg.norm(delta, axis=-1)
+            close = (distance > 1e-6) & (distance < 0.8)
+            if close.any():
+                weight = np.where(close, (0.8 - distance) / 0.8, 0.0)
+                repulsion = np.sum(delta / np.maximum(distance, 1e-6)[..., None] * weight[..., None], axis=1)
+                magnitude = np.linalg.norm(repulsion, axis=1, keepdims=True)
+                repulsion *= np.minimum(1.0, 1.2 / np.maximum(magnitude, 1e-6))
+                velocity += repulsion * 0.55
         velocity *= np.minimum(1, self.speeds[:, None] * 1.5 / np.maximum(np.linalg.norm(velocity, axis=1, keepdims=True), 1e-7))
         proposed = points + elapsed * velocity
         accepted = points.copy()
+        moved = np.zeros(len(self.ids), dtype=bool)
         jumped = np.zeros(len(self.ids), dtype=bool)
         live = np.ones(len(self.ids), dtype=bool)
         events, transfers = [], []
@@ -148,6 +189,26 @@ class CrowdMotion:
                 initial_distances = np.linalg.norm(accepted - start, axis=1)
                 if np.all(distances >= np.minimum(self.radius * 2, initial_distances)):
                     accepted[local_index] = end
+                    moved[local_index] = True
+            if not moved[local_index]:
+                # If the direct step is blocked, try a short sideways step.
+                # This is the difference between a queue that freezes and a
+                # crowd that flows around a stopped person.
+                step = end - start
+                length = float(np.linalg.norm(step))
+                if length > 1e-6:
+                    sideways = np.array([-step[1], step[0]], dtype=np.float32) / length
+                    amount = min(0.22, float(self.speeds[local_index]) * elapsed * 1.6)
+                    for sign in (1.0, -1.0):
+                        candidate = start + sideways * np.float32(sign * amount)
+                        if not route.permits(start, candidate):
+                            continue
+                        distances = np.linalg.norm(accepted - candidate, axis=1)
+                        distances[local_index] = np.inf
+                        if np.all(distances >= self.radius * 2):
+                            accepted[local_index] = candidate
+                            moved[local_index] = True
+                            break
             point = accepted[local_index]
             destination = route.transition(point)
             if destination is not None and np.all(np.linalg.norm(accepted - destination, axis=1) >= self.radius * 2):
@@ -170,6 +231,7 @@ class CrowdMotion:
         history[:, -1] = rows
         history[jumped] = rows[jumped, None]
         self.state, self.history, self.speeds = rows[live], history[live], self.speeds[live]
+        self.lane_offsets = self.lane_offsets[live]
         self.ids = [identifier for identifier, keep in zip(self.ids, live) if keep]
         self.route_ids = [route_id for route_id, keep in zip(self.route_ids, live) if keep]
         return events, transfers
@@ -193,7 +255,8 @@ class TrajectorySolver:
             position = agent["position_m"]
             if request.connections and navigation.cell(position) not in navigation.next_cell:
                 raise ValueError("楼层人群起点与楼梯或一楼出口不连通。")
-            crowd.admit(agent["agent_id"], position, agent["velocity_mps"], 0, speed)
+            personal_speed = speed * (0.9 + 0.2 * _stable_unit(agent["agent_id"]))
+            crowd.admit(agent["agent_id"], position, agent["velocity_mps"], 0, personal_speed)
         frames, events = [{"time_s": 0.0, "agents": initial}], []
         for step in range(1, ticks + 1):
             time = min(step * DT, request.horizon_s)
@@ -210,10 +273,12 @@ class TrajectorySolver:
             "scene_id": request.scene_id, "scene_revision": request.revision, "input_hash": request.input_hash,
             "source": "stddn", "population_mode": "fixed_closed", "model_sha256": self.model.model_sha256,
             "initial_state_hash": _digest(initial_hash_rows),
-            "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius}),
+            "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius,
+                                      "lane_offset_policy": "id-hash-right-0.12-0.9",
+                                      "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
-                                    "planner_version": "grid-four-neighbor-1", "collision_version": "local-separation-1"},
+                                    "planner_version": "grid-four-neighbor-2-lane", "collision_version": "local-separation-1"},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,
         }

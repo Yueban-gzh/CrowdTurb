@@ -109,7 +109,8 @@ class LiveCrowd:
             route = layout.routes[route_id]
             if route.cell(agent["position_m"]) not in route.next_cell:
                 raise ValueError("人群区域与目标目的地不连通，请检查楼梯与布局。")
-            motion.admit(agent["agent_id"], agent["position_m"], agent["velocity_mps"], route_id, layout.speed)
+            motion.admit(agent["agent_id"], agent["position_m"], agent["velocity_mps"], route_id,
+                         self._desired_speed())
         self.motion = motion
         self.tick = 0
         self.entered = len(agents)
@@ -118,6 +119,11 @@ class LiveCrowd:
         self.credit = [0.0] * len(self.rates)
         self.next_source = [0] * len(self.rates)
         self.visits = {}
+
+    def _desired_speed(self):
+        # Real crowds are not a single-speed column: keep a stable personal
+        # speed per admission so walkers overtake, fall behind and spread out.
+        return self.layout.speed * self.random.uniform(0.86, 1.18)
 
     def set_rates(self, values):
         self.rates = self.layout.normalize_rates(values)
@@ -155,7 +161,10 @@ class LiveCrowd:
         self.motion.history[:, :, 1] += np.asarray(offsets)[:, None]
         self.motion.routes = layout.routes
         self.motion.radius = layout.radius
-        self.motion.speeds[:] = layout.speed
+        if old.speed > 0:
+            self.motion.speeds[:] = np.clip(self.motion.speeds / old.speed * layout.speed, 0.5, 1.8)
+        else:
+            self.motion.speeds[:] = layout.speed
         for index, (position, route_id) in enumerate(zip(self.motion.state[:, :2], self.motion.route_ids)):
             if route_id in layout.routes:
                 continue
@@ -177,7 +186,11 @@ class LiveCrowd:
                 if np.all(distances >= layout.radius * 2):
                     self.entered += 1
                     route_id = layout.pick_route(floor, self.random)
-                    self.motion.admit(f"live-{self.entered}", point, (0, 0), route_id, layout.speed)
+                    spawn = np.asarray(point, dtype=np.float32) + np.array(
+                        [self.random.uniform(-0.18, 0.18), self.random.uniform(-0.18, 0.18)],
+                        dtype=np.float32)
+                    self.motion.admit(f"live-{self.entered}", spawn, (0, 0), route_id,
+                                      self._desired_speed())
                     self.credit[floor] -= 1
                     break
             self.next_source[floor] = start + 1
@@ -193,7 +206,7 @@ class LiveCrowd:
             point = self.motion.state[index, :2]
             center = route.center(tuple(destination["cell"]))
             if (route.cell(point) == tuple(destination["cell"])
-                    or np.linalg.norm(point - center) <= max(route.dx, route.dy) * 0.9):
+                    or np.linalg.norm(point - center) <= max(route.dx, route.dy) * 1.8):
                 floor = self.layout.zone(point)
                 if floor not in (0, 1):
                     floor = destination["floor"]

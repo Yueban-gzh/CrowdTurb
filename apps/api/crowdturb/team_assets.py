@@ -254,24 +254,9 @@ def viewer_building_live(source):
          "frames.reduce((m, f) => Math.max(m, f.agents.length), capacity);"),
         ("? createTrajectoryFigures(playback)", "? createTrajectoryFigures(playback, live?.capacity)"),
         ("function updateTrajectoryFigures(holder, timeS) {",
-         "function updateTrajectoryFigures(holder, timeS, projection) {\n"
+         "function updateTrajectoryFigures(holder, timeS, projection) {"),
+        ("  const world = (person) => [person.x, 0, -person.y];",
          "  const world = (person) => projection?.point(person.x, person.y) ?? [person.x, 0, -person.y];"),
-        ("""      const x = j === undefined ? agent.x : agent.x + (hiAgents[j].x - agent.x) * a;
-      const y = j === undefined ? agent.y : agent.y + (hiAgents[j].y - agent.y) * a;
-      dummy.position.set(x, 0, -y);          // 轮廓几何从脚底 y=0 开始
-      dummy.updateMatrix();
-      bodyMesh.setMatrixAt(n, dummy.matrix);
-      dummy.position.set(x, holder.headY, -y);""",
-         """      const start = world(agent);
-      const end = j === undefined ? start : world(hiAgents[j]);
-      dummy.position.set(
-        THREE.MathUtils.lerp(start[0], end[0], a),
-        THREE.MathUtils.lerp(start[1], end[1], a),
-        THREE.MathUtils.lerp(start[2], end[2], a),
-      );
-      dummy.updateMatrix();
-      bodyMesh.setMatrixAt(n, dummy.matrix);
-      dummy.position.y += holder.headY;"""),
         ("updateTrajectoryFigures(trajectoryFigures, tau);", "updateTrajectoryFigures(trajectoryFigures, tau, projection);"),
         ("  let hover = null;\n\n  btnPlay.addEventListener('click', () => {",
          """  let hover = null;

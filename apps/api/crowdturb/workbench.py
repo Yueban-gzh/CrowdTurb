@@ -20,16 +20,15 @@ def _read_json(path: Path) -> dict:
 
 
 def initial_building(team_root: Path) -> dict:
-    floor = _read_json(team_root / "apps/web/scene-config/scenes/passage_optimization_example.json")
+    floor = _read_json(team_root / "apps/web/scene-config/scenes/mall_demo.json")
     floor["meta"]["name"] = "楼层模板"
-    floor["meta"]["notes"] = "双层工作台的楼层输入；单层产品流程已移除。"
-    floor["crowd"]["zones"][0]["count"] = 2
+    floor["meta"]["notes"] = "中庭商场双层工作台的楼层输入；合成演示场景，不作为实测疏散结论。"
     return default_building(floor)
 
 
 def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None) -> dict:
     return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization},
-                                 [str(model_path.resolve())], timeout=90, on_progress=on_progress)
+                                 [str(model_path.resolve())], timeout=150, on_progress=on_progress)
 
 
 def run_live_layout(team_root: Path, scene: dict) -> dict:
