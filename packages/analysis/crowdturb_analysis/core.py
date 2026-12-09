@@ -144,21 +144,25 @@ def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidt
         cumulative = [sum(e["exit_id"] == exit_id and e["time_s"] <= t for e in all_events) for t in times]
         series_items.append(series("exit_cumulative:" + exit_id, cumulative, "person"))
     hotspots = []
+    # Vectorized per-cell interval scan. The previous frame-by-frame Python
+    # loop dominated field latency on larger double-floor scenes; the result
+    # order and interval semantics are unchanged.
+    volume = np.stack(densities)
+    active = volume > threshold
     for iy in range(ny):
         for ix in range(nx):
-            start, duration, peak = None, 0.0, 0.0
-            for i, density in enumerate(densities):
-                value = float(density[iy, ix])
-                if value > threshold:
-                    if start is None:
-                        start = times[i]
-                    peak = max(peak, value)
-                    duration += float(dt[i]) if i < len(dt) else 0.0
-                if start is not None and (value <= threshold or i == len(densities) - 1):
-                    hotspots.append({"ix": ix, "iy": iy, "start_time_s": start, "end_time_s": times[i],
-                                     "observed_duration_s": duration, "peak_density": peak, "unit": "person/m2",
-                                     "source": source, "status": "normal"})
-                    start, duration, peak = None, 0.0, 0.0
+            mask = active[:, iy, ix]
+            if not mask.any():
+                continue
+            edges = np.flatnonzero(np.diff(np.concatenate(([False], mask, [False])).astype(np.int8)))
+            for start_i, end_i in zip(edges[0::2], edges[1::2]):
+                end_time = times[min(int(end_i), len(times) - 1)]
+                duration = float(dt[start_i:min(int(end_i), len(dt))].sum())
+                peak = float(volume[start_i:int(end_i), iy, ix].max())
+                hotspots.append({"ix": ix, "iy": iy, "start_time_s": times[start_i],
+                                 "end_time_s": end_time, "observed_duration_s": duration,
+                                 "peak_density": peak, "unit": "person/m2",
+                                 "source": source, "status": "normal"})
     output = {**common, "analysis_id": data["result_id"] + "-analysis", "status": "normal",
               "method_version": "trajectory-analysis-0.2.0", "time_range_s": [times[0], times[-1]],
               "grid": grid,
