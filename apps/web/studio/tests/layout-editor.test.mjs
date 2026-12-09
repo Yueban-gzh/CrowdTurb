@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankBuilding, editorBackupKey, geometryDisplay, layoutCommand, normalizeLayout, readEditorBackup, snapPoint } from "../src/layout-editor.mjs";
+import { blankBuilding, duplicateAt, editorBackupKey, geometryDisplay, layoutCommand, normalizeLayout, objectCenter, readEditorBackup, snapPoint, snapToObjects, transformLayout } from "../src/layout-editor.mjs";
 const floor = () => ({ version: "0.3", meta: { name: "楼层" }, geometry: { size: [48, 32], resolution: .6, walls: [[0, 0, 1, 1]], obstacles: [], facilities: [{ id: "F1", name: "设施", center: [8, 6], length: 2, width: 1, rotation_deg: 0, movable: true, resizable: false }], passages: [] }, exits: [{ id: "E1", name: "出口", side: "S", offset: 8, width: 2 }], crowd: { zones: [{ id: "Z1", name: "人群", polygon: [[1, 1], [3, 1], [3, 3], [1, 3]], count: 4 }] }, variable_parameters: [{ name: "X", type: "facility_center_x", target_id: "F1", current_value: 8, allowed_range: [5, 10], scene_diff: [{ facility_id: "F1", center: [8, 6] }] }], params: { T: 8 } });
 const building = () => ({ version: "crowdturb-building-1", meta: { name: "测试", revision: 1 }, floors: [floor(), floor()], stair: { x_m: 24, lower_y_m: 12, upper_y_m: 19, width_m: 2 } });
 test("建模修改隔离原始输入和楼层，保持声明当前值一致，不扩大范围", () => {
@@ -41,4 +41,26 @@ test("草稿恢复有格式门槛，旧墙线稳定归一，吸附保持米制",
   const storage = { getItem(key) { assert.equal(key, editorBackupKey); return JSON.stringify({ format: "studio-layout-draft-1", scene: input }); } };
   assert.deepEqual(readEditorBackup(storage).scene, input);
   assert.throws(() => readEditorBackup({ getItem: () => '{"format":"unknown"}' }), /不兼容/);
+});
+test("三维平面变换保持楼层和原输入，旋转绕对象中心并同步声明", () => {
+  const input = building(), before = structuredClone(input);
+  const moved = transformLayout(input, "facility:1:F1", { delta: [1, -.5] });
+  assert.deepEqual(moved.scene.floors[1].geometry.facilities[0].center, [9, 5.5]);
+  const rotated = transformLayout(moved.scene, "facility:1:F1", { rotation: 15 });
+  assert.equal(rotated.scene.floors[1].geometry.facilities[0].rotation_deg, 15);
+  assert.deepEqual(input, before);
+  const wall = transformLayout(input, "wall:0:W1", { rotation: 90 }).scene.floors[0].geometry.walls[0];
+  assert.deepEqual(wall.a, [1, 0]); assert.deepEqual(wall.b, [0, 1]);
+});
+test("复制在指定位置一次形成独立布局，原对象不移动", () => {
+  const r = duplicateAt(building(), "facility:0:F1", [12, 10]);
+  assert.deepEqual(objectCenter(r.scene, r.selected), [12, 10]);
+  assert.deepEqual(objectCenter(r.scene, "facility:0:F1"), [8, 6]);
+  assert.equal(r.scene.floors[0].variable_parameters.length, 1);
+});
+test("对象端点吸附尊重楼层及排除的对象，方向受原格式约束", () => {
+  const s = normalizeLayout(building());
+  assert.deepEqual(snapToObjects(s, 0, [.98, 1.02], .5, .1).point, [1, 1]);
+  assert.equal(snapToObjects(s, 0, [.49, .51], .5, .1, "wall:0:W1").aligned, false);
+  assert.throws(() => transformLayout(s, "exit:0:E1", { rotation: 15 }), /方向/);
 });

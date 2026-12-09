@@ -50,7 +50,7 @@ export function versionState(native, draft, saved, run, viewKey) {
   const savedRevision = sameLayout(native, saved) ? saved.meta.revision : null;
   if (draft) return {
     title: savedRevision ? `已保存 V${savedRevision} · 待计算` : "未保存草稿 · 待计算",
-    detail: savedRevision ? "布局已保存在本地服务，当前没有关联回放。" : "修改还在当前页面。保存为新版本后可重新打开。",
+    detail: savedRevision ? "布局已保存在本地服务，当前没有关联回放。" : "草稿尚未保存为版本。保存后可从版本列表重新打开。",
     savedRevision,
   };
   const revision = viewKey === "baseline" ? run?.confirmed_scene_revision : null;

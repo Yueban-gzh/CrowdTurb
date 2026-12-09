@@ -22,14 +22,13 @@ try{
  const canvas=page.locator('[data-testid="scene-canvas"]').first();
 
  // Direct scene picking, rather than selecting every object as the staircase.
- await page.getByRole('button',{name:'建筑',exact:true}).click();
  await page.locator('.tree-items button').filter({hasText:'中庭服务台'}).first().click();
- assert.match(await page.locator('.property-object').innerText(),/中庭服务台/);
+ assert.equal(await engine(e=>e.props.selected),'facility:0:F1');
  const pick=await engine(e=>{e.scene.updateMatrixWorld(true);const mesh=e.stairRoot.children[9],p=mesh.getWorldPosition(e.camera.position.clone()).project(e.camera),r=e.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(-p.y+1)*r.height/2};});
  await page.mouse.click(pick.x,pick.y);
- await wait(async()=>/连接楼梯/.test(await page.locator('.property-object').innerText()),'direct staircase pick');
+ await wait(()=>engine(e=>e.props.selected==='stair'),'direct staircase pick');
  assert.equal(await page.locator('.connector-row.active').count(),1);
- assert.match(await page.locator('.properties').innerText(),/2\.00 m[\s\S]*2\.40 m/);
+ assert.ok(Math.abs(await engine(e=>e.props.view.scene.building.stair.right_m-e.props.view.scene.building.stair.left_m)-2.4)<1e-8);
  const identity=await engine(e=>{const a=e.props.view.trajectory.frames.findLast(f=>f.time_s<=e.props.time).agents.find(a=>!e.props.view.trajectory.exit_events.some(x=>x.agent_id===a.agent_id&&x.time_s<=e.props.time));const figure=e.figures.frames[0].agents.find(p=>p.id===a.agent_id);return [a.agent_id,figure.id,a.position_m[0],figure.x,a.position_m[1],figure.y];});
  assert.equal(identity[0],identity[1]);assert.equal(identity[2],identity[3]);assert.equal(identity[4],identity[5]);
 
@@ -80,21 +79,24 @@ try{
  // Changing a draft removes prior results; invalid input doesn't change geometry.
  await page.getByRole('button',{name:'建筑',exact:true}).click();
  await page.getByLabel('楼梯设计宽度',{exact:true}).fill('5');
- await page.getByRole('button',{name:'应用为布局草稿'}).click();
- assert.match(await page.getByRole('status').first().innerText(),/1～4 米/);
+ await page.getByLabel('楼梯设计宽度',{exact:true}).press('Enter');
+ await wait(async()=>/需要修正/.test(await page.getByTestId('layout-check').innerText()),'invalid width remains correctable draft');
+ await page.getByRole('button',{name:'撤销修改',exact:true}).click();
  await page.getByLabel('楼梯设计宽度',{exact:true}).fill('1.8');
- await page.getByRole('button',{name:'应用为布局草稿'}).click();
- await wait(()=>engine(e=>!e.props.people&&e.props.native.stair.width_m===1.8),'new draft is independent of archived playback');
- assert.equal(await page.getByRole('button',{name:'播放回放',exact:true}).isDisabled(),true);
- assert.match(await page.locator('.draft-timeline').innerText(),/还没有计算结果/);
- await page.getByRole('button',{name:'回放',exact:true}).click();
- assert.match(await page.locator('.no-results').innerText(),/布局已经修改/);
- assert.equal(await page.locator('.primary-metric').count(),0);
+ await page.getByLabel('楼梯设计宽度',{exact:true}).press('Enter');
+ await wait(()=>engine(e=>e.props.native.stair.width_m===1.8),'draft geometry');
+ assert.equal(await engine(e=>e.props.geometryOnly&&!e.figures),true);
+ await page.getByRole('button',{name:'分析',exact:true}).click();
+ assert.match(await page.locator('.toast').innerText(),/上次计算/);
+ assert.equal(await engine(e=>e.props.native.stair.width_m),2);
+ await page.getByRole('button',{name:'建筑',exact:true}).click();
+ assert.equal(await engine(e=>e.props.native.stair.width_m),1.8);
  await page.getByRole('button',{name:'撤销修改',exact:true}).click();
- assert.match(await page.locator('.primary-metric').innerText(),/55\.20/);
+ await wait(()=>engine(e=>e.props.native.stair.width_m===2),'undo restores source');
  await page.getByRole('button',{name:'重做修改',exact:true}).click();
- assert.equal(await page.locator('.primary-metric').count(),0);
+ await wait(()=>engine(e=>e.props.native.stair.width_m===1.8),'redo draft');
  await page.getByRole('button',{name:'撤销修改',exact:true}).click();
+ await page.getByRole('button',{name:'回放',exact:true}).click();
 
  // Real backend validation rejects a disconnected staircase and retains old data.
  const invalid=structuredClone(raw.scene);invalid.stair.lower_y_m=invalid.stair.upper_y_m;

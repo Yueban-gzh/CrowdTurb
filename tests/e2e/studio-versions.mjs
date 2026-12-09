@@ -7,6 +7,7 @@ const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL 
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, reducedMotion: "reduce" });
 const page = await context.newPage(), errors = [], writes = [];
 page.on("pageerror", (e) => errors.push(e.message));
+page.on("dialog", (d) => d.accept());
 page.on("request", (r) => { if (r.method() === "POST" && !r.url().endsWith("/validate")) writes.push(r.url()); });
 const wait = async (predicate, label) => { for (let i = 0; i < 100; i++) { if (await predicate()) return; await page.waitForTimeout(100); } throw new Error("Timeout: " + label); };
 const get = async (path) => (await page.request.get(base + path)).json();
@@ -20,7 +21,7 @@ async function history() { await page.getByRole("button", { name: "打开项目"
 async function edit(width) {
   await page.getByRole("button", { name: "建筑", exact: true }).click();
   await page.getByLabel("楼梯设计宽度", { exact: true }).fill(String(width));
-  await page.getByRole("button", { name: "应用为布局草稿", exact: true }).click();
+  await page.getByLabel("楼梯设计宽度", { exact: true }).press("Enter");
   await wait(async () => (await scene()).stair.width_m === width, "edit width");
 }
 async function compare() {
@@ -42,7 +43,7 @@ try {
   await page.locator(`.version-card[data-revision="${latest}"]`).getByRole("button", { name: `打开 V${latest} 继续编辑`, exact: true }).click();
   await wait(async () => new URL(page.url()).searchParams.get("layout") === String(latest), "version deep link");
   assert.match(await version.innerText(), new RegExp(`已保存 V${latest}.*待计算`));
-  assert.equal(await page.getByRole("button", { name: "播放回放", exact: true }).isDisabled(), true);
+  assert.equal(await page.locator(".timeline-panel").count(), 0);
   await page.reload();
   await wait(async () => (await version.innerText()).includes(`已保存 V${latest}`), "refresh keeps opened layout");
   await page.getByRole("button", { name: "撤销修改", exact: true }).click();

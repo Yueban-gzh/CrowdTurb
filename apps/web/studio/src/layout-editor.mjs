@@ -3,7 +3,7 @@ import { objectsFor } from "./model.mjs";
 export const editorBackupKey = "archflow.studio.layout-editor.v1";
 export const toolNames = { select: "选择与移动", wall: "画墙", obstacle: "画障碍", facility: "放设施", passage: "画通道", crowd: "画人群区", exit: "加出口" };
 const clone = (v) => structuredClone(v);
-const round = (v) => Math.round(v * 1000) / 1000;
+const round = (v) => { const n = Math.round(v * 1000) / 1000; return n === 0 ? 0 : n; };
 export function normalizeLayout(scene) {
   const next = clone(scene);
   for (const floor of next.floors) {
@@ -126,7 +126,8 @@ export function blankBuilding(input) {
     f.exits = [{ id: "E1", name: "南侧出口", side: "S", offset: w / 2 - 2, width: 4 }];
     f.crowd.zones = [{ id: "Z1", name: "初始人群", polygon: [[w * .1, h * .15], [w * .25, h * .15], [w * .25, h * .35], [w * .1, h * .35]], count: 4, profile: "standing" }];
   });
-  scene.stair = { x_m: w / 2, lower_y_m: h * .4, upper_y_m: h * .6, width_m: 2 };
+  const span = Math.max(3, Math.min(12, h * .2));
+  scene.stair = { x_m: w / 2, lower_y_m: (h - span) / 2, upper_y_m: (h + span) / 2, width_m: 2 };
   return scene;
 }
 // Display placement only: no walkability, trajectory, density or solver result.
@@ -134,6 +135,54 @@ export function geometryDisplay(native) {
   return { grid: { nx: 1, ny: 1, dx: 1, dy: 1, origin: [0, 0] }, building: { floors: [{ height_m: 0 }, { height_m: 3.5 }], stair: { ...native.stair, left_m: native.stair.x_m - native.stair.width_m / 2, right_m: native.stair.x_m + native.stair.width_m / 2 } } };
 }
 export function snapPoint(p, step) { return step > 0 ? p.map((v) => round(Math.round(v / step) * step)) : p.map(round); }
+export function objectCenter(scene, id) {
+  const o = objectsFor(scene).find((o) => o.id === id), s = o?.source;
+  if (!o || ["floor", "stair"].includes(o.kind)) return null;
+  if (s.center) return [...s.center];
+  if (s.polygon) return [0, 1].map((axis) => s.polygon.reduce((n, p) => n + p[axis], 0) / s.polygon.length);
+  if (s.a) return [0, 1].map((axis) => (s.a[axis] + s.b[axis]) / 2);
+  if (o.kind === "exit") { const [w, h] = scene.floors[o.floor].geometry.size; return ["N", "S"].includes(s.side) ? [s.offset + s.width / 2, s.side === "N" ? h : 0] : [s.side === "E" ? w : 0, s.offset + s.width / 2]; }
+  return [s.x + s.w / 2, s.y + s.h / 2];
+}
+export function transformLayout(scene, id, change) {
+  const { delta, rotation } = change;
+  if (delta) return layoutCommand(scene, { type: "move", id, delta });
+  scene = normalizeLayout(scene);
+  const o = decode(scene, id), s = o.source;
+  if (!Number.isFinite(rotation)) throw new Error("旋转角度无效。");
+  if (o.kind === "facility") return layoutCommand(scene, { type: "edit", id, values: { rotation_deg: s.rotation_deg + rotation } });
+  const center = objectCenter(scene, id), angle = rotation * Math.PI / 180;
+  const rotate = ([x, y]) => [round(center[0] + (x - center[0]) * Math.cos(angle) - (y - center[1]) * Math.sin(angle)), round(center[1] + (x - center[0]) * Math.sin(angle) + (y - center[1]) * Math.cos(angle))];
+  if (o.kind === "wall") return layoutCommand(scene, { type: "edit", id, values: { a: rotate(s.a), b: rotate(s.b) } });
+  if (o.kind === "crowd") return layoutCommand(scene, { type: "edit", id, values: { polygon: s.polygon.map(rotate) } });
+  if (Math.abs(rotation / 90 - Math.round(rotation / 90)) > 1e-6 || o.kind === "exit") throw new Error("此类构件请使用属性调整方向或 90° 转向。");
+  const odd = Math.abs(Math.round(rotation / 90)) % 2;
+  if (o.kind === "passage") return layoutCommand(scene, { type: "edit", id, values: { direction: odd ? s.direction === "x" ? "y" : "x" : s.direction } });
+  return layoutCommand(scene, { type: "edit", id, values: { x: center[0] - (odd ? s.h : s.w) / 2, y: center[1] - (odd ? s.w : s.h) / 2, w: odd ? s.h : s.w, h: odd ? s.w : s.h } });
+}
+export function duplicateAt(scene, id, point) {
+  const center = objectCenter(scene, id);
+  if (!center) throw new Error("请选择可复制的楼层构件。");
+  const copy = layoutCommand(scene, { type: "copy", id });
+  return layoutCommand(copy.scene, { type: "move", id: copy.selected, delta: [point[0] - center[0], point[1] - center[1]] });
+}
+export function snapToObjects(scene, floor, point, step, tolerance, excluded = "") {
+  const grid = snapPoint(point, step), candidates = [];
+  for (const o of planObjects(scene, floor)) {
+    if (o.id === excluded) continue;
+    const s = o.source;
+    if (s.a) candidates.push(s.a, s.b);
+    if (s.polygon) candidates.push(...s.polygon);
+    const center = objectCenter(scene, o.id); if (center) candidates.push(center);
+  }
+  const closest = candidates.map((p) => ({ point: p, distance: Math.hypot(p[0] - point[0], p[1] - point[1]) })).sort((a, b) => a.distance - b.distance)[0];
+  return closest?.distance <= tolerance ? { point: [...closest.point], aligned: true } : { point: grid, aligned: false };
+}
+export function validationTargets(scene, message) {
+  if (!message) return [];
+  const matches = objectsFor(scene).filter((o) => o.kind !== "floor" && ((o.kind === "stair" && /楼梯|平台/.test(message)) || o.name?.length > 1 && message.includes(o.name)));
+  return [...new Set(matches.map((o) => o.id))];
+}
 export function readEditorBackup(storage) {
   const raw = storage.getItem(editorBackupKey); if (!raw) return null;
   const data = JSON.parse(raw);
