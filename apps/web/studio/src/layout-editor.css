@@ -1,0 +1,72 @@
+.layout-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--line); background: #f8faff; flex-shrink: 0; }
+.layout-entry span { font-size: 10px; color: #71839b; }
+.draft-recovery { display: flex; gap: 15px; padding: 9px 20px; background: #fff5df; align-items: center; flex-wrap: wrap; }
+.draft-recovery button { text-decoration: underline; color: #315cdd; }
+.layout-editor-backdrop { position: fixed; inset: 0; z-index: 130; background: #eef2f6; }
+.layout-editor { height: 100dvh; display: flex; flex-direction: column; outline: none; background: #fff; }
+.layout-editor-header { display: flex; padding: 14px 22px; align-items: center; border-bottom: 1px solid var(--line); gap: 12px; flex-shrink: 0; }
+.layout-editor-header > div { flex: 1; }
+.layout-editor-header h2 { font-size: 18px; font-weight: 550; }
+.layout-editor-header p { color: #718198; font-size: 11px; margin-top: 6px; }
+.editor-guidance { padding: 9px 22px; color: #687f98; font-size: 11px; background: #f5f8fc; line-height: 1.8; }
+.editor-guidance strong { font-weight: 500; margin-left: 8px; color: #4466a0; }
+.editor-toolbar { padding: 9px 18px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+.editor-toolbar > button { min-height: 32px; border: 1px solid #dce3ed; padding: 5px 10px; border-radius: 4px; font-size: 12px; }
+.editor-toolbar button[aria-pressed="true"] { background: #edf2ff; color: #315cdd; border-color: #b9c9ef; }
+.editor-toolbar label { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 11px; }
+.editor-toolbar select, .plan-heading select { padding: 6px; border: 1px solid #dce3ed; border-radius: 4px; background: #fff; }
+.editor-feedback { padding: 9px 22px; background: #f0f6ff; color: #47638c; line-height: 1.7; font-size: 12px; }
+.editor-feedback.error { background: #fff0ee; color: #9a433c; }
+.editor-recovery { padding: 12px 22px; background: #fff5df; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.editor-recovery span { color: #7f7053; font-size: 11px; }
+.editor-recovery button { border: 1px solid #d7c8a7; padding: 6px 10px; background: white; border-radius: 4px; }
+.editor-body { display: grid; grid-template-columns: minmax(0, 1fr) 285px; min-height: 0; flex: 1; }
+.editor-canvas-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #eef2f6; }
+.plan-heading { display: flex; justify-content: space-between; padding: 10px 18px; color: #5f748a; font-size: 11px; align-items: center; gap: 8px; }
+.plan-heading label { white-space: nowrap; }
+.plan-scroll { flex: 1; min-height: 230px; overflow: auto; }
+.floor-plan { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+.plan-shape { cursor: move; stroke: #788693; stroke-width: .08; fill: #d5dce3; outline: none; }
+.plan-shape.wall { stroke-width: .20; stroke: #687381; stroke-linecap: round; }
+.plan-shape.obstacle { fill: #9ba6b1; }
+.plan-shape.facility { fill: #d7c8b2; }
+.plan-shape.passage { stroke: #8a9ab0; fill: #e6edf4; stroke-dasharray: .25 .16; }
+.plan-shape.passage line { fill: none; stroke: #a9b8c9; stroke-width: .06; }
+.plan-shape.crowd { fill: #a89cca28; stroke: #a092b8; stroke-dasharray: .2 .15; }
+.plan-shape.exit { stroke: #3c9b86; stroke-width: .4; stroke-linecap: square; }
+.plan-stair { fill: #d0ddea; stroke: #7793b4; stroke-width: .1; cursor: pointer; }
+.floor-plan .selected, .plan-shape.selected rect, .plan-shape:focus-visible { stroke: #315cdd; stroke-width: .2; filter: drop-shadow(0 0 .06px #315cdd); }
+.plan-gesture { fill: #315cdd12; stroke: #315cdd; stroke-width: .12; stroke-dasharray: .25 .15; pointer-events: none; }
+.plan-axis { font-size: .65px; fill: #678097; pointer-events: none; }
+.plan-legend { display: flex; flex-wrap: wrap; padding: 8px 18px; gap: 7px 18px; font-size: 10px; color: #70849a; background: #f8fafd; }
+.editor-preview { height: 260px; min-height: 180px; position: relative; flex-shrink: 0; border-top: 1px solid var(--line); }
+.editor-preview > span { position: absolute; top: 10px; left: 16px; font-size: 10px; color: #5f7896; z-index: 3; pointer-events: none; }
+.editor-preview .scene-host { height: 100%; width: 100%; }
+.editor-properties { padding: 16px 18px; overflow: auto; border-left: 1px solid var(--line); }
+.editor-properties > select { width: 100%; margin: 12px 0 6px; border: 1px solid #dce3ed; border-radius: 4px; padding: 8px; background: white; }
+.editor-properties h3 { font-size: 13px; color: #47617e; font-weight: 550; margin: 10px 0; }
+.editor-properties h3 span { color: #8c9caf; font-weight: 400; }
+.editor-properties p { font-size: 11px; color: #788a9f; line-height: 1.9; margin: 12px 0; }
+.editor-field { display: block; font-size: 11px; color: #6a7e95; margin: 12px 0; }
+.editor-field input, .editor-field textarea, .editor-field select { display: block; width: 100%; padding: 8px 9px; border: 1px solid #dce3ed; border-radius: 4px; background: white; margin-top: 6px; color: #334e6d; min-width: 0; }
+.editor-field textarea { resize: vertical; }
+.editor-object-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.editor-object-actions button { padding: 6px 7px; border: 1px solid #e0e6ef; border-radius: 4px; font-size: 11px; }
+.editor-boundary-note { border-top: 1px solid var(--line); padding-top: 13px; }
+@media (max-width: 800px) {
+  .layout-editor { overflow: auto; }
+  .layout-editor-header { padding: 12px; flex-wrap: wrap; }
+  .layout-editor-header > div { flex-basis: 100%; }
+  .layout-editor-header > button { flex: 1; padding: 9px; font-size: 11px; }
+  .editor-guidance { padding: 8px 12px; font-size: 10px; }
+  .editor-toolbar { padding: 8px 12px; }
+  .editor-toolbar > button { font-size: 11px; padding: 5px 7px; }
+  .editor-body { display: flex; flex-direction: column; flex: none; }
+  .editor-canvas-column { min-height: 390px; flex: none; }
+  .plan-heading { padding: 9px 12px; line-height: 1.7; }
+  .plan-scroll { height: 310px; flex: none; }
+  .editor-properties { overflow: visible; border-top: 1px solid var(--line); border-left: 0; }
+  .editor-preview { height: 240px; }
+  .layout-entry { padding: 8px 12px; }
+  .layout-entry span { display: none; }
+}

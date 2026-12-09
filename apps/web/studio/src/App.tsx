@@ -51,6 +51,8 @@ import DecisionPanel from "./DecisionPanel";
 import RunSetup from "./RunSetup";
 import RunTaskPanel from "./RunTaskPanel";
 import AnalysisPanel from "./AnalysisPanel";
+import LayoutEditor from "./LayoutEditor";
+import { blankBuilding } from "./layout-editor.mjs";
 import { frameAt } from "./model.mjs";
 import { sameLayout, makeDecision, readDecision, decisionKey } from "./versions.mjs";
 import { materialLegend, densityStops } from "./visuals.mjs";
@@ -286,6 +288,7 @@ export default function App() {
     [taskVisible, setTaskVisible] = useState(false),
     [connectionError, setConnectionError] = useState(""),
     [openingError, setOpeningError] = useState("");
+  const [layoutEditor, setLayoutEditor] = useState<any>(null), [draftRecovery, setDraftRecovery] = useState<any>(null), [draftStorageError, setDraftStorageError] = useState("");
   const file = useRef<HTMLInputElement>(null),
     zoneTemplates = useRef<any[]>([]),
     clock = useRef(0),
@@ -355,6 +358,7 @@ export default function App() {
       const b = await loadRun(id);
       if (seq !== requestSeq.current) return;
       setBundle(b);
+      try { const recovered = JSON.parse(localStorage.getItem(`archflow.studio.draft.v1:${id}`) || "null"); setDraftRecovery(recovered?.scene?.version === "crowdturb-building-1" ? recovered : null); } catch { setDraftStorageError("无法读取浏览器布局草稿，请使用已保存版本。"); }
       setMode("playback");
       setKey(b.views[viewKey] ? viewKey : "baseline");
       setCandidate(b.run.views.find((k) => k !== "baseline") || "");
@@ -420,10 +424,13 @@ export default function App() {
             }
           });
         else {
-          setLoading(false);
-          setError(
-            "还没有已完成的运行。请先在原工作台完成一次评估，再从这里打开。",
-          );
+          api(layoutId ? `/api/workbench/scene/confirmed/${layoutId}` : "/api/workbench/scene/confirmed").then(async (saved) => {
+            const scene = saved.building || (await api("/api/workbench/scene")).building;
+            if (stopped) return;
+            setDraft(scene); setDraftBase(scene); setDraftFrom("未计算的双层布局"); setSaved(saved.building); restoreInputs(scene); setMode("building");
+            try { setDraftRecovery(JSON.parse(localStorage.getItem("archflow.studio.draft.v1:new") || "null")); } catch { setDraftStorageError("无法读取浏览器布局草稿。"); }
+            if (taskId) watchTask(taskId);
+          }).catch((e) => { if (!stopped) setError(e.message); }).finally(() => { if (!stopped) setLoading(false); });
         }
       })
       .catch((e) => {
@@ -439,6 +446,19 @@ export default function App() {
       clearTimeout(toastTimer.current);
     };
   }, []);
+  useEffect(() => {
+    if (!native || draftRecovery) return;
+    try {
+      const storageKey = `archflow.studio.draft.v1:${bundle?.run.run_id || "new"}`;
+      if (dirty && !savedMatches && !sameLayout(native, draftBase)) localStorage.setItem(storageKey, JSON.stringify({ scene: native, base: draftBase, undo: undo.slice(-30), saved_at: new Date().toISOString() }));
+      else localStorage.removeItem(storageKey);
+    } catch { setDraftStorageError("浏览器无法备份当前布局，请及时保存场景或导出 JSON。"); }
+  }, [native, savedMatches, draftRecovery, bundle]);
+  useEffect(() => {
+    if (!dirty || savedMatches) return;
+    const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", handler); return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty, savedMatches]);
   useEffect(() => {
     if (!bundle) return;
     let canceled = false;
@@ -532,6 +552,7 @@ export default function App() {
   }, [projects, source, help, !!runSetup]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (layoutEditor) return;
       if (e.key === "Escape" && runSetup) {
         if (!runPhase) setRunSetup(null);
         e.preventDefault(); return;
@@ -576,7 +597,7 @@ export default function App() {
     setRedo((r) => [...r, native]);
     setUndo((u) => u.slice(0, -1));
     setDraft(
-      sameLayout(previous, current.native)
+      sameLayout(previous, current?.native)
         ? null
         : previous,
     );
@@ -589,7 +610,7 @@ export default function App() {
     const next = redo.at(-1);
     setUndo((u) => [...u, native]);
     setRedo((r) => r.slice(0, -1));
-    setDraft(sameLayout(next, current.native) ? null : next);
+    setDraft(sameLayout(next, current?.native) ? null : next);
     restoreInputs(next);
     syncLayoutUrl(next);
   }
@@ -603,7 +624,7 @@ export default function App() {
   }
   function syncLayoutUrl(scene: any) {
     const url = new URL(location.href);
-    if (sameLayout(scene, current.native)) url.searchParams.delete("layout");
+    if (sameLayout(scene, current?.native)) url.searchParams.delete("layout");
     else if (sameLayout(scene, saved)) url.searchParams.set("layout", String(saved.meta.revision));
     history.replaceState(null, "", url.search);
   }
@@ -662,6 +683,14 @@ export default function App() {
       addDraft(result.scene);
       notify("构件修改已通过几何检查并应用。请保存场景或重新运行，查看这版布局的结果。");
     } finally { setBusy(""); }
+  }
+  async function openLayoutEditor(fromTemplate = false) {
+    if (busy || pendingParameters) { notify("请先应用或放弃尚未应用的输入。"); return; }
+    try { const source = native || (await api("/api/workbench/scene")).building; setPlaying(false); setProjects(false); setLayoutEditor(fromTemplate ? blankBuilding(source) : source); }
+    catch (e: any) { setError(e.message); }
+  }
+  async function applyLayout(scene: any) {
+    await applyComponent(scene); restoreInputs(scene); setDraftRecovery(null); setMode("building"); setSelected("stair"); setLayoutEditor(null);
   }
   async function validate() {
     if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
@@ -770,7 +799,7 @@ export default function App() {
       notify("属性面板有尚未应用的输入，请先应用或恢复当前值，再设置计算。"); openRight(); return;
     }
     setRunError(""); setRunPhase(""); setRunUncertain(false);
-    setRunSetup({ scene: structuredClone(native), before: current.native,
+    setRunSetup({ scene: structuredClone(native), before: current?.native || draftBase || native,
       savedRevision: savedMatches ? saved.meta.revision : null });
   }
   async function run(optimization: any) {
@@ -805,7 +834,7 @@ export default function App() {
       history.replaceState(
         null,
         "",
-        `?run=${encodeURIComponent(bundle.run.run_id)}&task=${encodeURIComponent(result.run.run_id)}`,
+        `?${bundle ? "run=" + encodeURIComponent(bundle.run.run_id) + "&" : ""}task=${encodeURIComponent(result.run.run_id)}`,
       );
       watchTask(result.run.run_id);
     } catch (e: any) {
@@ -986,7 +1015,7 @@ export default function App() {
         </button>
         <span className="project-separator" />
         <button className="project-name" onClick={() => setProjects(true)}>
-          中庭商场 <ChevronDown size={13} />
+          {native?.meta.name || "双层场馆"} <ChevronDown size={13} />
         </button>
         <span className="project-path">双层疏散研究</span>
         <span className={"save-state " + (dirty ? "draft" : "")}>
@@ -1015,14 +1044,14 @@ export default function App() {
             <Redo2 size={16} />
           </IconButton>
           <span className="bar-divider" />
-          <button className="quiet" onClick={save} disabled={!bundle || !!busy || pendingParameters}>
+          <button className="quiet" onClick={save} disabled={!native || !!busy || pendingParameters}>
             <Save size={15} />
             保存场景
           </button>
           <button
             className="run-button"
             onClick={prepareRun}
-            disabled={!bundle || loading || !!busy || pendingParameters}
+            disabled={!native || loading || !!busy || pendingParameters}
           >
             {busy === "run" ? (
               <LoaderCircle size={15} className="spin" />
@@ -1068,6 +1097,7 @@ export default function App() {
           </button>
         </div>
       )}
+      {(draftRecovery || draftStorageError) && <div className="draft-recovery" role="status">{draftStorageError || `发现本浏览器未保存的布局草稿：${draftRecovery.scene?.meta?.name || "双层场馆"}`} {draftRecovery && <><button onClick={() => { const recovery = draftRecovery; addDraft(recovery.scene); restoreInputs(recovery.scene); setUndo(recovery.undo || []); setDraftBase(recovery.base || native); setDraftRecovery(null); setMode("building"); }}>恢复布局草稿</button><button onClick={() => setDraftRecovery(null)}>使用当前布局</button></>}</div>}
       <div className="main-layout">
         <aside className="object-panel" aria-label="对象管理器">
           <div className="panel-title">
@@ -1088,11 +1118,11 @@ export default function App() {
           </div>
           <div className="tree-project">
             <Box size={17} />
-            <b>中庭商场</b>
+            <b>{native?.meta.name || "双层场馆"}</b>
             <span>2 层</span>
           </div>
           <div className="tree-scroll">
-            {bundle && (
+            {native && (
               <>
                 <div className="tree-section" style={{ marginTop: 0 }}>
                   垂直交通
@@ -1109,7 +1139,7 @@ export default function App() {
                 </button>
               </>
             )}
-            {bundle &&
+            {native &&
               [0, 1].map((fi) => (
                 <div className="tree-floor" key={fi}>
                   <button
@@ -1230,7 +1260,7 @@ export default function App() {
                   )}
                 </div>
               ))}
-            {bundle && (
+            {native && (
               <>
                 <div className="tree-section layer-heading">显示图层</div>
                 <label className="layer-row">
@@ -1290,7 +1320,7 @@ export default function App() {
                   ? "并排看清每一处变化"
                   : dirty
                     ? "修改布局，验证新的方案"
-                    : "中庭商场"}
+                    : native?.meta.name || "双层场馆"}
                 <span>
                   {comparing ? "A / B" : dirty ? "未计算" : "L1 + L2"}
                 </span>
@@ -1316,7 +1346,8 @@ export default function App() {
               </button>
             </div>
           </div>
-          {bundle && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current.native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} onHistory={() => setProjects(true)} />}
+          {native && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle?.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current?.native || native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} onHistory={() => setProjects(true)} />}
+          {mode === "building" && <div className="layout-entry"><button className="outlined" disabled={!!busy || pendingParameters} onClick={() => openLayoutEditor()}>编辑布局 · 新增 / 移动构件</button><button className="text-action" disabled={!!busy || pendingParameters} onClick={() => openLayoutEditor(true)}>从双层模板新建</button><span>二维绘制，三维预览；应用前检查通路</span></div>}
           <div className="canvas-toolbar">
             <div className="segmented" aria-label="视图类型">
               <button
@@ -1458,7 +1489,7 @@ export default function App() {
                 <p>加载建筑、人员身份和退出事件</p>
               </div>
             ) : (
-              mainView && (
+              native && (
                 <>
                   <div className="viewport-cell">
                     <div className="viewport-label">
@@ -1477,6 +1508,7 @@ export default function App() {
                     <SceneView
                       {...sceneProps}
                       view={mainView}
+                      geometryOnly={dirty || !mainView}
                       native={comparing ? bundle.native : native}
                       label="A"
                     />
@@ -1721,7 +1753,7 @@ export default function App() {
             </IconButton>
           </div>
           <div className="properties-scroll">
-            {bundle && (
+            {native && (
               <>
                 {mode === "building" || mode === "scenario" ? (
                   <>
@@ -1838,7 +1870,7 @@ export default function App() {
                               <>
                                 <dt>原方案设计宽度</dt>
                                 <dd>
-                                  {bundle.native.stair.width_m.toFixed(2)} m
+                                  {(bundle?.native || native).stair.width_m.toFixed(2)} m
                                 </dd>
                                 <dt>当前设计宽度</dt>
                                 <dd>{native.stair.width_m.toFixed(2)} m</dd>
@@ -2181,7 +2213,7 @@ export default function App() {
                       </>
                     )}
                   </b>
-                  <button onClick={() => setSource(true)}>
+                  <button disabled={!bundle} onClick={() => setSource(true)}>
                     {dirty
                       ? "查看原归档的运行与模型"
                       : "查看运行、模型与输入版本"}
@@ -2218,6 +2250,7 @@ export default function App() {
       {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} />}
       {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
       {runSetup && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} />}
+      {layoutEditor && <LayoutEditor initial={layoutEditor} onApply={applyLayout} onClose={() => setLayoutEditor(null)} />}
       {(projects || source || help) && (
         <div
           className="modal-backdrop"
@@ -2261,6 +2294,7 @@ export default function App() {
                   布局版本保存建筑与人群配置；计算记录保留当时的输入、回放与分析，两者分别打开。
                 </p>
                 <div className="project-modal-actions">
+                  <button className="outlined" disabled={!!busy || pendingParameters} onClick={() => openLayoutEditor(true)}>从双层模板新建</button>
                   <button
                     className="outlined"
                     onClick={() => file.current?.click()}

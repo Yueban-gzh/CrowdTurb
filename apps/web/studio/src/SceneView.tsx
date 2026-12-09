@@ -13,6 +13,7 @@ import {
 import { floorOf } from "./model.mjs";
 import { materials as palette, densityHex } from "./visuals.mjs";
 import { SceneAnnotations } from "./annotations";
+import { geometryDisplay } from "./layout-editor.mjs";
 
 export type Pose = { position: number[]; target: number[] };
 type Props = {
@@ -38,6 +39,7 @@ type Props = {
   editing: boolean;
   hotspot?: any;
   hotspotFocus: number;
+  geometryOnly?: boolean;
 };
 function floorSlab(w: number, d: number, material: THREE.Material) {
   const fascia = new THREE.MeshStandardMaterial({
@@ -82,6 +84,7 @@ export class StudioScene {
   disposed = false;
   observer: ResizeObserver;
   props: Props;
+  displayScene: any;
   frame = 0;
   onDown: any;
   onUp: any;
@@ -95,7 +98,7 @@ export class StudioScene {
     props: Props,
   ) {
     this.props = props;
-    const scene = props.view.scene;
+    const scene = this.displayScene = props.geometryOnly || !props.view ? geometryDisplay(props.native) : props.view.scene;
     this.projection = buildingProjection(scene);
     const [w, d] = props.native.floors[0].geometry.size;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -188,6 +191,7 @@ export class StudioScene {
     this.scene.add(this.hotspotMarker);
     this.registerAppearance();
     this.annotations = new SceneAnnotations(this);
+    if (!props.geometryOnly && props.view) {
     const playback = adaptTrajectory(props.view.trajectory);
     this.figures = createTrajectoryFigures(playback);
     for (const k of [
@@ -199,6 +203,7 @@ export class StudioScene {
       "rightArmMesh",
     ])
       this.scene.add(this.figures[k]);
+    }
     this.heatMesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(scene.grid.dx, scene.grid.dy),
       new THREE.MeshBasicMaterial({
@@ -563,10 +568,10 @@ export class StudioScene {
     this.buildStair();
   }
   buildStair() {
-    const original = this.props.view.scene.building.stair,
+    const original = this.displayScene.building.stair,
       s = { ...original, ...this.props.native.stair },
       height =
-        this.props.view.scene.building.floors[1].height_m +
+        this.displayScene.building.floors[1].height_m +
         (this.props.exploded && this.props.floor === -1 ? 5 : 0);
     const draftWidth = s.width_m !== original.width_m;
     const steps = Math.ceil(3.5 / 0.18),
@@ -882,7 +887,7 @@ export class StudioScene {
         : [];
     this.roots.forEach((root, i) => {
       root.position.y =
-        this.props.view.scene.building.floors[i].height_m +
+        this.displayScene.building.floors[i].height_m +
         (i === 1 && props.exploded && props.floor === -1 ? 5 : 0);
       root.visible = props.floor === -1 || props.floor === i;
       root.traverse((o: any) => {
@@ -920,6 +925,7 @@ export class StudioScene {
     this.updateHotspot();
   }
   updateTime() {
+    if (this.props.geometryOnly || !this.props.view) return;
     const p = this.props,
       raw = p.view.trajectory,
       s = p.view.scene;
@@ -1066,7 +1072,7 @@ export default function SceneView(props: Props) {
       previousDimension.current = scene.props.dimension;
       scene.dispose();
     };
-  }, [props.view.trajectory, props.native]);
+  }, [props.view?.trajectory, props.native, props.geometryOnly]);
   useEffect(() => {
     engine.current?.update(props);
   }, [props]);
