@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-09",
+  "purpose": "frontend_function_regression_not_performance_experiment",
+  "original_run_id": "preview-1fa5d9789bf049f392a38fa4549a74e4",
+  "original_input_hash": "5427f13cf778f0d8a10727b60d509c7a994e510c9c7dc60c8db2ebf59f302d3f",
+  "review_run_id": "preview-8606a5298618441287ff850c4511dbeb",
+  "review_status": "succeeded",
+  "review_input_hash": "7a8c0f82ac210d7f4f517c1e93bb6df8278cddc4ecdf786600380af21931512c",
+  "source": "stddn",
+  "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+  "initial_people": 4,
+  "last_recorded_time_s": 8.0,
+  "remaining_people": 4,
+  "exit_event_count": 0,
+  "original_api_run_count": 1,
+  "review_api_run_count": 2,
+  "trajectory_canonical_sha256": "5716f1e0d26e09520b81bec35448c6e68032a6787d6f95b2b04dd4460fe18e12"
+}

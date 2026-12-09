@@ -1,0 +1,2382 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpRight,
+  Box,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock3,
+  Copy,
+  DoorOpen,
+  Eye,
+  FileJson,
+  FolderOpen,
+  Focus,
+  GitCompareArrows,
+  Grip,
+  Info,
+  Layers,
+  LoaderCircle,
+  Map,
+  Maximize2,
+  MousePointer2,
+  Move3d,
+  PanelRightClose,
+  Pause,
+  Palette,
+  Play,
+  Redo2,
+  RotateCcw,
+  Save,
+  Search,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Spline,
+  Square,
+  Tags,
+  Users,
+  Workflow,
+  X,
+} from "lucide-react";
+import { api, loadRun, Bundle } from "./data";
+import SceneView, { Pose } from "./SceneView";
+import ObjectParameters from "./ObjectParameters";
+import VersionBar from "./VersionBar";
+import VersionHistory from "./VersionHistory";
+import DecisionPanel from "./DecisionPanel";
+import RunSetup from "./RunSetup";
+import RunTaskPanel from "./RunTaskPanel";
+import { sameLayout, makeDecision, readDecision, decisionKey } from "./versions.mjs";
+import { materialLegend, densityStops } from "./visuals.mjs";
+import {
+  countsAt,
+  isComparable,
+  kindLabels,
+  objectsFor,
+  populationZones,
+  statusLabels,
+} from "./model.mjs";
+
+const modes = [
+  ["building", "建筑"],
+  ["scenario", "人群"],
+  ["playback", "回放"],
+  ["analysis", "分析"],
+  ["compare", "比较"],
+] as const;
+const format = (value: number | null) =>
+  value == null ? "未完成" : value.toFixed(2);
+const number = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+function download(name: string, value: any) {
+  const a = document.createElement("a"),
+    url = URL.createObjectURL(
+      new Blob([JSON.stringify(value, null, 2)], {
+        type: "application/json;charset=utf-8",
+      }),
+    );
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function initialCount(floor: any) {
+  return (floor.crowd?.zones || []).reduce((n, z) => n + z.count, 0);
+}
+
+function Metric({
+  label,
+  value,
+  unit,
+  sub,
+}: {
+  label: string;
+  value: any;
+  unit?: string;
+  sub?: string;
+}) {
+  return (
+    <div className="metric">
+      <div>{label}</div>
+      <strong>
+        {value}
+        <small>{unit}</small>
+      </strong>
+      {sub && <span>{sub}</span>}
+    </div>
+  );
+}
+function IconButton({
+  title,
+  children,
+  onClick,
+  active = false,
+  disabled = false,
+}: {
+  title: string;
+  children: any;
+  onClick?: () => void;
+  active?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      className={"icon-button" + (active ? " active" : "")}
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Curve({
+  views,
+  time,
+  onTime,
+}: {
+  views: any[];
+  time: number;
+  onTime: (n: number) => void;
+}) {
+  if (!views.length) return null;
+  const horizon = Math.max(...views.map((v) => v.stats.horizon)),
+    population = Math.max(...views.map((v) => v.stats.initial), 1);
+  const W = 860,
+    H = 106,
+    left = 36,
+    right = 12,
+    top = 9,
+    bottom = 22;
+  const px = (t) => left + ((W - left - right) * t) / horizon,
+    py = (n) => H - bottom - ((H - top - bottom) * n) / population;
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      aria-label="累计离场曲线，横轴秒，纵轴人数"
+      role="img"
+      className="exit-curve"
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        onTime(
+          Math.max(
+            0,
+            Math.min(
+              horizon,
+              ((((e.clientX - rect.left) / rect.width) * W - left) /
+                (W - left - right)) *
+                horizon,
+            ),
+          ),
+        );
+      }}
+    >
+      {[0, Math.round(population / 2), population].map((n) => (
+        <g key={n}>
+          <line
+            x1={left}
+            x2={W - right}
+            y1={py(n)}
+            y2={py(n)}
+            className="chart-grid"
+          />
+          <text x={left - 8} y={py(n) + 4} textAnchor="end">
+            {n}
+          </text>
+        </g>
+      ))}
+      {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+        <text key={f} x={px(horizon * f)} y={H - 3} textAnchor="middle">
+          {number(horizon * f)} s
+        </text>
+      ))}
+      {views.map((v, i) => {
+        let n = 0,
+          d = `M${px(0)},${py(0)}`;
+        for (const ev of v.stats.events) {
+          d += ` H${px(ev.time_s)} V${py(++n)}`;
+        }
+        d += ` H${px(horizon)}`;
+        return (
+          <path
+            key={v.key}
+            d={d}
+            fill="none"
+            stroke={i ? "#b47d40" : "#516bb2"}
+            strokeWidth="2.2"
+          />
+        );
+      })}
+      <line
+        x1={px(time)}
+        x2={px(time)}
+        y1={top}
+        y2={H - bottom}
+        className="chart-cursor"
+      />
+      <circle cx={px(time)} cy={top} r="3" fill="#315cdd" />
+    </svg>
+  );
+}
+
+export default function App() {
+  const [bundle, setBundle] = useState<Bundle | null>(null),
+    [runs, setRuns] = useState<any[]>([]),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState("playback"),
+    [dimension, setDimension] = useState("3d"),
+    [floor, setFloor] = useState(-1),
+    [selected, setSelected] = useState("stair");
+  const [time, setTime] = useState(20),
+    [playing, setPlaying] = useState(false),
+    [speed, setSpeed] = useState(1),
+    [key, setKey] = useState("baseline");
+  const [candidate, setCandidate] = useState(""),
+    [exploded, setExploded] = useState(true),
+    [cutaway, setCutaway] = useState(true),
+    [grid, setGrid] = useState(false),
+    [people, setPeople] = useState(true),
+    [heat, setHeat] = useState(false);
+  const [labels, setLabels] = useState(true),
+    [materialKey, setMaterialKey] = useState(false),
+    [focus, setFocus] = useState(0);
+  const [leftOpen, setLeftOpen] = useState(innerWidth > 900),
+    [rightOpen, setRightOpen] = useState(innerWidth > 900),
+    [projects, setProjects] = useState(false),
+    [help, setHelp] = useState(false),
+    [source, setSource] = useState(false);
+  const [search, setSearch] = useState(""),
+    [expanded, setExpanded] = useState([0]),
+    [reset, setReset] = useState(0),
+    [pose, setPose] = useState<Pose>(),
+    [sync, setSync] = useState(true);
+  const [draft, setDraft] = useState<any>(null),
+    [draftBase, setDraftBase] = useState<any>(null),
+    [draftFrom, setDraftFrom] = useState(""),
+    [undo, setUndo] = useState<any[]>([]),
+    [redo, setRedo] = useState<any[]>([]),
+    [width, setWidth] = useState("2");
+  const [count0, setCount0] = useState("36"),
+    [count1, setCount1] = useState("36"),
+    [horizon, setHorizon] = useState("60"),
+    [busy, setBusy] = useState(""),
+    [toast, setToast] = useState(""),
+    [job, setJob] = useState<any>(null),
+    [saved, setSaved] = useState<any>(null);
+  const [importName, setImportName] = useState(""),
+    [decision, setDecision] = useState<any>(null),
+    [decisionError, setDecisionError] = useState(""),
+    [pendingParameters, setPendingParameters] = useState(false);
+  const [runSetup, setRunSetup] = useState<any>(null),
+    [runPhase, setRunPhase] = useState(""),
+    [runError, setRunError] = useState(""),
+    [runUncertain, setRunUncertain] = useState(false),
+    [taskExpanded, setTaskExpanded] = useState(true),
+    [taskVisible, setTaskVisible] = useState(false),
+    [connectionError, setConnectionError] = useState(""),
+    [openingError, setOpeningError] = useState("");
+  const file = useRef<HTMLInputElement>(null),
+    zoneTemplates = useRef<any[]>([]),
+    clock = useRef(0),
+    requestSeq = useRef(0),
+    taskTimer = useRef<any>(null),
+    taskWatchSeq = useRef(0),
+    toastTimer = useRef<any>(null),
+    frame = useRef(0);
+  const current = bundle?.views[key] || bundle?.views.baseline;
+  const candidateView = bundle?.views[candidate];
+  const native = draft || current?.native;
+  const nativeRef = useRef(native);
+  nativeRef.current = native;
+  const dirty = !!draft;
+  const savedMatches = sameLayout(native, saved);
+  const comparing = mode === "compare" && !dirty;
+  const comparable = !!(
+    current &&
+    candidateView &&
+    isComparable(bundle.views.baseline.trajectory, candidateView.trajectory)
+  );
+  const mainView = comparing ? bundle?.views.baseline : current;
+  const allObjects = useMemo(
+    () => (native ? objectsFor(native) : []),
+    [native],
+  );
+  const object = allObjects.find((o) => o.id === selected);
+  const counts = current
+    ? countsAt(current.trajectory, current.scene, time)
+    : null;
+  const maxTime = current?.stats.horizon || 60;
+  const notify = (text: string) => {
+    clearTimeout(toastTimer.current);
+    setToast(text);
+    toastTimer.current = setTimeout(() => setToast(""), 5000);
+  };
+  const selectedObject = (id: string) => {
+    if (pendingParameters && id !== selected) {
+      notify("请先检查并应用右侧数值，或点击“放弃本次输入”。");
+      return;
+    }
+    setSelected(id);
+    const o = allObjects.find((x) => x.id === id);
+    if (o && o.floor < 2 && floor !== -1) setFloor(o.floor);
+  };
+  async function openRun(id: string, viewKey = "baseline", completedTask = false) {
+    if (busy && !completedTask) { notify("当前操作尚未结束，请稍后打开其他记录。"); return; }
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    if (!completedTask && dirty && !savedMatches) { notify("当前草稿还未保存。请先保存场景或撤销修改，再打开其他记录。"); return; }
+    const seq = ++requestSeq.current;
+    setLoading(true);
+    setError("");
+    setPlaying(false);
+    try {
+      const b = await loadRun(id);
+      if (seq !== requestSeq.current) return;
+      setBundle(b);
+      setMode("playback");
+      setKey(b.views[viewKey] ? viewKey : "baseline");
+      setCandidate(b.run.views.find((k) => k !== "baseline") || "");
+      setDraft(null);
+      setDraftBase(null); setDraftFrom("");
+      setUndo([]);
+      setRedo([]);
+      setSaved(null);
+      if (b.run.confirmed_scene_revision) {
+        try {
+          const confirmed = await api(`/api/workbench/scene/confirmed/${b.run.confirmed_scene_revision}`);
+          if (seq !== requestSeq.current) return;
+          if (sameLayout(confirmed.building, b.native)) setSaved(confirmed.building);
+        } catch { /* A missing saved snapshot must not hide the archived result. */ }
+      }
+      const opened = b.views[viewKey]?.native || b.native;
+      setWidth(String(opened.stair.width_m));
+      setCount0(String(initialCount(opened.floors[0])));
+      setCount1(String(initialCount(opened.floors[1])));
+      setHorizon(String(opened.floors[0].params.T));
+      zoneTemplates.current = opened.floors.map((f) =>
+        structuredClone(f.crowd.zones),
+      );
+      setTime(Math.min(20, b.views.baseline.stats.horizon));
+      setProjects(false);
+      setSelected("stair");
+      setHeat(false);
+      const taskId =
+        job?.run_id || new URLSearchParams(location.search).get("task");
+      history.replaceState(
+        null,
+        "",
+        `?run=${encodeURIComponent(id)}${viewKey !== "baseline" && b.views[viewKey] ? "&view=" + encodeURIComponent(viewKey) : ""}${taskId && taskId !== id ? "&task=" + encodeURIComponent(taskId) : ""}`,
+      );
+      return true;
+    } catch (e: any) {
+      if (seq === requestSeq.current) setError(e.message);
+      return false;
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    let stopped = false;
+    api("/api/workbench/runs")
+      .then((d) => {
+        if (stopped) return;
+        setRuns(d.runs);
+        const id =
+          new URLSearchParams(location.search).get("run") ||
+          d.runs.find((r) => r.status === "succeeded")?.run_id;
+        const taskId = new URLSearchParams(location.search).get("task");
+        const layoutId = new URLSearchParams(location.search).get("layout");
+        if (id)
+          openRun(id, new URLSearchParams(location.search).get("view") || "baseline").then(async () => {
+            if (taskId && !stopped) watchTask(taskId);
+            else if (layoutId && !stopped) {
+              try {
+                if (!/^[1-9]\d*$/.test(layoutId)) throw new Error("布局版本编号无效。");
+                const d = await api(`/api/workbench/scene/confirmed/${layoutId}`);
+                if (!stopped) openVersion(d.building);
+              } catch (e: any) { if (!stopped) setError("无法恢复布局版本：" + e.message); }
+            }
+          });
+        else {
+          setLoading(false);
+          setError(
+            "还没有已完成的运行。请先在原工作台完成一次评估，再从这里打开。",
+          );
+        }
+      })
+      .catch((e) => {
+        if (!stopped) {
+          setLoading(false);
+          setError("无法连接本地计算服务：" + e.message);
+        }
+      });
+    return () => {
+      stopped = true;
+      clearTimeout(taskTimer.current);
+      taskWatchSeq.current++;
+      clearTimeout(toastTimer.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (!bundle) return;
+    let canceled = false;
+    setDecision(null); setDecisionError("");
+    try {
+      const record = readDecision(localStorage, bundle);
+      if (record) api(`/api/workbench/scene/confirmed/${record.saved_revision}`)
+        .then((d) => {
+          if (canceled) return;
+          if (sameLayout(d.building, bundle.views[record.selected_view].native)) setDecision(record);
+          else setDecisionError("浏览器选择记录引用的布局与当前服务不一致，请重新核对并记录。");
+        })
+        .catch(() => { if (!canceled) setDecisionError("浏览器选择记录引用的布局版本当前不可用，请重新核对并记录。"); });
+    }
+    catch { setDecisionError("无法读取本浏览器的选择记录，已有布局和计算结果仍可使用。"); }
+    return () => { canceled = true; };
+  }, [bundle]);
+  useEffect(() => {
+    if (!projects) return;
+    let canceled = false;
+    api("/api/workbench/runs").then((d) => { if (!canceled) setRuns(d.runs); }).catch(() => {});
+    return () => { canceled = true; };
+  }, [projects]);
+  useEffect(() => {
+    if (!playing) return;
+    clock.current = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - clock.current) / 1000, 0.15);
+      clock.current = now;
+      setTime((t) => {
+        const next = t + dt * speed;
+        if (next >= maxTime) {
+          setPlaying(false);
+          return maxTime;
+        }
+        return next;
+      });
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame.current);
+  }, [playing, speed, maxTime]);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 900px)");
+    const fold = () => {
+      if (media.matches) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
+    };
+    media.addEventListener("change", fold);
+    return () => media.removeEventListener("change", fold);
+  }, []);
+  function openLeft() {
+    setLeftOpen(true);
+    if (innerWidth <= 900) setRightOpen(false);
+  }
+  function openRight() {
+    setRightOpen(true);
+    if (innerWidth <= 900) setLeftOpen(false);
+  }
+  useEffect(() => {
+    if (!projects && !source && !help && !runSetup) return;
+    const previous = document.activeElement as HTMLElement,
+      modal = document.querySelector(".modal") as HTMLElement;
+    const available = () => [
+      ...modal.querySelectorAll<HTMLElement>(
+        'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]',
+      ),
+    ];
+    available()[0]?.focus();
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const list = available(),
+        first = list[0],
+        last = list.at(-1);
+      if (!list.length) { e.preventDefault(); return; }
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
+    modal.addEventListener("keydown", trap);
+    return () => {
+      modal.removeEventListener("keydown", trap);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [projects, source, help, !!runSetup]);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && runSetup) {
+        if (!runPhase) setRunSetup(null);
+        e.preventDefault(); return;
+      }
+      const target = e.target as HTMLElement;
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
+      if ((projects || source || help || runSetup) && e.key !== "Escape") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!dirty) setPlaying((v) => !v);
+      }
+      if (e.key === "Escape") {
+        if (runSetup && !runPhase) setRunSetup(null);
+        setProjects(false);
+        setSource(false);
+        setHelp(false);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        e.preventDefault();
+        undoDraft();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  });
+  function addDraft(next: any) {
+    const previous = nativeRef.current;
+    if (!draft) {
+      setDraftBase(previous);
+      setDraftFrom(savedMatches ? `已保存 V${saved.meta.revision}` : key === "baseline" ? "本次计算的原方案 A" : `本次计算的方案 ${key}`);
+    }
+    setUndo((u) => previous ? [...u, previous] : u);
+    setRedo([]);
+    setDraft(next);
+    setPlaying(false);
+    setHeat(false);
+  }
+  function undoDraft() {
+    if (busy || pendingParameters) return;
+    if (!undo.length) return;
+    const previous = undo.at(-1);
+    setRedo((r) => [...r, native]);
+    setUndo((u) => u.slice(0, -1));
+    setDraft(
+      sameLayout(previous, current.native)
+        ? null
+        : previous,
+    );
+    restoreInputs(previous);
+    syncLayoutUrl(previous);
+  }
+  function redoDraft() {
+    if (busy || pendingParameters) return;
+    if (!redo.length) return;
+    const next = redo.at(-1);
+    setUndo((u) => [...u, native]);
+    setRedo((r) => r.slice(0, -1));
+    setDraft(sameLayout(next, current.native) ? null : next);
+    restoreInputs(next);
+    syncLayoutUrl(next);
+  }
+  function restoreInputs(scene: any) {
+    setWidth(String(scene.stair.width_m));
+    setCount0(String(initialCount(scene.floors[0])));
+    setCount1(String(initialCount(scene.floors[1])));
+    setHorizon(String(scene.floors[0].params.T));
+    zoneTemplates.current = scene.floors.map((f, fi) =>
+      f.crowd.zones.length ? structuredClone(f.crowd.zones) : zoneTemplates.current[fi] || []);
+  }
+  function syncLayoutUrl(scene: any) {
+    const url = new URL(location.href);
+    if (sameLayout(scene, current.native)) url.searchParams.delete("layout");
+    else if (sameLayout(scene, saved)) url.searchParams.set("layout", String(saved.meta.revision));
+    history.replaceState(null, "", url.search);
+  }
+  function editWidth() {
+    if (busy) return;
+    const value = Number(width);
+    if (!Number.isFinite(value) || value < 1 || value > 4) {
+      notify("楼梯设计宽度需要在 1～4 米之间。");
+      return;
+    }
+    if (value === native.stair.width_m) return;
+    const next = structuredClone(native);
+    next.stair.width_m = value;
+    addDraft(next);
+    notify("已创建布局草稿。人员回放和旧指标已收起，需要重新校验和计算。");
+  }
+  function editScenario() {
+    if (busy) return;
+    const values = [Number(count0), Number(count1)],
+      T = Number(horizon);
+    if (
+      !count0.trim() ||
+      !count1.trim() ||
+      values.some((n) => !Number.isInteger(n) || n < 0 || n > 500) ||
+      !Number.isFinite(T) ||
+      T <= 0 ||
+      T > 128
+    ) {
+      notify("每层人数须为 0～500 的整数，观察时长须大于 0 且不超过 128 秒。");
+      return;
+    }
+    const next = structuredClone(native);
+    try {
+      values.forEach(
+        (n, i) =>
+          (next.floors[i].crowd.zones = populationZones(
+            zoneTemplates.current[i] || next.floors[i].crowd.zones,
+            n,
+          )),
+      );
+    } catch (e: any) {
+      notify(e.message);
+      return;
+    }
+    next.floors.forEach((f) => (f.params.T = T));
+    addDraft(next);
+    notify("已更新人群草稿，请校验后重新计算。");
+  }
+  async function applyComponent(next: any) {
+    const before = native;
+    setBusy("component");
+    try {
+      const result = await api("/api/workbench/scene/validate", { scene: next });
+      if (nativeRef.current !== before)
+        throw new Error("场景已切换，请在当前场景重新调整。");
+      addDraft(result.scene);
+      notify("构件修改已通过几何检查并应用。请保存场景或重新运行，查看这版布局的结果。");
+    } finally { setBusy(""); }
+  }
+  async function validate() {
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    setBusy("validate");
+    try {
+      const d = await api("/api/workbench/scene/validate", { scene: native });
+      notify("几何、人群及可达性校验通过。");
+      return d.scene;
+    } catch (e: any) {
+      setError(e.message);
+      return null;
+    } finally {
+      setBusy("");
+    }
+  }
+  async function save() {
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    if (savedMatches) { notify(`当前布局已保存在 V${saved.meta.revision}，无需重复保存。`); return; }
+    const before = native;
+    setBusy("save");
+    try {
+      const d = await api("/api/workbench/scene/confirmed", { scene: native });
+      if (nativeRef.current === before) {
+        setSaved(d.building);
+        if (dirty) setDraft(d.building);
+        if (dirty) {
+          const url = new URL(location.href);
+          url.searchParams.set("layout", String(d.building.meta.revision));
+          history.replaceState(null, "", url.search);
+        }
+      }
+      notify(`场景已保存到本地服务，版本 V${d.building.meta.revision}。可从版本列表重新打开。`);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function restoreSaved() {
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    if (dirty && !savedMatches) { notify("请先保存当前草稿或撤销修改，再打开其他版本。"); return; }
+    setBusy("restore");
+    try {
+      const d = await api("/api/workbench/scene/confirmed");
+      if (!d.building) throw new Error("本地尚无已保存场景。");
+      openVersion(d.building);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  function openVersion(scene: any) {
+    if (pendingParameters || (dirty && !savedMatches)) {
+      notify("请先应用输入、保存当前草稿或撤销修改，再打开其他版本。"); return;
+    }
+    addDraft(scene); setSaved(scene); setDraftBase(scene); setDraftFrom(`已保存 V${scene.meta.revision}`);
+    zoneTemplates.current = scene.floors.map((f) => structuredClone(f.crowd.zones));
+    setCount0(String(initialCount(scene.floors[0])));
+    setCount1(String(initialCount(scene.floors[1])));
+    setHorizon(String(scene.floors[0].params.T)); setWidth(String(scene.stair.width_m));
+    setProjects(false); setMode("building");
+    const url = new URL(location.href);
+    url.searchParams.set("layout", String(scene.meta.revision));
+    url.searchParams.delete("view");
+    history.replaceState(null, "", url.search);
+    notify(`已打开布局 V${scene.meta.revision}。继续编辑或运行；查看原计算请使用版本列表中的结果入口。`);
+  }
+  async function recordDecision(selectedView: string, note: string) {
+    if (dirty || !candidateView || !comparable || !bundle.views[selectedView])
+      throw new Error("请在条件一致的真实结果之间选择。");
+    if (selectedView !== "baseline" && !bundle.run.applicable_candidates?.includes(selectedView))
+      throw new Error("这个方案没有可保留的已计算布局。");
+    setBusy("decision"); setDecisionError("");
+    try {
+      const selectedScene = bundle.views[selectedView].native;
+      let snapshot = null;
+      if (decision?.selected_view === selectedView) {
+        try {
+          const previous = await api(`/api/workbench/scene/confirmed/${decision.saved_revision}`);
+          if (sameLayout(previous.building, selectedScene)) snapshot = previous.building;
+        } catch { /* Keep recording possible if a prior note points to another store. */ }
+      }
+      if (!snapshot) {
+        const result = selectedView === "baseline"
+          ? await api("/api/workbench/scene/confirmed", { scene: selectedScene })
+          : await api(`/api/workbench/runs/${encodeURIComponent(bundle.run.run_id)}/views/${encodeURIComponent(selectedView)}/apply`, {});
+        snapshot = result.building;
+      }
+      if (!sameLayout(snapshot, selectedScene)) throw new Error("保存的布局与所选方案不一致，请重新打开结果核对。");
+      const record = makeDecision(bundle, selectedView, candidate, note, snapshot.meta.revision);
+      try {
+        localStorage.setItem(decisionKey(bundle.run.run_id), JSON.stringify(record));
+        setDecision(record);
+        notify(`已保留布局 V${snapshot.meta.revision}，并在本浏览器记录选择。`);
+      } catch {
+        setDecision({ ...record, storage: "current_page" });
+        setDecisionError(`布局 V${snapshot.meta.revision} 已保存在服务中，但浏览器无法保存选择理由。可导出备份或重试。`);
+      }
+    } finally { setBusy(""); }
+  }
+  function prepareRun() {
+    if (busy) return;
+    const pendingFields = [[width, native.stair.width_m], [count0, initialCount(native.floors[0])], [count1, initialCount(native.floors[1])], [horizon, native.floors[0].params.T]];
+    if (pendingParameters || pendingFields.some(([value, actual]) => !String(value).trim() || Number(value) !== actual)) {
+      notify("属性面板有尚未应用的输入，请先应用或恢复当前值，再设置计算。"); openRight(); return;
+    }
+    setRunError(""); setRunPhase(""); setRunUncertain(false);
+    setRunSetup({ scene: structuredClone(native), before: current.native,
+      savedRevision: savedMatches ? saved.meta.revision : null });
+  }
+  async function run(optimization: any) {
+    if (!runSetup || busy) return;
+    setBusy("run");
+    setRunError(""); setRunUncertain(false); setRunPhase("正在保存输入版本…");
+    const before = native;
+    let submitting = false;
+    try {
+      let snapshot = sameLayout(runSetup.scene, saved) ? saved : null;
+      if (!snapshot) {
+        snapshot = (await api("/api/workbench/scene/confirmed", { scene: runSetup.scene })).building;
+        if (nativeRef.current !== before) throw new Error("场景已切换，布局版本已保存，请在当前场景重新运行。");
+        setSaved(snapshot);
+        if (dirty) setDraft(snapshot);
+      }
+      setRunSetup((s) => s && ({ ...s, savedRevision: snapshot.meta.revision }));
+      setRunPhase("正在检查几何、人群与楼层通路…");
+      const validated = await api("/api/workbench/scene/validate", {
+        scene: snapshot,
+      });
+      setRunPhase("正在创建计算任务…");
+      submitting = true;
+      const result = await api("/api/workbench/runs", {
+        scene: validated.scene,
+        optimization,
+      });
+      setJob(result.run);
+      setRunSetup(null); setRunPhase(""); setTaskVisible(true); setTaskExpanded(true);
+      setConnectionError(""); setOpeningError("");
+      setPlaying(false);
+      history.replaceState(
+        null,
+        "",
+        `?run=${encodeURIComponent(bundle.run.run_id)}&task=${encodeURIComponent(result.run.run_id)}`,
+      );
+      watchTask(result.run.run_id);
+    } catch (e: any) {
+      setRunError(submitting ? e.message + "。未能确认任务是否创建，请先查看计算记录，再决定是否重新提交。" : e.message);
+      setRunUncertain(submitting); setRunPhase("");
+      setBusy("");
+    }
+  }
+  function watchTask(runId: string) {
+    clearTimeout(taskTimer.current);
+    const watch = ++taskWatchSeq.current;
+    setBusy("run");
+    setConnectionError(""); setTaskVisible(true);
+    setJob((previous) => previous?.run_id === runId ? previous : { run_id: runId, status: "connecting" });
+    const poll = async () => {
+      try {
+        const d = await api(`/api/workbench/runs/${runId}`);
+        if (watch !== taskWatchSeq.current) return;
+        setJob(d.run);
+        if (d.run.status === "succeeded") {
+          try { setRuns((await api("/api/workbench/runs")).runs); } catch { /* Result loading remains available. */ }
+          const opened = await openRun(d.run.run_id, "baseline", true);
+          if (watch !== taskWatchSeq.current) return;
+          if (!opened) setOpeningError("请使用“查看回放”等入口重试读取结果。");
+          else notify("真实计算已完成，已打开对应结果。");
+          setBusy("");
+        } else if (d.run.status === "failed") {
+          setError(d.run.error?.message || "计算失败，原结果仍保留。");
+          setBusy("");
+        } else taskTimer.current = setTimeout(poll, 1500);
+      } catch (e: any) {
+        if (watch !== taskWatchSeq.current) return;
+        setConnectionError(e.message); setTaskExpanded(true);
+      }
+    };
+    taskTimer.current = setTimeout(poll, 600);
+  }
+  async function taskResults(next: string) {
+    if (!job || job.status !== "succeeded") return;
+    if (dirty && !savedMatches) { notify("请先保存或撤销当前草稿，再打开任务结果。"); return; }
+    const opened = bundle?.run.run_id === job.run_id && !dirty ? true : await openRun(job.run_id);
+    if (opened) { setMode(next); setTaskExpanded(false); setOpeningError(""); }
+    else setOpeningError("暂时无法读取结果，请重试。");
+  }
+  async function taskInput() {
+    if (!job) return;
+    if (dirty && !savedMatches) { notify("请先保存或撤销当前草稿，再恢复任务输入。"); return; }
+    try {
+      if (job.confirmed_scene_revision) openVersion((await api(`/api/workbench/scene/confirmed/${job.confirmed_scene_revision}`)).building);
+      else {
+        const d = await api(`/api/workbench/runs/${job.run_id}`);
+        addDraft(d.scene); setMode("building");
+      }
+      openRight(); setTaskExpanded(false);
+    } catch (e: any) { setError("无法恢复任务输入：" + e.message); }
+  }
+  async function loadHeat() {
+    if (dirty) {
+      notify("草稿还没有计算结果，不能加载旧布局热力图。");
+      return;
+    }
+    if (heat) {
+      setHeat(false);
+      return;
+    }
+    setHeat(true);
+  }
+  async function importFile(e: any) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (busy) { notify("当前操作尚未结束，请稍后导入场景。"); return; }
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    setBusy("import");
+    try {
+      if (f.size > 2 * 1024 * 1024)
+        throw new Error("JSON 场景须不超过 2 MiB。");
+      const data = JSON.parse(await f.text());
+      const result = await api("/api/workbench/scene/validate", {
+        scene: data,
+      });
+      addDraft(result.scene);
+      zoneTemplates.current = result.scene.floors.map((f) =>
+        structuredClone(f.crowd.zones),
+      );
+      setCount0(String(initialCount(result.scene.floors[0])));
+      setCount1(String(initialCount(result.scene.floors[1])));
+      setHorizon(String(result.scene.floors[0].params.T));
+      setImportName(f.name);
+      setWidth(String(result.scene.stair.width_m));
+      notify("导入校验通过，已打开为新的布局草稿。");
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  function switchMode(next: string) {
+    if (pendingParameters && next !== mode) {
+      notify("请先检查并应用右侧数值，或点击“放弃本次输入”。");
+      return;
+    }
+    if (next === "compare" && dirty) {
+      notify("当前有未计算的草稿。请撤销草稿或完成计算后，再比较对应结果。");
+      return;
+    }
+    if (next === "compare" || mode === "compare") setHeat(false);
+    setMode(next);
+    if (next === "building") setPlaying(false);
+  }
+  function switchKey(next: string) {
+    if (busy) return;
+    if (pendingParameters) { notify("请先应用或放弃右侧尚未应用的数值。"); return; }
+    if (dirty) {
+      notify("请先保存草稿或撤销改动，再切换结果。");
+      return;
+    }
+    setKey(next);
+    restoreInputs(bundle.views[next].native);
+    setPlaying(false);
+    setTime((t) => Math.min(t, bundle.views[next].stats.horizon));
+    setHeat(false);
+    const url = new URL(location.href);
+    if (next === "baseline") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
+    history.replaceState(null, "", url.search);
+  }
+  const sceneProps = {
+    time,
+    floor,
+    selected,
+    onSelect: selectedObject,
+    dimension,
+    exploded,
+    cutaway,
+    heat,
+    grid,
+    people: people && !dirty,
+    onPose: sync ? setPose : undefined,
+    pose: sync ? pose : undefined,
+    reset,
+    labels,
+    legend: materialKey,
+    focus,
+    editing: mode === "building",
+  };
+  const filtered = allObjects.filter(
+    (o) =>
+      !search ||
+      `${o.name} ${o.source.id || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+  );
+
+  return (
+    <div
+      className={
+        "app " +
+        (!leftOpen ? "left-closed " : "") +
+        (!rightOpen ? "right-closed" : "")
+      }
+    >
+      <header className="project-bar">
+        <button
+          className="wordmark"
+          onClick={() => setProjects(true)}
+          aria-label="打开项目"
+        >
+          <span className="logo-mark">
+            <i />
+            <i />
+            <i />
+          </span>
+          <b>流构</b>
+          <span>ArchFlow</span>
+        </button>
+        <span className="project-separator" />
+        <button className="project-name" onClick={() => setProjects(true)}>
+          中庭商场 <ChevronDown size={13} />
+        </button>
+        <span className="project-path">双层疏散研究</span>
+        <span className={"save-state " + (dirty ? "draft" : "")}>
+          <i />
+          {dirty
+            ? savedMatches
+              ? `已保存 V${saved.meta.revision} · 待计算`
+              : "布局草稿"
+            : savedMatches
+              ? `已另存 V${saved.meta.revision}`
+              : "已归档结果"}
+        </span>
+        <div className="project-actions">
+          <IconButton
+            title="撤销修改"
+            disabled={!undo.length || !!busy || pendingParameters}
+            onClick={undoDraft}
+          >
+            <RotateCcw size={16} />
+          </IconButton>
+          <IconButton
+            title="重做修改"
+            disabled={!redo.length || !!busy || pendingParameters}
+            onClick={redoDraft}
+          >
+            <Redo2 size={16} />
+          </IconButton>
+          <span className="bar-divider" />
+          <button className="quiet" onClick={save} disabled={!bundle || !!busy || pendingParameters}>
+            <Save size={15} />
+            保存场景
+          </button>
+          <button
+            className="run-button"
+            onClick={prepareRun}
+            disabled={!bundle || loading || !!busy || pendingParameters}
+          >
+            {busy === "run" ? (
+              <LoaderCircle size={15} className="spin" />
+            ) : (
+              <Play size={14} fill="currentColor" />
+            )}
+            {busy === "run" ? "正在计算" : "运行仿真"}
+          </button>
+        </div>
+      </header>
+      <nav className="mode-bar" aria-label="工作模式">
+        <div className="mode-start">
+          <Workflow size={16} />
+          <span>工作台</span>
+        </div>
+        {modes.map(([id, label]) => (
+          <button
+            key={id}
+            className={mode === id ? "selected" : ""}
+            onClick={() => switchMode(id)}
+            aria-current={mode === id ? "page" : undefined}
+          >
+            {label}
+          </button>
+        ))}
+        <div className="mode-end">
+          <a href="http://127.0.0.1:8770/" target="_blank" rel="noopener">
+            原工作台
+            <ArrowUpRight size={12} />
+          </a>
+          <button onClick={() => setHelp(true)}>
+            <Info size={15} />
+            使用帮助
+          </button>
+        </div>
+      </nav>
+      {error && (
+        <div className="error-banner" role="alert">
+          <Info size={16} />
+          <span>{error}</span>
+          <button onClick={() => setError("")} aria-label="关闭错误">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      <div className="main-layout">
+        <aside className="object-panel" aria-label="对象管理器">
+          <div className="panel-title">
+            <b>项目结构</b>
+            <IconButton title="收起对象面板" onClick={() => setLeftOpen(false)}>
+              <ChevronsLeft size={15} />
+            </IconButton>
+          </div>
+          <div className="object-search">
+            <Search size={14} />
+            <input
+              placeholder="查找对象"
+              aria-label="查找对象"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <kbd>⌕</kbd>
+          </div>
+          <div className="tree-project">
+            <Box size={17} />
+            <b>中庭商场</b>
+            <span>2 层</span>
+          </div>
+          <div className="tree-scroll">
+            {bundle && (
+              <>
+                <div className="tree-section" style={{ marginTop: 0 }}>
+                  垂直交通
+                </div>
+                <button
+                  className={
+                    "connector-row " + (selected === "stair" ? "active" : "")
+                  }
+                  onClick={() => selectedObject("stair")}
+                >
+                  <Spline size={15} />
+                  <span>连接楼梯</span>
+                  <small>ST-01</small>
+                </button>
+              </>
+            )}
+            {bundle &&
+              [0, 1].map((fi) => (
+                <div className="tree-floor" key={fi}>
+                  <button
+                    className="floor-header"
+                    onClick={() =>
+                      setExpanded((a) =>
+                        a.includes(fi) ? a.filter((i) => i !== fi) : [...a, fi],
+                      )
+                    }
+                  >
+                    {expanded.includes(fi) ? (
+                      <ChevronDown size={13} />
+                    ) : (
+                      <ChevronRight size={13} />
+                    )}
+                    <Layers size={15} />
+                    <b>L{fi + 1}</b>
+                    <span>{fi ? "二层空间" : "一层空间"}</span>
+                    <span className="tree-count">
+                      {filtered.filter((o) => o.floor === fi).length}
+                    </span>
+                  </button>
+                  {expanded.includes(fi) && (
+                    <div className="tree-items">
+                      {filtered
+                        .filter(
+                          (o) =>
+                            o.floor === fi &&
+                            o.kind !== "wall" &&
+                            o.kind !== "crowd" &&
+                            o.kind !== "obstacle",
+                        )
+                        .map((o) => (
+                          <button
+                            key={o.id}
+                            className={selected === o.id ? "active" : ""}
+                            onClick={() => selectedObject(o.id)}
+                          >
+                            {o.kind === "exit" ? (
+                              <DoorOpen size={14} />
+                            ) : o.kind === "crowd" ? (
+                              <Users size={14} />
+                            ) : o.kind === "floor" ? (
+                              <Square size={14} />
+                            ) : (
+                              <Box size={14} />
+                            )}
+                            <span>{o.name}</span>
+                            <small>{o.source.id}</small>
+                          </button>
+                        ))}
+                      {filtered.some(
+                        (o) => o.floor === fi && o.kind === "crowd",
+                      ) && (
+                        <details className="structure-group">
+                          <summary>
+                            人群区域{" "}
+                            <small>
+                              {
+                                filtered.filter(
+                                  (o) => o.floor === fi && o.kind === "crowd",
+                                ).length
+                              }
+                            </small>
+                          </summary>
+                          {filtered
+                            .filter((o) => o.floor === fi && o.kind === "crowd")
+                            .map((o) => (
+                              <button
+                                key={o.id}
+                                className={selected === o.id ? "active" : ""}
+                                onClick={() => selectedObject(o.id)}
+                              >
+                                <Users size={13} />
+                                <span>{o.name}</span>
+                                <small>{o.source.count} 人</small>
+                              </button>
+                            ))}
+                        </details>
+                      )}
+                      {filtered.some(
+                        (o) =>
+                          o.floor === fi &&
+                          ["wall", "obstacle"].includes(o.kind),
+                      ) && (
+                        <details className="structure-group">
+                          <summary>
+                            墙体与障碍{" "}
+                            <small>
+                              {
+                                filtered.filter(
+                                  (o) =>
+                                    o.floor === fi &&
+                                    ["wall", "obstacle"].includes(o.kind),
+                                ).length
+                              }
+                            </small>
+                          </summary>
+                          {filtered
+                            .filter(
+                              (o) =>
+                                o.floor === fi &&
+                                ["wall", "obstacle"].includes(o.kind),
+                            )
+                            .map((o) => (
+                              <button
+                                key={o.id}
+                                className={selected === o.id ? "active" : ""}
+                                onClick={() => selectedObject(o.id)}
+                              >
+                                <Square size={13} />
+                                <span>{o.name}</span>
+                              </button>
+                            ))}
+                        </details>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            {bundle && (
+              <>
+                <div className="tree-section layer-heading">显示图层</div>
+                <label className="layer-row">
+                  <input
+                    type="checkbox"
+                    checked={people}
+                    onChange={(e) => setPeople(e.target.checked)}
+                    disabled={dirty}
+                  />
+                  <Users size={14} />
+                  人群位置
+                  <span className="layer-dot people-dot" />
+                </label>
+                <label className="layer-row">
+                  <input
+                    type="checkbox"
+                    checked={heat}
+                    onChange={loadHeat}
+                    disabled={dirty}
+                  />
+                  <Grip size={14} />
+                  密度图层
+                  <span className="layer-dot heat-dot" />
+                </label>
+                <label className="layer-row">
+                  <input
+                    type="checkbox"
+                    checked={grid}
+                    onChange={(e) => setGrid(e.target.checked)}
+                  />
+                  <Map size={14} />
+                  参考网格 <span className="layer-note">2 m</span>
+                </label>
+              </>
+            )}
+          </div>
+          <div className="tree-footer">
+            <span className="model-source">
+              <i />
+              STDDN / ONNX
+            </span>
+            <button onClick={() => setSource(true)}>
+              数据与版本
+              <ArrowUpRight size={13} />
+            </button>
+            <span>合成商场研究场景</span>
+          </div>
+        </aside>
+        <main className="workspace-center">
+          <div className="viewport-heading">
+            <div>
+              <span className="section-eyebrow">
+                {comparing ? "方案比较" : dirty ? "建筑草稿" : "建筑仿真"}
+              </span>
+              <h1>
+                {comparing
+                  ? "并排看清每一处变化"
+                  : dirty
+                    ? "修改布局，验证新的方案"
+                    : "中庭商场"}
+                <span>
+                  {comparing ? "A / B" : dirty ? "未计算" : "L1 + L2"}
+                </span>
+              </h1>
+            </div>
+            <div className="view-heading-actions">
+              {!leftOpen && (
+                <IconButton title="打开对象面板" onClick={openLeft}>
+                  <ChevronsRight size={16} />
+                </IconButton>
+              )}
+              {!rightOpen && (
+                <IconButton title="打开属性面板" onClick={openRight}>
+                  <SlidersHorizontal size={16} />
+                </IconButton>
+              )}
+              <button
+                className="saved-indicator"
+                onClick={() => setProjects(true)}
+              >
+                <Clock3 size={13} />
+                {dirty ? "与旧结果独立" : "查看运行记录"}
+              </button>
+            </div>
+          </div>
+          {bundle && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current.native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} onHistory={() => setProjects(true)} />}
+          <div className="canvas-toolbar">
+            <div className="segmented" aria-label="视图类型">
+              <button
+                className={dimension === "3d" ? "active" : ""}
+                onClick={() => setDimension("3d")}
+              >
+                <Box size={14} />
+                3D
+              </button>
+              <button
+                className={dimension === "2d" ? "active" : ""}
+                onClick={() => {
+                  setDimension("2d");
+                  if (floor === -1) setFloor(0);
+                }}
+              >
+                <Map size={14} />
+                2D
+              </button>
+            </div>
+            <span className="tool-divider" />
+            <div className="floor-choice">
+              <Layers size={14} />
+              <select
+                aria-label="查看楼层"
+                value={floor}
+                onChange={(e) => setFloor(Number(e.target.value))}
+              >
+                <option value={-1}>全部楼层</option>
+                <option value={0}>L1 · 一层</option>
+                <option value={1}>L2 · 二层</option>
+              </select>
+            </div>
+            <span className="tool-divider" />
+            <button
+              className={exploded ? "tool-active" : ""}
+              title="展开楼层"
+              onClick={() => setExploded((v) => !v)}
+              disabled={dimension === "2d" || floor !== -1}
+            >
+              <Layers size={14} />
+              展开楼层
+            </button>
+            <button
+              className={cutaway ? "tool-active" : ""}
+              title="剖切视图"
+              onClick={() => setCutaway((v) => !v)}
+            >
+              <Eye size={14} />
+              剖切视图
+            </button>
+            <div className="toolbar-end">
+              <IconButton
+                title="构件标签"
+                active={labels}
+                onClick={() => setLabels((v) => !v)}
+              >
+                <Tags size={15} />
+              </IconButton>
+              <IconButton
+                title="构件配色图例"
+                active={materialKey}
+                onClick={() => setMaterialKey((v) => !v)}
+              >
+                <Palette size={15} />
+              </IconButton>
+              <IconButton
+                title="定位所选构件"
+                onClick={() => {
+                  if (object?.floor === 1 && floor === -1) setFloor(1);
+                  else if (object && object.floor < 2 && floor !== -1)
+                    setFloor(object.floor);
+                  setFocus((v) => v + 1);
+                }}
+              >
+                <Focus size={15} />
+              </IconButton>
+              {comparing && (
+                <label className="sync-control">
+                  <input
+                    type="checkbox"
+                    checked={sync}
+                    onChange={(e) => setSync(e.target.checked)}
+                  />
+                  同步视图
+                </label>
+              )}
+              <IconButton
+                title="适应全场"
+                onClick={() => setReset((r) => r + 1)}
+              >
+                <Maximize2 size={15} />
+              </IconButton>
+            </div>
+          </div>
+          <section
+            className={"viewports " + (comparing ? "comparison" : "")}
+            aria-label="建筑工作区"
+          >
+            {materialKey && (
+              <div
+                className="material-legend"
+                role="note"
+                aria-label="构件配色图例"
+              >
+                <header>
+                  <b>{heat ? "分析视图" : "构件辨识"}</b>
+                  <button
+                    aria-label="关闭配色图例"
+                    onClick={() => setMaterialKey(false)}
+                  >
+                    <X size={12} />
+                  </button>
+                </header>
+                {heat ? (
+                  <p>建筑配色已减弱。彩色图层表示密度，请看独立的数值图例。</p>
+                ) : (
+                  <div>
+                    {materialLegend.map((item) => (
+                      <span key={item.label}>
+                        <i
+                          style={{
+                            background:
+                              "#" + item.color.toString(16).padStart(6, "0"),
+                          }}
+                        />
+                        {item.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <small>材质仅帮助识别构件</small>
+              </div>
+            )}
+            {loading ? (
+              <div className="viewport-message">
+                <LoaderCircle className="spin" size={27} />
+                <h2>正在读取真实场景与轨迹</h2>
+                <p>加载建筑、人员身份和退出事件</p>
+              </div>
+            ) : (
+              mainView && (
+                <>
+                  <div className="viewport-cell">
+                    <div className="viewport-label">
+                      <i className="series-a" />
+                      <strong>
+                        {comparing
+                          ? "A · 原方案"
+                          : dirty
+                            ? "布局草稿"
+                            : key === "baseline"
+                              ? "原方案"
+                              : `方案 ${key}`}
+                      </strong>
+                      <span>{native.stair.width_m.toFixed(2)} m 楼梯</span>
+                    </div>
+                    <SceneView
+                      {...sceneProps}
+                      view={mainView}
+                      native={comparing ? bundle.native : native}
+                      label="A"
+                    />
+                    <div className="viewport-caption">
+                      {dimension === "3d" ? "轴测视图" : "正交平面"}
+                      <span>·</span>
+                      {floor === -1 ? "全部楼层" : `L${floor + 1}`}
+                      {exploded && floor === -1 && (
+                        <>
+                          <span>·</span>展示间距 +5 m
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {comparing && candidateView && (
+                    <div className="viewport-cell">
+                      <div className="viewport-label">
+                        <i className="series-b" />
+                        <strong>B · {candidate}</strong>
+                        <span>
+                          {candidateView.native.stair.width_m.toFixed(2)} m 楼梯
+                        </span>
+                      </div>
+                      <SceneView
+                        {...sceneProps}
+                        view={candidateView}
+                        native={candidateView.native}
+                        pose={sync ? pose : undefined}
+                        onPose={sync ? setPose : undefined}
+                        label="B"
+                      />
+                      <div className="viewport-caption">
+                        {comparable
+                          ? "同条件 · 同时刻"
+                          : "条件不同，不能直接比较"}
+                        <span>·</span>
+                        {format(time)} s
+                      </div>
+                    </div>
+                  )}
+                  <div className="canvas-tools">
+                    <IconButton title="选择对象" active>
+                      <MousePointer2 size={17} />
+                    </IconButton>
+                    <IconButton
+                      title="旋转与平移：拖动画面，右键平移"
+                      onClick={() =>
+                        notify(
+                          "拖动旋转，右键拖动平移，滚轮缩放；二维模式仅平移和缩放。",
+                        )
+                      }
+                    >
+                      <Move3d size={18} />
+                    </IconButton>
+                    <span />
+                    <IconButton
+                      title="重置视角"
+                      onClick={() => setReset((r) => r + 1)}
+                    >
+                      <RotateCcw size={17} />
+                    </IconButton>
+                  </div>
+                  <div className="orientation">
+                    <span>N</span>
+                    <svg width="46" height="46" viewBox="0 0 46 46">
+                      <path
+                        d="M23 8v27M23 35l15-8M23 35L8 27"
+                        stroke="#8a9aa6"
+                        fill="none"
+                      />
+                      <circle cx="23" cy="8" r="2" fill="#315cdd" />
+                      <circle cx="38" cy="27" r="2" fill="#89969b" />
+                    </svg>
+                  </div>
+                  {heat && (
+                    <div className="heat-legend">
+                      <span>密度 · 人/m²</span>
+                      <i
+                        style={{
+                          background: `linear-gradient(90deg,${densityStops.join(",")})`,
+                        }}
+                      />
+                      <div>
+                        <b>0 · 不着色</b>
+                        <b>6+</b>
+                      </div>
+                      <small>格内计数 · 统一量尺</small>
+                    </div>
+                  )}
+                </>
+              )
+            )}
+          </section>
+          <div className="scene-status">
+            <span>
+              <span className="status-dot" />
+              {dirty
+                ? "草稿视图 · 旧结果未套用"
+                : loading
+                  ? "加载中"
+                  : `已记录 ${current?.stats.initial || 0} 名人员 · 位置按保存帧显示`}
+            </span>
+            <button onClick={() => setSource(true)}>
+              <Info size={12} />
+              场景来源与显示说明
+            </button>
+          </div>
+          <section
+            className={"timeline-panel " + (dirty ? "disabled" : "")}
+            aria-label="回放时间轴"
+          >
+            <div className="timeline-top">
+              <div className="playback-buttons">
+                <IconButton
+                  title="回到开始"
+                  onClick={() => {
+                    setTime(0);
+                    setPlaying(false);
+                  }}
+                  disabled={dirty}
+                >
+                  <SkipBack size={16} />
+                </IconButton>
+                <button
+                  className="play-button"
+                  aria-label={playing ? "暂停回放" : "播放回放"}
+                  onClick={() => {
+                    if (time >= maxTime) setTime(0);
+                    setPlaying((v) => !v);
+                  }}
+                  disabled={dirty}
+                >
+                  {playing ? (
+                    <Pause size={16} fill="currentColor" />
+                  ) : (
+                    <Play size={16} fill="currentColor" />
+                  )}
+                </button>
+                <IconButton
+                  title="下一记录帧"
+                  disabled={dirty}
+                  onClick={() => {
+                    setPlaying(false);
+                    const next = current.trajectory.frames.find(
+                      (f) => f.time_s > time + 1e-8,
+                    );
+                    if (next) setTime(next.time_s);
+                  }}
+                >
+                  <SkipForward size={16} />
+                </IconButton>
+              </div>
+              <span className="time-readout">
+                <b data-testid="current-time">{dirty ? "—" : format(time)}</b>
+                <small>
+                  / {number(dirty ? native.floors[0].params.T : maxTime)} s
+                </small>
+              </span>
+              <input
+                aria-label="回放时刻"
+                type="range"
+                min={0}
+                max={maxTime}
+                step={0.08}
+                value={dirty ? 0 : time}
+                disabled={dirty}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setTime(Number(e.target.value));
+                }}
+              />
+              <select
+                aria-label="播放速度"
+                value={speed}
+                onChange={(e) => setSpeed(Number(e.target.value))}
+              >
+                {[0.25, 0.5, 1, 2, 4].map((v) => (
+                  <option key={v} value={v}>
+                    {v}×
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="chart-heading">
+              <span>累计离场人数</span>
+              <div>
+                <span>
+                  <i className="series-a" />
+                  {comparing ? "A · 原方案" : "当前方案"}
+                </span>
+                {comparing && (
+                  <span>
+                    <i className="series-b" />B · 修改方案
+                  </span>
+                )}
+                <small>点击曲线定位时刻</small>
+              </div>
+            </div>
+            {!dirty && current ? (
+              <Curve
+                views={
+                  comparing
+                    ? [
+                        bundle.views.baseline,
+                        ...(candidateView ? [candidateView] : []),
+                      ]
+                    : [current]
+                }
+                time={time}
+                onTime={(t) => {
+                  setTime(t);
+                  setPlaying(false);
+                }}
+              />
+            ) : (
+              <div className="draft-timeline">
+                <Clock3 size={17} />
+                此布局还没有计算结果。校验并运行后，将显示对应回放和曲线。
+              </div>
+            )}
+          </section>
+        </main>
+        <aside className="properties" aria-label="属性与分析">
+          <div className="panel-title">
+            <b>
+              {comparing
+                ? "方案差异"
+                : mode === "scenario"
+                  ? "人群与场景"
+                  : mode === "building"
+                    ? "对象属性"
+                    : mode === "analysis"
+                      ? "空间分析"
+                      : "仿真结果"}
+            </b>
+            <IconButton
+              title="收起属性面板"
+              onClick={() => setRightOpen(false)}
+            >
+              <PanelRightClose size={15} />
+            </IconButton>
+          </div>
+          <div className="properties-scroll">
+            {bundle && (
+              <>
+                {mode === "building" || mode === "scenario" ? (
+                  <>
+                    <div className="property-object">
+                      <span className="object-symbol">
+                        {mode === "scenario" ? (
+                          <Users size={21} />
+                        ) : (
+                          <Spline size={21} />
+                        )}
+                      </span>
+                      <div>
+                        <h2>
+                          {mode === "scenario"
+                            ? "固定人群离场"
+                            : object?.name || "连接楼梯"}
+                        </h2>
+                        <span>
+                          {mode === "scenario"
+                            ? "两层人员从一楼出口离场"
+                            : `${kindLabels[object?.kind] || "对象"} · ${object?.source.id || "ST-01"}`}
+                        </span>
+                      </div>
+                    </div>
+                    {mode === "scenario" ? (
+                      <>
+                        <div className="property-section">
+                          <h3>初始人群</h3>
+                          <label className="property-field">
+                            L1 · 一层人数
+                            <div>
+                              <input
+                                aria-label="一层初始人数"
+                                type="number"
+                                min="0"
+                                max="500"
+                                value={count0}
+                                onChange={(e) => setCount0(e.target.value)}
+                              />
+                              <span>人</span>
+                            </div>
+                          </label>
+                          <label className="property-field">
+                            L2 · 二层人数
+                            <div>
+                              <input
+                                aria-label="二层初始人数"
+                                type="number"
+                                min="0"
+                                max="500"
+                                value={count1}
+                                onChange={(e) => setCount1(e.target.value)}
+                              />
+                              <span>人</span>
+                            </div>
+                          </label>
+                          <label className="property-field">
+                            观察时长
+                            <div>
+                              <input
+                                aria-label="观察时长"
+                                type="number"
+                                value={horizon}
+                                onChange={(e) => setHorizon(e.target.value)}
+                              />
+                              <span>s</span>
+                            </div>
+                          </label>
+                          <button
+                            className="outlined full"
+                            onClick={editScenario}
+                              disabled={!!busy}
+                          >
+                            应用到场景草稿
+                          </button>
+                          <p className="property-note">
+                            人数按现有人群区域比例分配。初始时刻同时入场，不添加持续人流。
+                          </p>
+                        </div>
+                        <div className="property-section">
+                          <h3>场景任务</h3>
+                          <div className="task-kind">
+                            <DoorOpen size={17} />
+                            <div>
+                              集中离场<span>从二层经楼梯到一层出口</span>
+                            </div>
+                            <Check size={14} />
+                          </div>
+                          <a
+                            className="inline-link"
+                            href="http://127.0.0.1:8770/"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            在原工作台使用持续人流
+                            <ArrowUpRight size={12} />
+                          </a>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="property-section">
+                          <h3>构件信息</h3>
+                          <dl>
+                            <dt>所在楼层</dt>
+                            <dd>
+                              {object?.floor === 2
+                                ? "L1 → L2"
+                                : `L${(object?.floor || 0) + 1}`}
+                            </dd>
+                            <dt>对象类型</dt>
+                            <dd>{kindLabels[object?.kind]}</dd>
+                            {selected === "stair" ? (
+                              <>
+                                <dt>原方案设计宽度</dt>
+                                <dd>
+                                  {bundle.native.stair.width_m.toFixed(2)} m
+                                </dd>
+                                <dt>当前设计宽度</dt>
+                                <dd>{native.stair.width_m.toFixed(2)} m</dd>
+                                <dt>计算边界宽度</dt>
+                                <dd>
+                                  {dirty
+                                    ? "待重新计算"
+                                    : `${(current.scene.building.stair.right_m - current.scene.building.stair.left_m).toFixed(2)} m`}
+                                </dd>
+                              </>
+                            ) : (
+                              <>
+                                <dt>对象编号</dt>
+                                <dd>{object?.source.id || "—"}</dd>
+                                <dt>数据来源</dt>
+                                <dd>{dirty ? "当前布局草稿" : "原场景几何"}</dd>
+                              </>
+                            )}
+                          </dl>
+                        </div>
+                        {selected === "stair" ? (
+                          <div className="property-section">
+                            <h3>
+                              修改设计宽度 <span>1–4 m</span>
+                            </h3>
+                            <label className="dimension-input">
+                              <input
+                                aria-label="楼梯设计宽度"
+                                type="number"
+                                min="1"
+                                max="4"
+                                step="0.1"
+                                value={width}
+                                onChange={(e) => setWidth(e.target.value)}
+                              />
+                              <span>m</span>
+                            </label>
+                            <input
+                              className="width-range"
+                              aria-label="楼梯宽度滑块"
+                              type="range"
+                              min="1"
+                              max="4"
+                              step=".1"
+                              value={Number(width) || 2}
+                              onChange={(e) => setWidth(e.target.value)}
+                            />
+                            <div className="range-labels">
+                              <span>1 m</span>
+                              <span>4 m</span>
+                            </div>
+                            <button
+                              className="outlined full"
+                              onClick={editWidth}
+                              disabled={!!busy}
+                            >
+                              <Copy size={14} />
+                              应用为布局草稿
+                            </button>
+                            <p className="property-note">
+                              修改保留原方案。设计宽度与离散计算边界分开显示，效果需重新计算。
+                            </p>
+                          </div>
+                        ) : (
+                          <ObjectParameters
+                            key={JSON.stringify([selected, object?.source, native.floors[object?.floor]?.variable_parameters])}
+                            native={native}
+                            object={object}
+                            disabled={!!busy}
+                            onApply={applyComponent}
+                            onPending={setPendingParameters}
+                          />
+                        )}
+                      </>
+                    )}
+                    <div className="property-section">
+                      <h3>运行前检查</h3>
+                      <p className="property-note">
+                        真实校验包括几何、楼层连接、人群与可达性。尚未校验时不会预先显示通过。
+                      </p>
+                      <button
+                        className="outlined full"
+                        onClick={validate}
+                        disabled={!!busy || pendingParameters}
+                      >
+                        <Check size={14} />
+                        校验当前场景
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="result-context">
+                      <span className="tag">
+                        {dirty ? "未计算" : "真实归档"}
+                      </span>
+                      <span>
+                        {comparing
+                          ? "同条件比较"
+                          : key === "baseline"
+                            ? "原方案 A"
+                            : `方案 ${key}`}
+                      </span>
+                      <small>
+                        {dirty
+                          ? "请运行新的布局"
+                          : `${current.stats.initial} 人 · ${number(current.stats.horizon)} s`}
+                      </small>
+                    </div>
+                    {dirty ? (
+                      <div className="no-results">
+                        <Clock3 size={25} />
+                        <h3>布局已经修改</h3>
+                        <p>
+                          旧结果属于修改前的版本。请运行当前草稿，查看它自己的表现。
+                        </p>
+                        <button
+                          className="outlined full"
+                          onClick={() => setMode("building")}
+                        >
+                          返回建筑属性
+                        </button>
+                      </div>
+                    ) : comparing ? (
+                      <>
+                        <div className="candidate-select">
+                          <label htmlFor="candidate-select">修改方案</label>
+                          <select
+                            id="candidate-select"
+                            value={candidate}
+                            onChange={(e) => {
+                              setCandidate(e.target.value);
+                              setHeat(false);
+                            }}
+                          >
+                            {(bundle.run.comparison?.candidates || []).map(
+                              (c) => (
+                                <option
+                                  key={c.candidate_id}
+                                  value={c.candidate_id}
+                                >
+                                  {c.candidate_id} ·{" "}
+                                  {statusLabels[c.status] || c.status}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </div>
+                        {candidateView && comparable ? (
+                          <>
+                            <div className="comparison-summary">
+                              <h2>
+                                {candidateView.stats.complete != null &&
+                                bundle.views.baseline.stats.complete != null &&
+                                candidateView.stats.t90 != null &&
+                                bundle.views.baseline.stats.t90 != null &&
+                                candidateView.stats.complete >
+                                  bundle.views.baseline.stats.complete &&
+                                candidateView.stats.t90 <
+                                  bundle.views.baseline.stats.t90
+                                  ? "多数人略早离开，末段更晚。"
+                                  : "查看各项指标的变化"}
+                              </h2>
+                              <p>各项指标分别比较，不用单个总分概括。</p>
+                            </div>
+                            <div className="delta-list">
+                              {[
+                                ["全部离场", "complete"],
+                                ["90% 离场", "t90"],
+                                ["95% 离场", "t95"],
+                              ].map(([label, k]) => {
+                                const a = bundle.views.baseline.stats[k],
+                                  b = candidateView.stats[k],
+                                  delta = a != null && b != null ? b - a : null;
+                                return (
+                                  <div key={k}>
+                                    <span>{label}</span>
+                                    <small>
+                                      {format(a)} → {format(b)} s
+                                    </small>
+                                    <b
+                                      className={
+                                        delta == null
+                                          ? ""
+                                          : delta > 0
+                                            ? "slower"
+                                            : "faster"
+                                      }
+                                    >
+                                      {delta == null
+                                        ? "未完成"
+                                        : `${delta > 0 ? "+" : ""}${delta.toFixed(2)} s`}
+                                    </b>
+                                  </div>
+                                );
+                              })}
+                              <div>
+                                <span>最终剩余</span>
+                                <small>
+                                  {bundle.views.baseline.stats.remaining} →{" "}
+                                  {candidateView.stats.remaining} 人
+                                </small>
+                                <b>均有记录</b>
+                              </div>
+                            </div>
+                            <div className="tradeoff">
+                              <Info size={15} />
+                              <p>
+                                请结合各项指标与修改量判断取舍。单次计算不等于现实建筑符合规范。
+                              </p>
+                            </div>
+                            <DecisionPanel key={`${bundle.run.run_id}:${candidate}:${decision?.recorded_at || ""}`} bundle={bundle} candidate={candidate} decision={decision} error={decisionError} disabled={!!busy} onRecord={recordDecision} onExport={(value) => download("ArchFlow-方案比较.json", value)} />
+                          </>
+                        ) : (
+                          <div className="no-results">
+                            <Clock3 size={23} />
+                            <h3>
+                              {candidateView
+                                ? "比较条件不一致"
+                                : "这个方案没有计算结果"}
+                            </h3>
+                            <p>
+                              {candidateView
+                                ? "请核对初始人员、模型、时间范围和运行设置。"
+                                : statusLabels[
+                                    bundle.run.comparison?.candidates.find(
+                                      (c) => c.candidate_id === candidate,
+                                    )?.status
+                                  ] + "。不会将未运行指标显示为零。"}
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="primary-metric">
+                          <Metric
+                            label="全部离场时间"
+                            value={format(current.stats.complete)}
+                            unit={current.stats.complete != null ? "s" : ""}
+                            sub="取自最后一次真实退出事件"
+                          />
+                        </div>
+                        <div className="secondary-metrics">
+                          <Metric
+                            label="90% 离场时间"
+                            value={format(current.stats.t90)}
+                            unit={current.stats.t90 != null ? "s" : ""}
+                          />
+                          <Metric
+                            label="最终剩余"
+                            value={current.stats.remaining}
+                            unit="人"
+                          />
+                        </div>
+                        <div className="property-section">
+                          <h3>
+                            当前时刻 <span>{format(time)} s</span>
+                          </h3>
+                          <dl>
+                            <dt>场内人数</dt>
+                            <dd data-testid="present-count">
+                              {counts.present} 人
+                            </dd>
+                            <dt>一层 / 二层 / 楼梯</dt>
+                            <dd>{counts.split.join(" / ")}</dd>
+                            <dt>累计离场</dt>
+                            <dd>{counts.exited} 人</dd>
+                          </dl>
+                          <div className="progress-track">
+                            <i
+                              style={{
+                                width: `${(counts.exited / current.stats.initial) * 100 || 0}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="progress-caption">
+                            {(
+                              (counts.exited / current.stats.initial) * 100 || 0
+                            ).toFixed(0)}
+                            % 已离场 <span>共 {current.stats.initial} 人</span>
+                          </p>
+                        </div>
+                        {mode === "analysis" ? (
+                          <div className="property-section">
+                            <h3>空间测量</h3>
+                            <button
+                              className={
+                                "outlined full " + (heat ? "chosen" : "")
+                              }
+                              onClick={loadHeat}
+                            >
+                              <Grip size={14} />{" "}
+                              {heat ? "关闭密度图" : "显示密度图"}
+                            </button>
+                            <dl>
+                              <dt>方法</dt>
+                              <dd>格内人数 / 单元面积</dd>
+                              <dt>分辨率</dt>
+                              <dd>{current.scene.grid.dx} m</dd>
+                              <dt>显示色阶</dt>
+                              <dd>0–6+ 人/m²</dd>
+                              <dt>保存的指标门槛</dt>
+                              <dd>{current.analysis.threshold?.value} 人/m²</dd>
+                            </dl>
+                            <p className="property-note">
+                              门槛是研究设置，色阶不代表安全等级；显示图层按保存帧位置聚合，不修改原始指标。
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="property-section">
+                            <h3>选中构件</h3>
+                            <button
+                              className="selected-object-row"
+                              onClick={() => setMode("building")}
+                            >
+                              <Spline size={17} />
+                              <div>
+                                {object?.name}
+                                <span>
+                                  {object?.source.id || "ST-01"} ·{" "}
+                                  {kindLabels[object?.kind]}
+                                </span>
+                              </div>
+                              <ChevronRight size={14} />
+                            </button>
+                          </div>
+                        )}
+                        <div className="property-section">
+                          <h3>结果视图</h3>
+                          <select
+                            className="full-select"
+                            aria-label="结果方案"
+                            value={key}
+                            onChange={(e) => switchKey(e.target.value)}
+                          >
+                            {bundle.run.views.map((k) => (
+                              <option key={k} value={k}>
+                                {k === "baseline"
+                                  ? "原方案 A"
+                                  : `修改方案 ${k}`}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            className="text-action"
+                            onClick={() => switchMode("compare")}
+                          >
+                            <GitCompareArrows size={14} />
+                            进入方案比较
+                            <ArrowUpRight size={12} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+                <div className="property-source">
+                  <span>计算来源</span>
+                  <b>
+                    {dirty ? (
+                      "尚未产生新结果"
+                    ) : (
+                      <>
+                        STDDN <span>· 已保存产物</span>
+                      </>
+                    )}
+                  </b>
+                  <button onClick={() => setSource(true)}>
+                    {dirty
+                      ? "查看原归档的运行与模型"
+                      : "查看运行、模型与输入版本"}
+                    <ArrowUpRight size={12} />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+      <footer className="app-status">
+        <span>
+          <i />
+          本地工作区 <span className="status-sep">/</span>{" "}
+          {job
+            ? `任务 ${statusLabels[job.status] || job.status}`
+            : "计算与播放独立"}
+        </span>
+        <span>
+          {importName || "单位：米 · 秒 · 人"}
+          <span className="status-sep">/</span>ArchFlow Studio <b>0.1</b>
+        </span>
+      </footer>
+      {toast && (
+        <div className="toast" role="status">
+          <Check size={16} />
+          {toast}
+          <button onClick={() => setToast("")} aria-label="关闭提示">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} />}
+      {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
+      {runSetup && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} />}
+      {(projects || source || help) && (
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            setProjects(false);
+            setSource(false);
+            setHelp(false);
+          }}
+        >
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              projects ? "项目与运行记录" : source ? "数据来源" : "使用帮助"
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-title">
+              <h2>
+                {projects
+                  ? "项目与运行记录"
+                  : source
+                    ? "数据来源与显示说明"
+                    : "在场馆上开始工作"}
+              </h2>
+              <IconButton
+                title="关闭窗口"
+                onClick={() => {
+                  setProjects(false);
+                  setSource(false);
+                  setHelp(false);
+                }}
+              >
+                <X size={18} />
+              </IconButton>
+            </div>
+            {projects ? (
+              <>
+                <p className="modal-description">
+                  布局版本保存建筑与人群配置；计算记录保留当时的输入、回放与分析，两者分别打开。
+                </p>
+                <div className="project-modal-actions">
+                  <button
+                    className="outlined"
+                    onClick={() => file.current?.click()}
+                    disabled={!!busy || pendingParameters}
+                  >
+                    <FileJson size={16} />
+                    导入 JSON
+                  </button>
+                  <button
+                    className="outlined"
+                    onClick={() => native && download("双层场景.json", native)}
+                    disabled={!native}
+                  >
+                    <ArrowDownToLine size={16} />
+                    导出场景
+                  </button>
+                  <button
+                    className="outlined"
+                    onClick={restoreSaved}
+                    disabled={!!busy}
+                  >
+                    <FolderOpen size={16} />
+                    恢复保存场景
+                  </button>
+                </div>
+                <VersionHistory runs={runs} currentRevision={savedMatches ? saved.meta.revision : null} currentRun={bundle?.run.run_id} disabled={!!busy || pendingParameters} onOpenVersion={openVersion} onOpenRun={openRun} />
+                <p className="property-note">
+                  这里列出真实运行与保存的场景，尚未提供通用多项目管理。
+                </p>
+              </>
+            ) : source && current ? (
+              <>
+                <p className="modal-description">
+                  几何、轨迹和指标通过正式服务加载，并核对输入与产物关联。
+                </p>
+                <dl className="source-details">
+                  <dt>运行编号</dt>
+                  <dd>{bundle.run.run_id}</dd>
+                  <dt>来源</dt>
+                  <dd>真实 STDDN 仿真 · 合成商场</dd>
+                  <dt>当前产物</dt>
+                  <dd>{key}</dd>
+                  <dt>初始人员</dt>
+                  <dd>{current.stats.initial} 人 · 保留稳定 ID</dd>
+                  <dt>输入摘要</dt>
+                  <dd>{current.trajectory.input_hash}</dd>
+                  <dt>模型摘要</dt>
+                  <dd>{current.trajectory.model_sha256}</dd>
+                </dl>
+                <div className="source-explanation">
+                  <h3>画面怎样对应数据</h3>
+                  <p>
+                    白模来自原场景墙线、设施和连接信息；墙体厚度与高度为显示假设，未增加新碰撞体。没有原始开洞数据的楼板不补造中庭。
+                  </p>
+                  <p>
+                    展开楼层只增加 5 米显示偏移，实际层高仍为 3.5
+                    米。楼梯按计算通行边界展示，设计宽度在属性中单列。
+                  </p>
+                  <p>
+                    人员按保存帧显示，精确退出事件负责隐藏已离场人员。四肢动作仅为表现，不是行为模型或实测动作。
+                  </p>
+                  <p>
+                    当前为独立评审入口，读写现有服务；尚未替换原工作台。研究结果不能用于建筑安全认证。
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="modal-description">
+                  画面和选中对象会在模式切换时保留，无须按固定步骤翻页。
+                </p>
+                <ol className="help-list">
+                  <li>
+                    <b>选中一个对象</b>
+                    <span>
+                      点击场馆中的楼梯、墙或出口，右侧查看对应属性；也可从左侧对象树定位。
+                    </span>
+                  </li>
+                  <li>
+                    <b>调整观察方式</b>
+                    <span>
+                      拖动旋转、右键平移、滚轮缩放。二维适合平面核对；展开楼层用于检查跨层关系。
+                    </span>
+                  </li>
+                  <li>
+                    <b>回放与比较</b>
+                    <span>
+                      空格播放/暂停，拖动时间轴或点击曲线定位；比较模式同步两方案视角与时刻。
+                    </span>
+                  </li>
+                  <li>
+                    <b>修改后重新验证</b>
+                    <span>
+                      建筑或人群修改会生成草稿并收起旧结果。校验、运行和保存均调用真实本地服务。
+                    </span>
+                  </li>
+                </ol>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      <input
+        ref={file}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={importFile}
+      />
+    </div>
+  );
+}
