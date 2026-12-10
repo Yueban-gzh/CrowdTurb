@@ -52,6 +52,10 @@ import RunTaskPanel from "./RunTaskPanel";
 import AnalysisPanel from "./AnalysisPanel";
 import LayoutEditor from "./LayoutEditor";
 import NewBuilding from "./NewBuilding";
+import ImportBuilding from "./ImportBuilding";
+import IfcPreview from "./IfcPreview";
+import ProjectHome, { resultFragment } from "./ProjectHome";
+import { validPlan } from "./floorplan.mjs";
 import ProblemsPanel from "./ProblemsPanel";
 import useSceneCheck from "./useSceneCheck";
 import { collectProblems } from "./problems.mjs";
@@ -77,6 +81,9 @@ const modes = [
   ["analysis", "分析"],
   ["compare", "比较"],
 ] as const;
+const navigationPreview = import.meta.env.VITE_CROWDTURB_NAVIGATION === "1";
+const previewModes = [["building", "建筑"], ["scenario", "人群与运行"], ["playback", "结果"], ["compare", "方案对比"]] as const;
+const resultModes = ["playback", "analysis", "compare"];
 const format = (value: number | null) =>
   value == null ? "未完成" : value.toFixed(2);
 const number = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
@@ -243,6 +250,11 @@ export default function App() {
     [dimension, setDimension] = useState("3d"),
     [floor, setFloor] = useState(-1),
     [selected, setSelected] = useState("stair");
+  const [homeOpen, setHomeOpen] = useState(() => {
+    if (!navigationPreview) return false;
+    const params = new URLSearchParams(location.search);
+    return location.hash === "#projects" || !["run", "layout", "task"].some((key) => params.has(key));
+  });
   const [time, setTime] = useState(20),
     [playing, setPlaying] = useState(false),
     [speed, setSpeed] = useState(1),
@@ -258,7 +270,7 @@ export default function App() {
     [focus, setFocus] = useState(0);
   const [hotspot, setHotspot] = useState<any>(null),
     [hotspotFocus, setHotspotFocus] = useState(0);
-  const [leftOpen, setLeftOpen] = useState(innerWidth > 900),
+  const [leftOpen, setLeftOpen] = useState(!navigationPreview && innerWidth > 900),
     [rightOpen, setRightOpen] = useState(innerWidth > 900),
     [projects, setProjects] = useState(false),
     [help, setHelp] = useState(false),
@@ -292,6 +304,8 @@ export default function App() {
     [taskVisible, setTaskVisible] = useState(false),
     [connectionError, setConnectionError] = useState(""),
     [openingError, setOpeningError] = useState("");
+  const [buildingImport, setBuildingImport] = useState<{ scene: any; floor: number; entry?: "new" | "layer" } | null>(null);
+  const [ifcSource, setIfcSource] = useState<any>(null);
   const [layoutEditor, setLayoutEditor] = useState<any>(null), [draftRecovery, setDraftRecovery] = useState<any>(null), [draftStorageError, setDraftStorageError] = useState("");
   const [editorProperties, setEditorProperties] = useState<HTMLElement | null>(null), [layoutInputIssues, setLayoutInputIssues] = useState(false);
   const [problemsOpen, setProblemsOpen] = useState(false), [fieldProblems, setFieldProblems] = useState<any[]>([]), [editorFocus, setEditorFocus] = useState(0), [runSuspended, setRunSuspended] = useState(false);
@@ -380,7 +394,7 @@ export default function App() {
     if (o && o.floor < 2 && (floor !== -1 || mode === "building" || mode === "scenario")) setFloor(o.floor);
     if (mode === "building" && o?.kind === "crowd") setMode("scenario");
   };
-  async function openRun(id: string, viewKey = "baseline", completedTask = false) {
+  async function openRun(id: string, viewKey = "baseline", completedTask = false, destination = "playback") {
     if (busy && !completedTask) { notify("当前操作尚未结束，请稍后打开其他记录。"); return; }
     if (!completedTask && dirty && !savedMatches) { notify("当前草稿还未保存。请先保存场景或撤销修改，再打开其他记录。"); return; }
     const seq = ++requestSeq.current;
@@ -392,7 +406,7 @@ export default function App() {
       if (seq !== requestSeq.current) return;
       setBundle(b);
       try { const recovered = JSON.parse(localStorage.getItem(`archflow.studio.draft.v1:${id}`) || "null"); setDraftRecovery(recovered?.scene?.version === "crowdturb-building-1" ? recovered : null); } catch { setDraftStorageError("无法读取浏览器布局草稿，请使用已保存版本。"); }
-      setMode("playback");
+      setMode(destination);
       setKey(b.views[viewKey] ? viewKey : "baseline");
       setCandidate(b.run.views.find((k) => k !== "baseline") || "");
       setDraft(null);
@@ -418,7 +432,10 @@ export default function App() {
       setTime(Math.min(20, b.views.baseline.stats.horizon));
       setProjects(false);
       setSelected("stair");
-      setHeat(false);
+      setHeat(destination === "analysis");
+      if (destination === "analysis" && navigationPreview) {
+        setFloor(0); setDimension("2d"); setRightOpen(innerWidth > 900);
+      }
       const taskId =
         job?.run_id || new URLSearchParams(location.search).get("task");
       history.replaceState(
@@ -445,8 +462,9 @@ export default function App() {
           d.runs.find((r) => r.status === "succeeded")?.run_id;
         const taskId = new URLSearchParams(location.search).get("task");
         const layoutId = new URLSearchParams(location.search).get("layout");
+        const destination = navigationPreview && !layoutId ? resultFragment(location.hash) : "playback";
         if (id)
-          openRun(id, new URLSearchParams(location.search).get("view") || "baseline").then(async () => {
+          openRun(id, new URLSearchParams(location.search).get("view") || "baseline", false, destination).then(async () => {
             if (taskId && !stopped) watchTask(taskId);
             else if (layoutId && !stopped) {
               try {
@@ -480,13 +498,19 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
+    if (!navigationPreview || loading) return;
+    const url = new URL(location.href);
+    url.hash = homeOpen ? "projects" : resultModes.includes(mode) ? mode : "";
+    if (url.href !== location.href) history.replaceState(null, "", url);
+  }, [homeOpen, mode, loading, bundle]);
+  useEffect(() => {
     if (!native || draftRecovery) return;
     try {
       const storageKey = `archflow.studio.draft.v1:${bundle?.run.run_id || "new"}`;
-      if (dirty && !savedMatches && !sameLayout(native, draftBase)) localStorage.setItem(storageKey, JSON.stringify({ scene: native, base: draftBase, undo: undo.slice(-30), saved_at: new Date().toISOString() }));
+      if (dirty && !savedMatches && !sameLayout(native, draftBase)) localStorage.setItem(storageKey, JSON.stringify({ scene: native, base: draftBase, undo: undo.slice(-30), saved_at: new Date().toISOString(), ...(navigationPreview ? { floor, selected } : {}) }));
       else localStorage.removeItem(storageKey);
     } catch { setDraftStorageError("浏览器无法备份当前布局，请及时保存场景或导出 JSON。"); }
-  }, [native, savedMatches, draftRecovery, bundle]);
+  }, [native, savedMatches, draftRecovery, bundle, navigationPreview ? floor : 0, navigationPreview ? selected : ""]);
   useEffect(() => {
     if (!dirty || savedMatches) return;
     const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -554,7 +578,7 @@ export default function App() {
     if (innerWidth <= 900) setLeftOpen(false);
   }
   useEffect(() => {
-    if (!projects && !source && !help && !runSetup && !layoutEditor) return;
+    if (!projects && !source && !help && !runSetup && !layoutEditor && !buildingImport) return;
     const previous = document.activeElement as HTMLElement,
       modal = document.querySelector(".modal") as HTMLElement;
     if (!modal) return;
@@ -584,10 +608,10 @@ export default function App() {
       modal.removeEventListener("keydown", trap);
       if (previous?.isConnected) previous.focus();
     };
-  }, [projects, source, help, !!runSetup, runSuspended, !!layoutEditor]);
+  }, [projects, source, help, !!runSetup, runSuspended, !!layoutEditor, !!buildingImport]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (layoutEditor) return;
+      if (layoutEditor || buildingImport || document.querySelector("dialog.wall-review[open]")) return;
       if (e.key === "Escape" && runSetup) {
         if (!runPhase) setRunSetup(null);
         e.preventDefault(); return;
@@ -614,13 +638,14 @@ export default function App() {
     return () => window.removeEventListener("keydown", handler);
   });
   function addDraft(next: any) {
-    const previous = nativeRef.current;
+    const recovery = navigationPreview && homeOpen ? draftRecovery : null;
+    const previous = recovery?.scene || nativeRef.current;
     if (sameLayout(next, previous)) return;
     if (!draft) {
-      setDraftBase(previous);
+      setDraftBase(recovery?.base || previous);
       setDraftFrom(savedMatches ? `已保存 V${saved.meta.revision}` : key === "baseline" ? "本次计算的原方案 A" : `本次计算的方案 ${key}`);
     }
-    setUndo((u) => previous ? [...u.slice(-49), previous] : u);
+    setUndo((u) => previous ? [...(recovery?.undo || u).slice(-49), previous] : u);
     setRedo([]);
     setDraft(next);
     setPlaying(false);
@@ -662,7 +687,7 @@ export default function App() {
     const url = new URL(location.href);
     if (sameLayout(scene, current?.native)) url.searchParams.delete("layout");
     else if (sameLayout(scene, saved)) url.searchParams.set("layout", String(saved.meta.revision));
-    history.replaceState(null, "", url.search);
+    history.replaceState(null, "", navigationPreview ? url : url.search);
   }
   function editScenario() {
     if (busy) return;
@@ -740,8 +765,25 @@ export default function App() {
     try { const source = native || (await api("/api/workbench/scene")).building; setPlaying(false); setProjects(false); setLayoutEditor(fromTemplate ? blankBuilding(source) : source); }
     catch (e: any) { setError(e.message); }
   }
+  async function openBuildingImport(entry: "new" | "layer" = "layer") {
+    if (busy) return;
+    try {
+      const scene = native || (await api("/api/workbench/scene")).building;
+      setPlaying(false); setProjects(false);
+      setBuildingImport({ scene, floor: entry === "new" ? 0 : floor === 1 ? 1 : 0, entry: navigationPreview ? entry : undefined });
+    }
+    catch (e: any) { setError(e.message); }
+  }
+  async function openIfcImport() {
+    if (busy) return;
+    try {
+      setIfcSource(native || (await api("/api/workbench/scene")).building);
+      setPlaying(false);
+    } catch (e: any) { setError(e.message); }
+  }
   async function applyLayout(scene: any) {
     await applyComponent(scene); restoreInputs(scene); setDraftRecovery(null); setMode("building"); setSelected("stair"); setLayoutEditor(null);
+    if (navigationPreview) setHomeOpen(false);
   }
   async function validate() {
     setBusy("validate");
@@ -769,7 +811,7 @@ export default function App() {
         if (dirty) {
           const url = new URL(location.href);
           url.searchParams.set("layout", String(d.building.meta.revision));
-          history.replaceState(null, "", url.search);
+          history.replaceState(null, "", navigationPreview ? url : url.search);
         }
       }
       notify(`场景已保存到本地服务，版本 V${d.building.meta.revision}。可从版本列表重新打开。`);
@@ -802,10 +844,11 @@ export default function App() {
     setCount1(String(initialCount(scene.floors[1])));
     setHorizon(String(scene.floors[0].params.T)); setWidth(String(scene.stair.width_m));
     setProjects(false); setMode("building");
+    if (navigationPreview) setHomeOpen(false);
     const url = new URL(location.href);
     url.searchParams.set("layout", String(scene.meta.revision));
     url.searchParams.delete("view");
-    history.replaceState(null, "", url.search);
+    history.replaceState(null, "", navigationPreview ? url : url.search);
     notify(`已打开布局 V${scene.meta.revision}。继续编辑或运行；查看原计算请使用版本列表中的结果入口。`);
   }
   async function recordDecision(selectedView: string, note: string) {
@@ -975,6 +1018,7 @@ export default function App() {
       setHorizon(String(result.scene.floors[0].params.T));
       setImportName(f.name);
       setWidth(String(result.scene.stair.width_m));
+      if (navigationPreview) { setDraftRecovery(null); setHomeOpen(false); setMode("building"); setFloor(0); setSelected("floor:0"); }
       notify("导入校验通过，已打开为新的布局草稿。");
     } catch (err: any) {
       setError(err.message);
@@ -985,14 +1029,22 @@ export default function App() {
   function switchMode(next: string) {
     if (["playback", "analysis", "compare"].includes(next) && dirty) {
       if (!bundle) { notify("当前布局尚无计算结果，请先运行。"); return; }
-      const recovery = { scene: native, base: draftBase, undo, saved_at: new Date().toISOString() };
+      const recovery = { scene: native, base: draftBase, undo, saved_at: new Date().toISOString(), ...(navigationPreview ? { floor, selected } : {}) };
       try { localStorage.setItem(`archflow.studio.draft.v1:${bundle.run.run_id}`, JSON.stringify(recovery)); }
       catch { setDraftStorageError("草稿暂存在当前页，浏览器无法备份；请及时返回建筑保存。"); }
       setDraftRecovery(recovery); setDraft(null); setUndo([]); setRedo([]); setHeat(false);
       notify("已保留编辑草稿，正在查看上次计算结果；返回建筑可继续编辑。");
     }
-    if (next === "building" && draftRecovery) { setDraft(draftRecovery.scene); setDraftBase(draftRecovery.base); setUndo(draftRecovery.undo || []); restoreInputs(draftRecovery.scene); setDraftRecovery(null); }
+    if ((next === "building" || navigationPreview && next === "scenario") && draftRecovery) {
+      setDraft(draftRecovery.scene); setDraftBase(draftRecovery.base); setUndo(draftRecovery.undo || []); restoreInputs(draftRecovery.scene);
+      if (navigationPreview) {
+        setFloor(draftRecovery.floor === 1 ? 1 : 0);
+        if (typeof draftRecovery.selected === "string") setSelected(draftRecovery.selected);
+      }
+      setDraftRecovery(null);
+    }
     if (next === "compare" || mode === "compare") setHeat(false);
+    if (navigationPreview && next === "scenario") openRight();
     setMode(next);
     if (next === "building") setPlaying(false);
   }
@@ -1010,7 +1062,7 @@ export default function App() {
     const url = new URL(location.href);
     if (next === "baseline") url.searchParams.delete("view");
     else url.searchParams.set("view", next);
-    history.replaceState(null, "", url.search);
+    history.replaceState(null, "", navigationPreview ? url : url.search);
   }
   const sceneProps = {
     time,
@@ -1041,10 +1093,83 @@ export default function App() {
         .includes(search.toLowerCase()),
   );
 
+  const sceneFileInput = <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />;
+  const emptyLayoutDialog = layoutEditor && <NewBuilding source={layoutEditor} onCreate={applyLayout} onClose={() => setLayoutEditor(null)} />;
+  const importScreen = buildingImport && <ImportBuilding
+    scene={buildingImport.scene} initialFloor={buildingImport.floor} entry={buildingImport.entry}
+    onApply={(next: any, fi: number) => {
+      zoneTemplates.current = next.floors.map((f: any) => structuredClone(f.crowd.zones));
+      addDraft(next); restoreInputs(next); setFloor(fi); setMode("building"); setSelected(`floor:${fi}`); setBuildingImport(null);
+      if (navigationPreview) { setDraftRecovery(null); setHomeOpen(false); setRightOpen(false); }
+      notify("图纸已放入草稿。可在二维视图中沿图描绘墙体。");
+    }}
+    onClose={() => setBuildingImport(null)}
+    onJSON={() => { setBuildingImport(null); file.current?.click(); }}
+  />;
+  if (navigationPreview && importScreen) return <>{importScreen}{sceneFileInput}</>;
+  if (navigationPreview && ifcSource) return <IfcPreview source={ifcSource} onClose={() => setIfcSource(null)} onApply={(next) => {
+    zoneTemplates.current = [[], []];
+    addDraft(next);
+    restoreInputs(next);
+    setFloor(0);
+    setMode("building");
+    setSelected("floor:0");
+    setDraftRecovery(null);
+    setIfcSource(null);
+    setHomeOpen(false);
+    setRightOpen(false);
+    notify("IFC 草稿已生成。请在建筑页核对楼梯和疏散出口。");
+  }} />;
+  if (navigationPreview && homeOpen) {
+    const resume = draftRecovery?.scene || native;
+    const keepEditing = !!draftRecovery || dirty && !savedMatches;
+    const plan = resume?.floors.map((level: any) => level.meta.floorplan).find(validPlan);
+    return <><ProjectHome current={resume?.meta.name} version={keepEditing ? "布局草稿" : savedMatches ? `已保存 V${saved.meta.revision}` : "双层场馆"}
+      planUrl={plan?.data_url} runs={runs} loading={loading} busy={!!busy} error={error} keepEditing={keepEditing}
+      onResume={() => { if (draftRecovery) switchMode("building"); setHomeOpen(false); }}
+      onImport={() => openBuildingImport("new")} onIfc={openIfcImport} onEmpty={() => openLayoutEditor(true)}
+      onExample={(id) => {
+        if (keepEditing) { window.open(`?run=${encodeURIComponent(id)}#playback`, "_blank", "noopener"); return; }
+        openRun(id).then((opened) => { if (opened) setHomeOpen(false); });
+      }}
+      onArchive={(id) => openRun(id, "baseline", false, "analysis").then((opened) => { if (opened) setHomeOpen(false); })}
+      onHistory={() => { setHomeOpen(false); setProjects(true); }}
+      onRename={(name) => {
+        if (!resume || resume.meta.name === name) return;
+        const renamed = { ...resume, meta: { ...resume.meta, name } };
+        const scope = `archflow.studio.fields.v1:${bundle?.run.run_id || "new"}:${key}`;
+        try {
+          const previousKey = `${scope}:${resume.meta.name}`;
+          const previous = localStorage.getItem(previousKey);
+          if (previous) {
+            const nextKey = `${scope}:${name}`;
+            const existing = JSON.parse(localStorage.getItem(nextKey) || "{}");
+            localStorage.setItem(nextKey, JSON.stringify({ ...existing, ...JSON.parse(previous) }));
+            localStorage.removeItem(previousKey);
+          }
+        } catch { setDraftStorageError("浏览器无法迁移未应用的属性，请核对属性后再保存。"); }
+        addDraft(renamed);
+        if (draftRecovery) {
+          restoreInputs(resume);
+          setFloor(draftRecovery.floor === 1 ? 1 : 0);
+          if (typeof draftRecovery.selected === "string") setSelected(draftRecovery.selected);
+        }
+        setDraftRecovery(null);
+        setMode("building");
+        setHomeOpen(false);
+        notify("场馆名称已更新到布局草稿，保存场景后会保留该名称。");
+      }}
+    />{emptyLayoutDialog}{sceneFileInput}</>;
+  }
+  function openProjectHome() {
+    if (navigationPreview) { setPlaying(false); setHomeOpen(true); }
+    else setProjects(true);
+  }
+
   return (
     <div
       className={
-        "app " +
+        "app " + (navigationPreview ? "navigation-workspace " : "") +
         (!leftOpen ? "left-closed " : "") +
         (!rightOpen ? "right-closed" : "")
       }
@@ -1052,7 +1177,7 @@ export default function App() {
       <header className="project-bar">
         <button
           className="wordmark"
-          onClick={() => setProjects(true)}
+          onClick={openProjectHome}
           aria-label="打开项目"
         >
           <span className="logo-mark">
@@ -1064,7 +1189,7 @@ export default function App() {
           <span>ArchFlow</span>
         </button>
         <span className="project-separator" />
-        <button className="project-name" onClick={() => setProjects(true)}>
+        <button className="project-name" onClick={openProjectHome}>
           {native?.meta.name || "双层场馆"} <ChevronDown size={13} />
         </button>
         <span className="project-path">双层疏散研究</span>
@@ -1099,7 +1224,7 @@ export default function App() {
             <Save size={15} />
             保存场景
           </button>
-          <button
+          {(!navigationPreview || mode === "scenario") && <button
             className="run-button"
             aria-label="运行仿真"
             onClick={prepareRun}
@@ -1111,7 +1236,7 @@ export default function App() {
               <Play size={14} fill="currentColor" />
             )}
             {busy === "run" ? "正在计算" : runSuspended ? "继续计算设置" : "运行仿真"}
-          </button>
+          </button>}
         </div>
       </header>
       <nav className="mode-bar" aria-label="工作模式">
@@ -1119,12 +1244,12 @@ export default function App() {
           <Workflow size={16} />
           <span>工作台</span>
         </div>
-        {modes.map(([id, label]) => (
+        {(navigationPreview ? previewModes : modes).map(([id, label]) => (
           <button
             key={id}
-            className={mode === id ? "selected" : ""}
+            className={mode === id || navigationPreview && id === "playback" && mode === "analysis" ? "selected" : ""}
             onClick={() => switchMode(id)}
-            aria-current={mode === id ? "page" : undefined}
+            aria-current={mode === id || navigationPreview && id === "playback" && mode === "analysis" ? "page" : undefined}
           >
             {label}
           </button>
@@ -1140,6 +1265,11 @@ export default function App() {
           </button>
         </div>
       </nav>
+      {navigationPreview && ["playback", "analysis"].includes(mode) && <nav className="result-navigation" aria-label="结果视图">
+        <button onClick={() => switchMode("playback")} aria-current={mode === "playback" ? "page" : undefined}>回放</button>
+        <button onClick={() => switchMode("analysis")} aria-current={mode === "analysis" ? "page" : undefined}>分析</button>
+        {bundle && <button className="result-edit" onClick={() => switchMode("building")}>{draftRecovery ? "返回当前草稿" : "编辑本次布局"}</button>}
+      </nav>}
       {error && (
         <div className="error-banner" role="alert">
           <Info size={16} />
@@ -1361,7 +1491,7 @@ export default function App() {
             <span>合成商场研究场景</span>
           </div>
         </aside>
-        <main className="workspace-center">
+        <main className={"workspace-center" + (editing ? " editing-workspace" : "")}>
           <div className="viewport-heading">
             <div>
               <span className="section-eyebrow">
@@ -1495,10 +1625,10 @@ export default function App() {
             </div>
           </div>}
           <section
-            className={"viewports " + (comparing ? "comparison" : "")}
+            className={"viewports " + (editing ? "editing-viewports" : comparing ? "comparison" : "")}
             aria-label="建筑工作区"
           >
-            {["building", "scenario"].includes(mode) && native && <LayoutEditor intent={mode as "building" | "scenario"} scene={native} selected={selected} floor={floor === 1 ? 1 : 0} onSelect={selectedObject} onFloor={setFloor} onChange={(next) => { addDraft(next); restoreInputs(next); }} properties={mode === "building" || object?.kind === "crowd" ? editorProperties : null} disabled={!!busy} scope={`${bundle?.run.run_id || "new"}:${key}:${native.meta.name}`} onFieldIssues={(pending, fields) => { setLayoutInputIssues(pending); setFieldProblems(fields); }} check={sceneCheck} onCheck={checkNow} onProblems={() => setProblemsOpen(true)} onUndo={undoDraft} onRedo={redoDraft} canUndo={undo.length > 0} canRedo={redo.length > 0} focusRequest={editorFocus} lastPassedScene={lastPassedScene} onRepair={applyRepair} onNew={() => openLayoutEditor(true)} onOpenProperties={openRight} />}
+            {["building", "scenario"].includes(mode) && native && <LayoutEditor navigationPreview={navigationPreview} intent={mode as "building" | "scenario"} scene={native} selected={selected} floor={floor === 1 ? 1 : 0} onSelect={selectedObject} onFloor={setFloor} onChange={(next) => { addDraft(next); restoreInputs(next); }} properties={mode === "building" || object?.kind === "crowd" ? editorProperties : null} disabled={!!busy} scope={`${bundle?.run.run_id || "new"}:${key}:${native.meta.name}`} onFieldIssues={(pending, fields) => { setLayoutInputIssues(pending); setFieldProblems(fields); }} check={sceneCheck} onCheck={checkNow} onProblems={() => setProblemsOpen(true)} onUndo={undoDraft} onRedo={redoDraft} canUndo={undo.length > 0} canRedo={redo.length > 0} focusRequest={editorFocus} lastPassedScene={lastPassedScene} onRepair={applyRepair} onImport={() => openBuildingImport()} onNew={() => openLayoutEditor(true)} onOpenProperties={openRight} onStair={() => { setMode("building"); setSelected("stair"); setEditorFocus((v) => v + 1); openRight(); }} onPeople={() => { setMode("scenario"); setSelected(`floor:${floor === 1 ? 1 : 0}`); setEditorFocus((v) => v + 1); openRight(); }} />}
             {!["building", "scenario"].includes(mode) && <>
             {materialKey && (
               <div
@@ -2102,7 +2232,8 @@ export default function App() {
       {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
       {runSetup && !runSuspended && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} settings={runSettings} onSettings={setRunSettings} onProblems={() => setProblemsOpen(true)} onPeople={() => problemAction("scenario")} />}
       {problemsOpen && native && <ProblemsPanel reference={lastPassedScene} onRepair={applyRepair} scene={native} check={sceneCheck} issues={problemItems} checking={sceneCheck.state === "pending" || !!busy} onCheck={checkNow} onClose={() => setProblemsOpen(false)} onLocate={fixProblem} onAction={problemAction} />}
-      {layoutEditor && <NewBuilding source={layoutEditor} onCreate={applyLayout} onClose={() => setLayoutEditor(null)} />}
+      {importScreen}
+      {emptyLayoutDialog}
       {(projects || source || help) && (
         <div
           className="modal-backdrop"
@@ -2149,11 +2280,11 @@ export default function App() {
                   <button className="outlined" disabled={!!busy} onClick={() => openLayoutEditor(true)}>从双层模板新建</button>
                   <button
                     className="outlined"
-                    onClick={() => file.current?.click()}
+                    onClick={() => openBuildingImport()}
                     disabled={!!busy}
                   >
                     <FileJson size={16} />
-                    导入 JSON
+                    导入建筑
                   </button>
                   <button
                     className="outlined"
@@ -2249,13 +2380,7 @@ export default function App() {
           </section>
         </div>
       )}
-      <input
-        ref={file}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={importFile}
-      />
+      {sceneFileInput}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   createTrajectoryFigures,
   updateTrajectoryFigures,
 } from "./trajectory-figures.js";
+import { planMesh } from "./floorplan.mjs";
 import { floorOf } from "./model.mjs";
 import { materials as palette, densityHex } from "./visuals.mjs";
 import { SceneAnnotations } from "./annotations";
@@ -41,6 +42,9 @@ type Props = {
   hotspot?: any;
   hotspotFocus: number;
   geometryOnly?: boolean;
+  showFloorplan?: boolean;
+  panMode?: boolean;
+  floorplanOpacity?: number;
   initialPopulation?: any;
   transformMode?: "translate" | "rotate";
   transformSnap?: number;
@@ -238,7 +242,7 @@ export class StudioScene {
       transformingPointer = !!this.transform?.axis;
     };
     this.onUp = (e) => {
-      if (transformingPointer) return;
+      if (transformingPointer || this.props.panMode || e.button !== 0) return;
       if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const hit = this.pickAt(e.clientX, e.clientY);
       if (hit) this.props.onSelect(hit.object.userData.objectId);
@@ -415,6 +419,17 @@ export class StudioScene {
       slab.castShadow = true;
       root.add(slab);
       this.tag(slab, `floor:${fi}`);
+      const plan = floor.meta.floorplan, meshData = planMesh(plan, [w, d]);
+      if (meshData) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(meshData.positions, 3));
+        geometry.setAttribute("uv", new THREE.Float32BufferAttribute(meshData.uv, 2));
+        geometry.setIndex(meshData.indices); geometry.computeVertexNormals();
+        const texture = new THREE.TextureLoader().load(plan.data_url, (loaded) => { if (this.disposed) loaded.dispose(); });
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: this.props.floorplanOpacity ?? .65, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+        const image = new THREE.Mesh(geometry, material); image.userData.floorplan = true; image.renderOrder = 1; root.add(image);
+      }
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(slab.geometry),
         new THREE.LineBasicMaterial({ color: palette.fascia }),
@@ -938,6 +953,8 @@ export class StudioScene {
   update(props: Props) {
     const previous = this.props;
     this.props = props;
+    this.controls.mouseButtons.LEFT = props.panMode ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.controls.touches.ONE = props.panMode ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     if (previous.initialPopulation !== props.initialPopulation || previous.floor !== props.floor || previous.exploded !== props.exploded || !this.initialMarkers.userData.ready) {
       for (const child of [...this.initialMarkers.children]) { this.initialMarkers.remove(child); this.disposeObject(child); }
       this.initialMarkers.userData.ready = true;
@@ -996,6 +1013,7 @@ export class StudioScene {
         (i === 1 && props.exploded && props.floor === -1 ? 5 : 0);
       root.visible = props.floor === -1 || props.floor === i;
       root.traverse((o: any) => {
+        if (o.userData.floorplan) { o.visible = props.showFloorplan ?? !!props.geometryOnly; o.material.opacity = props.floorplanOpacity ?? .65; }
         if (o.userData.grid) o.visible = props.grid;
         if (o.userData.wall) o.scale.y = props.cutaway ? 0.75 : 1;
         for (const material of Array.isArray(o.material)
@@ -1140,6 +1158,7 @@ export class StudioScene {
           ? [o.material]
           : []) {
         this.appearances.delete(m);
+        if (o.userData.floorplan) m.map?.dispose();
         m.dispose();
       }
     });

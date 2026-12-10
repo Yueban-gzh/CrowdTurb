@@ -14,6 +14,7 @@ from jsonschema import Draft7Validator
 
 from .building_workbench import BUILDING_VERSION
 from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_orthogonal_lines
+from .ifc_preview import IfcPreviewError, preview_ifc
 from .store import Store
 from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
 from packages.solver.resources import ResourceBudgetExceeded, execution_resources
@@ -68,6 +69,12 @@ class AppService:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         return initial_building(self.team_fixtures)
+
+    def preview_ifc(self, original: bytes) -> dict:
+        try:
+            return preview_ifc(original)
+        except IfcPreviewError as error:
+            raise ApiError(error.status, error.code, str(error)) from error
 
     def upload_floorplan(self, floor: str, filename: str, original: bytes) -> dict:
         if floor not in ("0", "1"):
