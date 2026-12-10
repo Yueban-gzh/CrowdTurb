@@ -14,8 +14,8 @@ def inspect_image(content: bytes) -> tuple[str, int, int]:
     try:
         with Image.open(BytesIO(content), formats=tuple(MEDIA_TYPES)) as image:
             width, height = image.size
-            if min(width, height) < 600 or not 1200 <= max(width, height) <= 6000:
-                raise ValueError("平面图长边须为 1200–6000 px，短边至少 600 px。")
+            if min(width, height) <= 0 or max(width, height) > 6000:
+                raise ValueError("平面图须具有有效尺寸，长边不超过 6000 px。")
             if getattr(image, "is_animated", False):
                 raise ValueError("请上传静态 PNG 或 JPG 平面图。")
             media_type = MEDIA_TYPES[image.format]

@@ -4,13 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
-const editorHtml = fs.readFileSync(path.join(__dirname, "../editor/editor.html"), "utf8");
-const coreMatch = editorHtml.match(/\/\/ BEGIN FLOORPLAN_CORE\r?\n([\s\S]*?)\r?\n\/\/ END FLOORPLAN_CORE/);
-if (!coreMatch) throw new Error("editor.html 缺少 FLOORPLAN_CORE");
-const coreSandbox = {module: {exports: {}}, exports: {}};
-vm.runInNewContext(coreMatch[1], coreSandbox);
-const Floorplan = coreSandbox.module.exports;
+const Floorplan = require("../editor/floorplan-core.js");
 const ROOT = path.resolve(__dirname, "..");
 
 function sameJSON(actual, expected) {

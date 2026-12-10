@@ -16,6 +16,16 @@ python tools/start_studio.py --seed-db data/D-review.sqlite3
 
 如果源记录在其他文件中，指定它自己的 `--seed-db`。使用本地模型 `data/models/eth-hotel-joint.onnx`，也可指定 `--onnx-model`。权重不进入版本管理。
 
+如需试用首页的「导入 IFC」和「从图纸新建」，从仓库根目录启动导航试用版。IFC 预览需要另外安装读取依赖。
+
+```powershell
+python -m pip install -r requirements-ifc.txt
+$env:VITE_CROWDTURB_NAVIGATION = "1"
+python tools/start_studio.py --port 8872 --api-port 8776 --db output/studio-navigation-review.sqlite3
+```
+
+打开 <http://127.0.0.1:8872/#projects>。图片用于按比例描图。IFC 可以预览并生成两层草稿，导入的墙和门洞可在布局中核对。楼板开洞、实际楼梯与疏散出口的验证见 [IFC 联调记录](../../../docs/evidence/2026-12-11-D-ifc-preview.md#几何与计算验收交接)。
+
 已有服务可以通过 `--api-url http://127.0.0.1:8775` 连接；此时保存与计算写入该服务对应的数据库。单独开发前端可执行 `npm run dev`，API 地址由 `CROWDTURB_STUDIO_API` 配置，默认 8775。不要把已启动实例重复占用的端口当作新服务。
 
 ## 当前可用

@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .floorplans import MAX_IMAGE_BYTES
+from .ifc_preview import MAX_IFC_BYTES
 from .live_workbench import LiveWorkbench
 from .service import ApiError, AppService
 from .team_assets import B_FILES, embedded_policy
@@ -95,6 +96,14 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return
                 if not path.startswith("/api/"):
                     raise ApiError(404, "not_found", "请求的页面或接口不存在。")
+                if method == "POST" and path == "/api/workbench/ifc/preview":
+                    try:
+                        original = self._read_body(MAX_IFC_BYTES, "IFC 文件须不超过 32 MiB。")
+                    except ApiError:
+                        self.close_connection = True
+                        raise
+                    self._json(HTTPStatus.OK, service.preview_ifc(original))
+                    return
                 floorplans = "/api/workbench/floorplans"
                 if path == floorplans and method == "POST":
                     query = parse_qs(url.query)
@@ -105,7 +114,17 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     self._json(HTTPStatus.CREATED, {"image": image})
                     return
                 if path == floorplans and method == "GET":
-                    self._json(HTTPStatus.OK, {"images": service.store.latest_floorplans()})
+                    query = parse_qs(url.query)
+                    if "sha256" in query:
+                        floor = query.get("floor", [""])[0]
+                        digest = query["sha256"][0]
+                        filename = query.get("filename", [""])[0]
+                        if floor not in ("0", "1") or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest) or not filename:
+                            raise ApiError(400, "invalid_floorplan_lookup", "图纸来源信息不完整。")
+                        image = service.store.find_floorplan(int(floor), digest, filename)
+                        self._json(HTTPStatus.OK, {"images": [image] if image else []})
+                    else:
+                        self._json(HTTPStatus.OK, {"images": service.store.latest_floorplans()})
                     return
                 if method == "GET" and path.startswith(floorplans + "/") and path.endswith("/original"):
                     image_id = path[len(floorplans) + 1:-len("/original")]
@@ -273,6 +292,10 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     content_type = "text/html; charset=utf-8"
                     content = html.encode("utf-8")
                     policy = embedded_policy(html)
+                elif path == "/editor/floorplan-core.js" and service.team_fixtures:
+                    source = service.team_fixtures / "apps/web/scene-config/editor/floorplan-core.js"
+                    content_type = "text/javascript; charset=utf-8"
+                    content = source.read_bytes()
                 elif viewer_root and path.startswith("/viewer/") and path[8:] in B_FILES:
                     name = path[8:]
                     source = viewer_root / "apps/web/prototype" / name

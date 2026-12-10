@@ -128,7 +128,7 @@ export function layoutCommand(input, action) {
 export function blankBuilding(input) {
   const scene = normalizeLayout(input), [w, h] = scene.floors[0].geometry.size;
   scene.meta = { name: "新建双层场馆", revision: 1 };
-  delete scene.floorplan_sources; delete scene.applied_from;
+  delete scene.floorplan_sources; delete scene.floorplan_hashes; delete scene.applied_from;
   scene.floors.forEach((f, fi) => {
     f.meta = { name: `${fi + 1} 层`, revision: 1 };
     f.geometry.walls = []; f.geometry.obstacles = []; f.geometry.facilities = []; f.geometry.passages = [];
@@ -176,12 +176,13 @@ export function duplicateAt(scene, id, point) {
   const copy = layoutCommand(scene, { type: "copy", id });
   return layoutCommand(copy.scene, { type: "move", id: copy.selected, delta: [point[0] - center[0], point[1] - center[1]] });
 }
-export function snapToObjects(scene, floor, point, step, tolerance, excluded = "") {
+export function snapToObjects(scene, floor, point, step, tolerance, excluded = "", wallEndpointsOnly = false) {
   const grid = snapPoint(point, step), candidates = [];
   for (const o of planObjects(scene, floor)) {
     if (o.id === excluded) continue;
     const s = o.source;
-    if (s.a) candidates.push(s.a, s.b);
+    if (s.a && (!wallEndpointsOnly || o.kind === "wall")) candidates.push(s.a, s.b);
+    if (wallEndpointsOnly) continue;
     if (s.polygon) candidates.push(...s.polygon);
     const center = objectCenter(scene, o.id); if (center) candidates.push(center);
   }

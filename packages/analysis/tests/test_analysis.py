@@ -13,6 +13,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "packages/analysis"))
 from crowdturb_analysis.core import analyze, initial_state_hash, validate_trajectory, check_schema
 from crowdturb_analysis.candidates import generate_candidates
+from crowdturb_analysis.stationary import stationary_tail
 from scene_io import load_scene
 
 
@@ -33,6 +34,20 @@ class AnalysisTests(unittest.TestCase):
     def reject(self, data):
         with self.assertRaises((ValueError, ValidationError)):
             analyze(data, 1.5, "hand calculation")
+
+    def test_stationary_tail_uses_final_consecutive_positions_and_explicit_exits(self):
+        report = stationary_tail(self.data, 2.5)
+        self.assertEqual((report["initial"], report["exited"], report["remaining"], report["stationary"]), (3, 2, 1, 1))
+        self.assertEqual(report["people"][0]["agent_id"], "c")
+        self.assertEqual(report["people"][0]["stationary_since_s"], 1.5)
+        self.assertEqual(report["cells"], [{"ix": 2, "iy": 1, "people": 1}])
+        self.assertEqual(stationary_tail(self.data, 2.6)["stationary"], 0)
+
+        # The same first and last positions do not erase intervening motion.
+        self.data["frames"][-1]["agents"][0]["position_m"] = [2.5, 0.5]
+        self.assertEqual(stationary_tail(self.data, 0.1)["longest_observed_duration_s"], 0)
+        with self.assertRaises(ValueError):
+            stationary_tail(self.data, float("inf"))
 
     def test_hand_computed_counts_density_velocity_and_nonuniform_time_integral(self):
         field, result = analyze(self.data, 1.5, "hand calculation")
