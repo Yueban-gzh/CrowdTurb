@@ -3,6 +3,8 @@ from copy import deepcopy
 import json
 import unittest
 import tempfile
+import subprocess
+import sys
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -15,6 +17,27 @@ class InitialPopulationIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         set_team_paths(ROOT)
+
+    def test_geometric_preview_does_not_require_inference_runtime(self):
+        script = """
+import sys
+from pathlib import Path
+sys.modules['onnxruntime'] = None
+from apps.api.crowdturb.workbench import set_team_paths, load_layout
+from apps.api.crowdturb.building_workbench import preview_initial_population
+from tools.audit_workbench_validation import ROOT, empty_building
+set_team_paths(ROOT)
+assert preview_initial_population(empty_building(), load_layout)['initial_population']['count'] == 4
+from packages.solver.stddn import StddnModel
+try:
+    StddnModel(Path('unused-model.onnx'))
+except ModuleNotFoundError as error:
+    assert error.name == 'onnxruntime'
+else:
+    raise AssertionError('Inference must still require the real runtime')
+"""
+        result = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_partial_facility_overlap_preserves_count_and_actual_starts(self):
         scene = empty_building()
