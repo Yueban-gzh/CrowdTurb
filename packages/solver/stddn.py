@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
 
 
 HISTORY_STEPS = 8
@@ -64,6 +63,10 @@ class StddnModel:
     def __init__(self, model_path: Path, *, threads: int = 2):
         if threads < 1:
             raise ValueError("threads must be positive")
+        # Geometry checks and input preparation also use this module's constants.
+        # Load the inference dependency only when creating a real model session.
+        import onnxruntime as ort
+
         model = model_path.read_bytes()
         self.model_sha256 = hashlib.sha256(model).hexdigest()
         options = ort.SessionOptions()

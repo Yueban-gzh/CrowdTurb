@@ -44,3 +44,5 @@ python tools/run_population_scale.py --model data/models/eth-hotel-joint.onnx --
 
 其中超时的mall 500人没有已返回调用数据，不推断其间距、内存或离场结果。先前规模工具pilot曾因探针调用不存在的Navigation.valid而失败，改用free后复测；该失败不计为模型失败或有效数据。本轮扩大矩阵记录的是新起点策略，不能与旧起点耗时直接对照。
 最终交付检查补记：在固定生产构建上重跑问题/旋转、运行设置和版本恢复三套Chrome回归均通过；统一编辑和设施两套此前同轮已通过。旋转用例最初被开发服务器热更新中断，改用固定构建重跑后通过，不将中断轮作为通过证据。最终隔离库 `output/D-pre-import-final-e2e.sqlite3` 的真实运行 `preview-68efbf18a1e6490a868755288dec19f2` 通过，含人群总览、单区编辑撤销/定位、分配预览、2D/3D起点、警告、断线失效、1024/390宽度、保存与真实候选首帧一致；截图 `output/studio-population-overview.png` 已人工查看。系统44项最终耗时183.048秒；本轮测试使用不同临时数据库，不覆盖日常数据。Git远端核对后main仍为9acc8d7，分支既有4份本地提交保留，不改写历史。
+
+远端检查修复：首轮推送6fa53de的`workbench-integration`在系统测试阶段失败，日志明确缺少onnxruntime：几何预检导入Navigation时经HISTORY_STEPS连带加载了推理库。已将ONNX Runtime导入移到`StddnModel.__init__`，几何预检/公共常量不再强制加载推理运行库；真正创建模型仍必须具备运行库与权重，没有替代推理结果。增加独立子进程回归：禁用onnxruntime导入时4人几何预览仍通过，真实模型实例化仍明确失败。全新`output/D-ci-workbench-env`只安装requirements-workbench.txt（无onnxruntime）；与无权重CI一致地执行45项系统测试，40通过、5项真实权重用例按条件跳过，23.262秒；仓库检查通过。完整本地环境的14项求解器测试（真实ONNX）和7项人员预检系统用例均通过。远端修复结果以PR最新检查为准。
