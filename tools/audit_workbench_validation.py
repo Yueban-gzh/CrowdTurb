@@ -7,14 +7,13 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from apps.api.crowdturb.workbench import load_layout, set_team_paths
 from apps.api.crowdturb.building_workbench import default_building, prepare_building
-from packages.solver.trajectory import DT, MAX_PEOPLE, MAX_STEPS, TrajectorySolver
+from packages.solver.resources import check_population_workspace, runtime_budget_s, ResourceBudgetExceeded
 
 
 def empty_building():
@@ -77,17 +76,16 @@ def audit():
     check("subgrid_facility_warning", scene)
 
     guards = []
-    for name, people, horizon in [("population_guard", MAX_PEOPLE + 1, 8), ("horizon_guard", 4, MAX_STEPS * DT + 1)]:
-        # Real entry guard, before navigation/model access. None is never used for inference.
+    for people in (121, 501, 1000000):
         try:
-            TrajectorySolver(None)(SimpleNamespace(initial_agents=[None] * people, horizon_s=horizon))
-            guards.append({"case": name, "rejected": False})
-        except ValueError as exc:
-            guards.append({"case": name, "rejected": True, "error": str(exc)})
+            check_population_workspace(people)
+            guards.append({"case": "workspace_budget", "people": people, "rejected": False})
+        except ResourceBudgetExceeded as exc:
+            guards.append({"case": "workspace_budget", "people": people, "rejected": True, "error": str(exc)})
     sources = ["apps/api/crowdturb/building_workbench.py", "apps/web/scene-config/python/scene_io.py", "packages/solver/trajectory.py"]
     return {"purpose": "synthetic development reproduction; no ONNX inference, no performance or applicability claim",
             "sources_sha256": {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in sources},
-            "execution_limits": {"people": MAX_PEOPLE, "seconds": MAX_STEPS * DT}, "cases": cases, "execution_guards": guards}
+            "execution_resources": {"population_limit": None, "simulation_time_limit": None, "wall_timeout_s": runtime_budget_s()}, "cases": cases, "execution_guards": guards}
 
 
 def archived_failure(db, run_id):

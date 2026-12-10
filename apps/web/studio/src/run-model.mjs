@@ -44,14 +44,10 @@ export function runSummary(scene) {
   const counts = scene.floors.map((f) => f.crowd.zones.reduce((n, z) => n + z.count, 0));
   return { counts, total: counts.reduce((a, b) => a + b, 0), duration: scene.floors[0].params.T };
 }
-// Mirror the current solver's MAX_PEOPLE and MAX_STEPS * DT (trajectory.py).
-// These are this prototype's execution limits, not building safety criteria.
-export const executionLimits = { people: 120, seconds: 128 };
 export function executionProblems(scene) {
   const { total, duration } = runSummary(scene), problems = [];
-  if (!Number.isInteger(total) || total < 0) problems.push("初始总人数须为非负整数，请到人群页修正各区域人数。");
-  else if (total > executionLimits.people) problems.push(`两层合计 ${total} 人，超过当前单次计算上限 ${executionLimits.people} 人。请到人群页减少人数后再运行。`);
-  if (!Number.isFinite(duration) || duration <= 0 || duration > executionLimits.seconds) problems.push(`观察时长 ${duration} 秒，当前单次计算支持大于 0 且不超过 ${executionLimits.seconds} 秒。请到人群页修改观察时长。`);
+  if (!Number.isSafeInteger(total) || total < 0 || scene.floors.some((f) => f.crowd.zones.some((z) => !Number.isSafeInteger(z.count) || z.count < 1))) problems.push("初始区域人数须为正整数，总人数须能准确表示，请到人群页修正。");
+  if (!Number.isFinite(duration) || duration <= 0) problems.push("观察时长须为大于 0 的有限秒数。请到人群页修改观察时长。");
   return problems;
 }
 export const stageLabels = {

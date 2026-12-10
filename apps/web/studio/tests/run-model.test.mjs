@@ -25,12 +25,12 @@ test("输入摘要来自实际场景，各层人数和总人数一致", () => {
   assert.deepEqual(runSummary(scene()), { counts: [5, 5], total: 10, duration: 8 });
 });
 
-test("在提交任务前检查双层总人数和真实求解时长上限，边界值可运行且不改输入", () => {
-  const s = scene(); s.floors.forEach((f) => { f.crowd.zones = [{ count: 60 }]; f.params.T = 128; });
+test("人数和观察时长不受旧120人128秒限制，只拒绝无效输入", () => {
+  const s = scene(); s.floors.forEach((f) => { f.crowd.zones = [{ count: 501 }]; f.params.T = 300; });
   assert.deepEqual(executionProblems(s), []); assert.ok(optimizationRequest(s, "stair_width", 1, defaultLimits));
-  s.floors[1].crowd.zones[0].count = 61; s.floors[0].params.T = 129;
+  s.floors[1].crowd.zones[0].count = 1.5; s.floors[0].params.T = 0;
   const before = structuredClone(s), issues = executionProblems(s);
-  assert.equal(issues.length, 2); assert.match(issues[0], /合计 121 人.*120 人/); assert.match(issues[1], /129 秒.*128 秒/);
+  assert.equal(issues.length, 2); assert.match(issues[0], /正整数/); assert.match(issues[1], /时长须为/);
   assert.throws(() => optimizationRequest(s, "stair_width", 1, defaultLimits), /前往|人群页/);
   assert.deepEqual(s, before);
 });

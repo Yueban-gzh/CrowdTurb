@@ -6,6 +6,7 @@ human dimensions or a building capacity standard. No person is dropped.
 import math
 
 import numpy as np
+from .resources import check_population_workspace
 
 PLACEMENT_VERSION = "weighted-lattice-1"
 
@@ -56,8 +57,9 @@ def validate_initial_agents(agents, walkable, grid, *, support=None, reachable=N
 
 
 def place_initial_agents(raster, people, *, id_prefix="person"):
-    if type(people) is not int or not 0 <= people <= 500:
-        raise ValueError("楼层初始人员须为 0 至 500 的整数。")
+    if type(people) is not int or people < 0:
+        raise ValueError("楼层初始人员须为非负整数。")
+    check_population_workspace(people)
     if not people:
         return []
     density = np.asarray(raster["rho0"], dtype=float)

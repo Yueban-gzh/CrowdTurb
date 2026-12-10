@@ -108,7 +108,7 @@ def _validate_view(view):
 def compare_building(views, plans, options, threshold, basis):
     baseline = views["baseline"]
     _validate_view(baseline)
-    _, analysis = analyze(baseline["trajectory"], threshold, basis)
+    _, analysis = analyze(baseline["trajectory"], threshold, basis, include_field=False)
     metrics = analysis["metrics"]
     rows, eligible = [], []
     for plan in plans:
@@ -127,7 +127,7 @@ def compare_building(views, plans, options, threshold, basis):
                 if errors:
                     row.update(status="incomparable", reasons=errors)
                 else:
-                    _, result = analyze(views[cid]["trajectory"], threshold, basis)
+                    _, result = analyze(views[cid]["trajectory"], threshold, basis, include_field=False)
                     compared = result["metrics"]
                     deltas = {key: compared[key]["value"] - value["value"] for key, value in metrics.items()}
                     changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]

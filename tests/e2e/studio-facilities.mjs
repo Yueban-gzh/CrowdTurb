@@ -60,15 +60,16 @@ try {
   await property("编辑楼层").selectOption("0");
   await page.getByRole("button", { name: "人群", exact: true }).click();
   await page.getByRole("button", { name: "全场人群", exact: true }).click();
-  await property("一层初始人数").fill("61"); await property("二层初始人数").fill("61"); await property("观察时长").fill("128");
+  await property("一层初始人数").fill("61"); await property("二层初始人数").fill("61"); await property("观察时长").fill("300");
   await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
   await page.getByRole("button", { name: "运行仿真", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "本次计算设置", exact: true });
-  assert.match(await page.getByTestId("execution-limit-issues").innerText(), /合计 122 人.*120 人/);
-  assert.equal(await setup.getByRole("button", { name: "检查并开始计算", exact: true }).isDisabled(), true);
-  assert.deepEqual(mutations, [], "invalid execution limits create no saved version or task");
+  assert.equal(await page.getByTestId("execution-limit-issues").count(), 0);
+  assert.match(await page.getByTestId("execution-resource-note").innerText(), /耗时.*内存/);
+  assert.equal(await setup.getByRole("button", { name: "检查并开始计算", exact: true }).isEnabled(), true);
+  assert.deepEqual(mutations, [], "opening settings creates no saved version or task");
   await page.screenshot({ path: "output/studio-execution-limits.png", fullPage: true });
-  await page.getByRole("button", { name: "前往人群页调整", exact: true }).click();
+  await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
   await property("一层初始人数").fill("2"); await property("二层初始人数").fill("2"); await property("观察时长").fill("8"); await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
   await page.getByRole("button", { name: "运行仿真", exact: true }).click(); assert.equal(await setup.getByRole("button", { name: "检查并开始计算", exact: true }).isEnabled(), true);
   await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
@@ -96,6 +97,6 @@ try {
     console.log("REAL:", run.run_id, "six facility types, custom name and valid upper near-boundary facility saved/reopened, 4 people / 8 s STDDN");
   } else { assert.deepEqual(mutations, []); assert.deepEqual(await get("/api/workbench/runs"), before); assert.deepEqual(await get("/api/workbench/scene/confirmed"), savedBefore); }
   assert.deepEqual(errors, []);
-  console.log("PASS: six facility presets, click footprint placement, names, type/geometry preservation, 3D shapes, floor isolation, draft recovery, upper boundary-exit validation corrected while real exit remains protected, visible execution limits with direct correction and no invalid task, 1024/390 layouts");
+  console.log("PASS: six facility presets, click footprint placement, names, type/geometry preservation, 3D shapes, floor isolation, draft recovery, upper boundary-exit validation corrected while real exit remains protected, population and 300-second settings accepted without a task until submission, 1024/390 layouts");
 } catch (e) { await page.screenshot({ path: "output/studio-facilities-failure.png", fullPage: true }).catch(() => {}); throw e; }
 finally { await browser.close(); }

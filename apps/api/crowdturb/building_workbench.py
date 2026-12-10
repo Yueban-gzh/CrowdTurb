@@ -177,6 +177,8 @@ def check_building_agents(agents, scene, rasters, layout):
 
 
 def building_initial_agents(scene, rasters, layout):
+    from packages.solver.resources import check_population_workspace
+    check_population_workspace(sum(z["count"] for f in scene["floors"] for z in f["crowd"]["zones"]))
     agents = []
     for index, (floor, raster) in enumerate(zip(scene["floors"], rasters)):
         offset = layout["building"]["floors"][index]["row"] * layout["grid"]["dy"]
@@ -217,6 +219,13 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     params = scene["floors"][0]["params"]
     if not all(math.isfinite(params[key]) and params[key] > 0 for key in ("T", "walk_speed")):
         raise ValueError("评估时长和步行速度必须为正的有限数值。")
+    from packages.solver.resources import check_analysis_workspace, check_output_budget
+    from packages.solver.trajectory import DT, OBSERVE_EVERY
+    if not math.isfinite(params["T"] / DT):
+        raise ValueError("观察时长过大，无法表示计算步数。")
+    expected_frames = 1 + math.ceil(math.ceil(round(params["T"] / DT, 10)) / OBSERVE_EVERY)
+    check_analysis_workspace(baseline["grid"]["nx"] * baseline["grid"]["ny"], expected_frames)
+    check_output_budget(0, expected_frames)
     threshold = params.get("jam_density", 1.5)
     basis = "楼层和楼梯的格子密度，阈值取自一楼场景参数"
 
@@ -240,7 +249,12 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             initial_agents=deepcopy(agents), seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
             connections=layout["connections"],
         ))
-        _, analysis = analyze(trajectory, threshold, basis)
+        from packages.solver.resources import check_analysis_workspace, check_output_budget
+        check_analysis_workspace(grid["nx"] * grid["ny"], len(trajectory["frames"]))
+        retained = [view["trajectory"] for view in views.values()] + [trajectory]
+        check_output_budget(sum(len(frame["agents"]) for trace in retained for frame in trace["frames"]),
+                            sum(len(trace["frames"]) for trace in retained))
+        _, analysis = analyze(trajectory, threshold, basis, include_field=False)
         bundle = {"schema_version": "1.0.0", "scene_id": trajectory["scene_id"], "scene_revision": revision,
                   "grid": grid, "walkable": layout["walkable"], "initial_density": layout["density"],
                   "exits": layout["exits"], "building": layout["building"],

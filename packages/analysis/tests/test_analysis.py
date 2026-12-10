@@ -17,6 +17,16 @@ from scene_io import load_scene
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_analysis_without_exported_field_preserves_all_metrics_series_and_hotspots(self):
+        for method in ("cell", "gaussian_visible"):
+            kwargs = {"density_method": method}
+            if method == "gaussian_visible":
+                kwargs["bandwidth_m"] = 1.0
+            field, expected = analyze(self.data, 1.5, "same", **kwargs)
+            absent, result = analyze(self.data, 1.5, "same", include_field=False, **kwargs)
+            self.assertIsNone(absent)
+            self.assertTrue(field["frames"])
+            self.assertEqual(expected, result)
     def setUp(self):
         self.data = json.loads((REPO / "examples/trajectory.mock.json").read_text(encoding="utf-8"))
 

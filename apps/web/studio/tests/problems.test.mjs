@@ -40,7 +40,7 @@ test("候选跳过、警告与任务失败各自带来源，未执行不伪装�
   assert.equal(items.find((i) => i.level === "candidate").raw, "旋转额度为0"); assert.equal("metrics" in items[0], false);
 });
 test("未完成输入与超限归到明确修正入口，无需伪造通过的几何结论", () => {
-  const s = scene(); s.floors[0].crowd.zones[0].count = 121;
+  const s = scene(); s.floors[0].crowd.zones[0].count = 1.5;
   const items = collectProblems(s, { state: "idle" }, { fields: [{ id: "facility:0:F1", name: "服务台", error: "请填写有效数值" }] });
   assert.equal(items.length, 2); assert.equal(items[0].action, "scenario"); assert.deepEqual(items[1].targets, ["facility:0:F1"]);
 });
@@ -48,4 +48,12 @@ test("一般界面失败仍能在清单找到，不能因为几何通过而隐�
   const items = collectProblems(scene(), { state: "valid" }, { interfaceError: "无法恢复布局版本：服务暂不可用" });
   assert.equal(items.length, 1); assert.equal(items[0].source, "上次界面操作"); assert.match(items[0].raw, /无法恢复布局版本/);
   assert.equal(collectProblems(scene(), { state: "valid" }, { runtimeError: "模型错误", interfaceError: "模型错误" }).length, 1);
+});
+test("资源预检受限归为服务预算，不要求用户把人数减回旧上限", () => {
+  const s = scene(); s.floors[0].crowd.zones[0].count = 1000000;
+  const items = collectProblems(s, { state: "unavailable", errorCode: "resource_budget_exceeded", message: "人员交互工作空间超过当前预算" });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].level, "service");
+  assert.match(items[0].title, /资源预算/);
+  assert.match(items[0].advice, /人数保留/);
 });
