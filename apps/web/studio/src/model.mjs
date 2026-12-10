@@ -86,7 +86,7 @@ export function populationZones(templates, count) {
   return populationAllocationPreview(templates, count).filter((zone) => zone.count > 0);
 }
 export function populationAllocationPreview(templates, count) {
-  if (!Number.isInteger(count) || count < 0)
+  if (!Number.isSafeInteger(count) || count < 0)
     throw new Error("人数须为非负整数。");
   if (count === 0) return templates.map((zone) => ({ ...structuredClone(zone), count: 0 }));
   if (!templates.length)
@@ -102,8 +102,8 @@ export function populationAllocationPreview(templates, count) {
   return rows.map(({ zone, count: allocated }) => ({ ...zone, count: allocated }));
 }
 export function setPopulationZoneCount(templates, activeZones, zoneId, count) {
-  if (!Number.isInteger(count) || count < 1 || count > 500)
-    throw new Error("单个人群区域人数须为 1～500 的整数。");
+  if (!Number.isSafeInteger(count) || count < 1)
+    throw new Error("单个人群区域人数须为可准确表示的正整数。");
   if (!templates.some((zone) => zone.id === zoneId))
     throw new Error("找不到这个人群区域，请刷新后重试。");
   const active = new Map(activeZones.map((zone) => [zone.id, zone.count]));

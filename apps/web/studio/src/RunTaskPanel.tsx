@@ -15,6 +15,7 @@ export default function RunTaskPanel({ job, expanded, connectionError, openingEr
       {summary.rows.length > 0 && <div className="run-candidate-list" aria-label="候选计算状态">{summary.rows.map((row) => <div key={row.candidate_id} data-candidate={row.candidate_id}><b>{row.candidate_id}</b><span>{row.label}</span>{row.reasons?.length > 0 && <p>{row.reasons.join("；")}</p>}</div>)}</div>}
       {failed && <div className="parameter-error" role="alert">{job.error?.message || "这次计算失败，输入版本和原结果仍保留。"}</div>}
       {openingError && <div className="parameter-error" role="alert">计算已完成，但结果暂未打开：{openingError}</div>}
+      {done && <p className="property-note">计算完成表示本次观察和结果整理已完成。若仍有人在场，剩余人数与轨迹会保留；不表示全部离场。</p>}
       {done && <div className="run-result-actions"><button className="outlined" onClick={() => onResults("playback")}>查看回放</button><button className="outlined" onClick={() => onResults("analysis")}>查看分析</button><button className="outlined" onClick={() => onResults("compare")}>比较方案</button></div>}
       {failed && <button className="outlined full" onClick={onAdjust}>返回检查输入</button>}
       <button className="text-action" onClick={onProblems}>查看问题清单与候选原因</button>

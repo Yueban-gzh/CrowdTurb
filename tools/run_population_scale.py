@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import importlib.metadata
 import json
+import math
 from pathlib import Path
 import platform
 import subprocess
@@ -78,7 +79,7 @@ def worker(args):
         return result
     start = perf_counter()
     result = {"template": args.template, "people": args.people, "horizon_s": args.horizon, "repeat": args.repeat,
-              "production_limit": trajectory.MAX_PEOPLE, "isolated_override": args.ceiling, "status": "running"}
+              "production_population_limit": None, "experiment_ceiling": args.ceiling, "status": "running"}
     try:
         model_start = perf_counter()
         model = StddnModel(args.model)
@@ -105,9 +106,9 @@ def worker(args):
                           "no_exit_in_last_10s": not any(e["time_s"] > args.horizon - 10 for e in trace["exit_events"]),
                           "trace_sha256": hashlib.sha256(json.dumps(trace, sort_keys=True, separators=(",", ":")).encode()).hexdigest()})
             return trace
-        # Only this child interpreter changes the entry guard. HTTP/UI and
-        # realtime limits remain untouched. All other solver code is unchanged.
-        with patch.object(trajectory, "MAX_PEOPLE", args.ceiling), patch.object(trajectory.CrowdMotion, "advance", audited_advance):
+        # Instrument only the child interpreter; production motion and budgets
+        # remain unchanged. The ceiling selects the experiment matrix only.
+        with patch.object(trajectory.CrowdMotion, "advance", audited_advance):
             preview = build_preview(ROOT, scene, simulate, {"parameter": {"type": "stair_width"}, "max_runs": 1,
                 "limits": {**DEFAULT_LIMITS, "stair_expansion_m": 3}})
         raw = json.dumps(preview, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
@@ -147,8 +148,8 @@ def main():
         args.people = args.people[0]
         worker(args)
         return
-    if any(p < 2 or p % 2 or p > args.ceiling for p in args.people) or not 0 < args.horizon <= 128:
-        parser.error("Use even populations within the isolated ceiling and horizon (0,128].")
+    if any(p < 2 or p % 2 or p > args.ceiling for p in args.people) or (not math.isfinite(args.horizon) or args.horizon <= 0):
+        parser.error("Use even populations within the experiment ceiling and a positive finite horizon.")
     args.out.mkdir(parents=True, exist_ok=False)
     sources = [p for folder in ("packages/solver", "apps/api/crowdturb", "apps/web/scene-config/python", "packages/analysis/crowdturb_analysis") for p in (ROOT / folder).glob("*.py")]
     sources.append(Path(__file__).resolve())

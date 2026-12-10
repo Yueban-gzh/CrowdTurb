@@ -102,7 +102,8 @@ test("单区人数可直接修改或恢复暂停区，其他暂停区保持暂�
     { id: "a", count: 3 }, { id: "b", count: 7 },
   ]);
   assert.deepEqual(setPopulationZoneCount(templates, [], "c", 2), [{ id: "c", count: 2 }]);
-  assert.throws(() => setPopulationZoneCount(templates, [], "c", 0), /1～500/);
+  assert.throws(() => setPopulationZoneCount(templates, [], "c", 0), /正整数/);
+  assert.equal(setPopulationZoneCount(templates, [], "c", 501)[0].count, 501);
 });
 test("公平比较不受设置字段顺序影响，但行为和模型不同会拒绝", () => {
   const a = trace(),

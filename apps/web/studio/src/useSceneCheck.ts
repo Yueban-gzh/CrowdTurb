@@ -15,7 +15,7 @@ export default function useSceneCheck(scene: any, enabled: boolean, paused: bool
       if (id === sequence.current) { setResult({ scene, state: "valid", message: "当前布局检查通过；初始起点检查通过", problems: data.problems || [], population: data.initial_population, time: Date.now() }); setLastPassed({ scope, scene }); }
       return data.scene;
     } catch (error: any) {
-      if (!signal.aborted && id === sequence.current) setResult({ scene, state: error.status === 422 || error.status === 400 ? "invalid" : "unavailable", message: error.message, time: Date.now() });
+      if (!signal.aborted && id === sequence.current) setResult({ scene, state: error.code !== "resource_budget_exceeded" && (error.status === 422 || error.status === 400) ? "invalid" : "unavailable", errorCode: error.code, message: error.message, time: Date.now() });
       return null;
     }
   }

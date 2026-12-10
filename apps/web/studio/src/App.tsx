@@ -671,12 +671,11 @@ export default function App() {
     if (
       !count0.trim() ||
       !count1.trim() ||
-      values.some((n) => !Number.isInteger(n) || n < 0 || n > 500) ||
+      values.some((n) => !Number.isSafeInteger(n) || n < 0) ||
       !Number.isFinite(T) ||
-      T <= 0 ||
-      T > 128
+      T <= 0
     ) {
-      notify("每层人数须为 0～500 的整数，观察时长须大于 0 且不超过 128 秒。");
+      notify("每层人数须为可准确表示的非负整数，观察时长须为大于 0 的有限秒数。");
       return;
     }
     const next = structuredClone(native);
@@ -699,8 +698,8 @@ export default function App() {
   function editPopulationZone(floorIndex: number, zoneId: string, rawCount: string) {
     if (busy) return;
     const count = Number(rawCount);
-    if (!rawCount.trim() || !Number.isInteger(count) || count < 1 || count > 500) {
-      notify("单个人群区域人数须为 1～500 的整数。");
+    if (!rawCount.trim() || !Number.isSafeInteger(count) || count < 1) {
+      notify("单个人群区域人数须为可准确表示的正整数。");
       return;
     }
     try {

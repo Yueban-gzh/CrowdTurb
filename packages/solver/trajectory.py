@@ -4,16 +4,18 @@ from collections import deque
 from hashlib import sha256
 import json
 from math import ceil, floor
+from time import monotonic
 
 import numpy as np
 
 from .stddn import HISTORY_STEPS
 from .population import agent_radius, validate_initial_agents, PLACEMENT_VERSION
+from .resources import check_population_workspace, check_output_budget, runtime_budget_s, ResourceBudgetExceeded
 
 
 DT = 0.08
 OBSERVE_EVERY = 5
-MAX_STEPS = 1600
+# This constant belongs to the separate continuous realtime admission path.
 MAX_PEOPLE = 120
 DETOUR_ANGLES = np.deg2rad([0, 35, -35, 65, -65, 85, -85])
 DETOUR_ROTATIONS = tuple(zip(np.cos(DETOUR_ANGLES), np.sin(DETOUR_ANGLES)))
@@ -246,9 +248,11 @@ class TrajectorySolver:
         self.model = model
 
     def __call__(self, request):
+        if not np.isfinite(request.horizon_s) or request.horizon_s <= 0 or not np.isfinite(request.horizon_s / DT):
+            raise ValueError("观察时长须为正的有限秒数。")
         ticks = max(1, ceil(round(request.horizon_s / DT, 10)))
-        if ticks > MAX_STEPS or len(request.initial_agents) > MAX_PEOPLE:
-            raise ValueError(f"STDDN 单次评估支持至多 {MAX_PEOPLE} 人和 {MAX_STEPS * DT:g} 秒。")
+        check_population_workspace(len(request.initial_agents))
+        deadline = monotonic() + runtime_budget_s()
         grid = request.grid
         navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
@@ -263,11 +267,16 @@ class TrajectorySolver:
             personal_speed = speed * (0.9 + 0.2 * _stable_unit(agent["agent_id"]))
             crowd.admit(agent["agent_id"], position, agent["velocity_mps"], 0, personal_speed)
         frames, events = [{"time_s": 0.0, "agents": initial}], []
+        agent_records = len(initial)
         for step in range(1, ticks + 1):
+            if monotonic() >= deadline:
+                raise ResourceBudgetExceeded("计算达到实际耗时预算，尚未完成规定观察时段；输入保留。这不是人员未能离场的判定。")
             time = min(step * DT, request.horizon_s)
             exits, _ = crowd.advance(time - (step - 1) * DT, time)
             events.extend(exits)
             if step % OBSERVE_EVERY == 0 or step == ticks:
+                agent_records += len(crowd.ids)
+                check_output_budget(agent_records, len(frames) + 1)
                 frames.append(crowd.frame(time))
 
         initial_hash_rows = [{"agent_id": item["agent_id"],

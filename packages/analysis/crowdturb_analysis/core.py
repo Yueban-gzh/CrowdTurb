@@ -92,8 +92,11 @@ def validate_trajectory(data):
     return events
 
 
-def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidth_m=None):
-    """Return (derived density/velocity field, independent analysis result)."""
+def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidth_m=None, include_field=True):
+    """Return (derived field, analysis); omit field lists when include_field=False.
+
+    Aggregation, sampling, metrics and hotspots are identical in both paths.
+    """
     require(isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
             and math.isfinite(threshold) and threshold > 0, "Threshold must be a finite positive density")
     require(isinstance(threshold_basis, str) and bool(threshold_basis.strip()), "State the threshold source or assumption")
@@ -108,7 +111,8 @@ def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidt
     for frame in data["frames"]:
         density, velocity = aggregate(frame["agents"], grid, data["walkable"], estimation)
         require(np.isfinite(density).all() and np.isfinite(velocity).all(), "Aggregation overflow")
-        frames.append({"time_s": frame["time_s"], "density": density.tolist(), "velocity": velocity.tolist()})
+        if include_field:
+            frames.append({"time_s": frame["time_s"], "density": density.tolist(), "velocity": velocity.tolist()})
         times.append(frame["time_s"])
         remaining.append(len(frame["agents"]))
         congested.append(float(np.count_nonzero(density > threshold) * area))
@@ -127,7 +131,7 @@ def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidt
         common["behavior_hash"] = data["behavior_hash"]
     field = {**common, "result_id": data["result_id"] + "-field", "grid": grid,
              "walkable": data["walkable"], "frames": frames,
-             "method": "mass per full walkable cell area; mass-weighted vector mean; empty=zero"}
+             "method": "mass per full walkable cell area; mass-weighted vector mean; empty=zero"} if include_field else None
 
     def metric(value, unit, definition):
         return {"value": value, "unit": unit, "definition": definition,

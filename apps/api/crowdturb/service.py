@@ -16,6 +16,7 @@ from .building_workbench import BUILDING_VERSION
 from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_orthogonal_lines
 from .store import Store
 from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
+from packages.solver.resources import ResourceBudgetExceeded, execution_resources
 
 LOGGER = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ class AppService:
         self.store = Store(database_path)
         self.team_fixtures = team_fixtures
         self.model_path = model_path
-        self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="crowdturb-run")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="crowdturb-run")
         self._recover_interrupted_runs()
         self.store.interrupt_floorplan_parses(utc_now())
 
@@ -60,6 +61,7 @@ class AppService:
             "service": "crowdturb-workbench",
             "source": "stddn",
             "model_configured": self.model_path is not None,
+            "execution_resources": execution_resources(),
         }
 
     def get_workbench_scene(self) -> dict:
@@ -226,7 +228,11 @@ class AppService:
             raise ApiError(400, "invalid_scene", "请提供完整双层场景。")
         try:
             return _run_workbench_worker(self.team_fixtures, scene, ["--validate-scene"])
-        except (ValueError, TimeoutError) as error:
+        except ResourceBudgetExceeded as error:
+            raise ApiError(422, "resource_budget_exceeded", str(error)) from error
+        except TimeoutError as error:
+            raise ApiError(503, "validation_timeout", "本次布局和起点检查达到实际耗时预算，尚未取得完整检查结果；草稿保留，不能据此认定布局无效。") from error
+        except ValueError as error:
             raise ApiError(422, "invalid_scene", str(error)) from error
 
     def create_preview(self, scene: dict, optimization=None) -> dict:
@@ -241,10 +247,6 @@ class AppService:
         # The same preflight as the UI must succeed before a task is stored.
         # The worker regenerates identical starts; the browser never supplies them.
         scene = self.validate_scene(scene)["scene"]
-        from packages.solver.trajectory import MAX_PEOPLE, MAX_STEPS, DT
-        people = sum(z["count"] for floor in scene["floors"] for z in floor["crowd"]["zones"])
-        if people > MAX_PEOPLE or scene["floors"][0]["params"]["T"] > MAX_STEPS * DT:
-            raise ApiError(422, "unsupported_run_size", f"当前单次计算支持两层合计最多 {MAX_PEOPLE} 人、{MAX_STEPS * DT:g} 秒；请主动调整，不会自动减人。")
         meta = scene.get("meta") if isinstance(scene.get("meta"), dict) else {}
         now = utc_now()
         record = {
@@ -302,10 +304,12 @@ class AppService:
             self.store.update_run(completed, {
                 "scene": preview["scene"], "views": preview["views"], "editable_scenes": preview["editable_scenes"],
             })
+        except ResourceBudgetExceeded as error:
+            self._fail_preview(record, "resource_budget_exceeded", str(error))
         except ValueError as error:
             self._fail_preview(record, "preview_failed", str(error))
         except TimeoutError:
-            self._fail_preview(record, "preview_timeout", "评估超时，请缩小场景或候选范围后重试。")
+            self._fail_preview(record, "preview_timeout", "本次计算达到实际耗时预算，尚未完成规定观察时段。输入场景与人数保留；可调整计算预算后重试。这不同于观察结束仍有人员未离场。")
         except Exception:
             LOGGER.exception("Unexpected layout assessment error")
             self._fail_preview(record, "internal_error", "评估执行异常。")

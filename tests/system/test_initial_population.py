@@ -14,6 +14,18 @@ from tools.audit_workbench_validation import ROOT, empty_building, facility
 
 
 class InitialPopulationIntegrationTests(unittest.TestCase):
+    def test_preflight_timeout_is_not_reported_as_invalid_geometry(self):
+        from unittest.mock import patch
+        from apps.api.crowdturb.service import AppService, ApiError
+        with tempfile.TemporaryDirectory() as directory:
+            service = AppService(Path(directory) / "timeout.sqlite3", team_fixtures=ROOT)
+            try:
+                with patch("apps.api.crowdturb.service._run_workbench_worker", side_effect=TimeoutError), self.assertRaises(ApiError) as caught:
+                    service.validate_scene(empty_building())
+                self.assertEqual(caught.exception.status, 503)
+                self.assertEqual(caught.exception.code, "validation_timeout")
+            finally:
+                service.close()
     @classmethod
     def setUpClass(cls):
         set_team_paths(ROOT)
@@ -129,10 +141,10 @@ else:
                 self.assertEqual(status, 422, error)
                 self.assertEqual(api.request("GET", "/api/workbench/runs")[1]["runs"], [])
                 scene = empty_building()
-                scene["floors"][0]["crowd"]["zones"][0]["count"] = 121
+                scene["floors"][0]["crowd"]["zones"][0]["count"] = 1000000
                 status, error = api.request("POST", "/api/workbench/runs", {"scene": scene})
                 self.assertEqual(status, 422, error)
-                self.assertEqual(error["error"]["code"], "unsupported_run_size")
+                self.assertIn("预算", error["error"]["message"])
                 self.assertEqual(api.request("GET", "/api/workbench/runs")[1]["runs"], [])
             finally:
                 api.close()

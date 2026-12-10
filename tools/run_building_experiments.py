@@ -60,10 +60,10 @@ def source_hashes():
 
 
 def experiment_scene(people, horizon, template="passage"):
-    if type(people) is not int or people < 2 or people > 120 or people % 2:
-        raise ValueError("Total population must be even and between 2 and 120")
-    if not math.isfinite(horizon) or not 0 < horizon <= 128:
-        raise ValueError("Horizon must be finite and in (0, 128] seconds")
+    if type(people) is not int or people < 2 or people % 2:
+        raise ValueError("Total population must be even and at least 2")
+    if not math.isfinite(horizon) or horizon <= 0:
+        raise ValueError("Horizon must be finite and positive")
     if template not in ("passage", "mall"):
         raise ValueError("Unknown experiment scene template")
     filename = "passage_optimization_example.json" if template == "passage" else "mall_demo.json"
