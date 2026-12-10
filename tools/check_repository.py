@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -38,7 +39,13 @@ def load_json(path: Path) -> dict:
 def check_document_links() -> int:
     paths = list(ROOT.glob("*.md"))
     for directory in ("docs", "apps", "packages", "contracts", "examples", ".github"):
-        paths.extend((ROOT / directory).rglob("*.md"))
+        for parent, directories, files in os.walk(ROOT / directory):
+            # Installed packages and build output are not repository-authored
+            # documentation. Their published READMEs can omit relative targets.
+            directories[:] = [name for name in directories if name not in {
+                "node_modules", "dist", "build", ".next", ".venv", "__pycache__",
+            }]
+            paths.extend(Path(parent) / name for name in files if name.endswith(".md"))
     count = 0
     for path in paths:
         for target in re.findall(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
@@ -96,6 +103,11 @@ def main() -> int:
     require(analysis == expected_analysis and derived == expected_field, "Generated trajectory fixtures are stale")
     check_schema(derived, "derived-field")
     check_schema(analysis, "analysis")
+    from jsonschema import Draft202012Validator
+    preview = load_json(ROOT / "examples/initial-population.preview.json")
+    Draft202012Validator(load_json(ROOT / "contracts/initial-population.schema.json")).validate(preview)
+    require([floor["floor_index"] for floor in preview["floors"]] == [0, 1], "Preview floor indices must be ordered")
+    require(preview["count"] == sum(len(floor["agents"]) for floor in preview["floors"]), "Preview population must match its agents")
 
     comparison = load_json(ROOT / "examples/comparison.mock.json")
     check_schema(comparison, "comparison")

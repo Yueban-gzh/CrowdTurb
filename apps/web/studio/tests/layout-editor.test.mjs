@@ -1,8 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blankBuilding, duplicateAt, editorBackupKey, geometryDisplay, layoutCommand, normalizeLayout, objectCenter, readEditorBackup, snapPoint, snapToObjects, transformLayout } from "../src/layout-editor.mjs";
+import { facilityCatalog, facilityPlacement } from "../src/facility-catalog.mjs";
 const floor = () => ({ version: "0.3", meta: { name: "楼层" }, geometry: { size: [48, 32], resolution: .6, walls: [[0, 0, 1, 1]], obstacles: [], facilities: [{ id: "F1", name: "设施", center: [8, 6], length: 2, width: 1, rotation_deg: 0, movable: true, resizable: false }], passages: [] }, exits: [{ id: "E1", name: "出口", side: "S", offset: 8, width: 2 }], crowd: { zones: [{ id: "Z1", name: "人群", polygon: [[1, 1], [3, 1], [3, 3], [1, 3]], count: 4 }] }, variable_parameters: [{ name: "X", type: "facility_center_x", target_id: "F1", current_value: 8, allowed_range: [5, 10], scene_diff: [{ facility_id: "F1", center: [8, 6] }] }], params: { T: 8 } });
 const building = () => ({ version: "crowdturb-building-1", meta: { name: "测试", revision: 1 }, floors: [floor(), floor()], stair: { x_m: 24, lower_y_m: 12, upper_y_m: 19, width_m: 2 } });
+
+test("设施目录以原 kind 字段保存，自动名分楼层唯一，既有声明不变", () => {
+  let scene = blankBuilding(building());
+  for (const preset of facilityCatalog) {
+    const r = layoutCommand(scene, { type: "add", floor: 0, kind: "facility", facilityKind: preset.kind, ...facilityPlacement(preset.kind, [12, 24]) });
+    const f = r.scene.floors[0].geometry.facilities.at(-1);
+    assert.equal(f.name, `${preset.label} 1`); assert.equal(f.kind, preset.kind); assert.equal(f.effect, "block");
+    assert.deepEqual([f.length, f.width], [preset.length, preset.width]); scene = r.scene;
+  }
+  const next = layoutCommand(scene, { type: "add", floor: 0, kind: "facility", facilityKind: "info", ...facilityPlacement("info", [18, 24]) });
+  assert.equal(next.scene.floors[0].geometry.facilities.at(-1).name, "服务台 2");
+  assert.equal(next.scene.floors[1].geometry.facilities.length, 0); assert.deepEqual(next.scene.floors[0].variable_parameters, []);
+});
+
+test("换设施类型保留命名、几何、允许区域和身份，拒绝未知类型与越界放置", () => {
+  const s = building(), original = structuredClone(s); s.floors[0].geometry.facilities[0].allowed_region = [[5, 3], [12, 3], [12, 10], [5, 10]];
+  const r = layoutCommand(s, { type: "edit", id: "facility:0:F1", values: { kind: "bench" } });
+  const expected = { ...s.floors[0].geometry.facilities[0], kind: "bench" };
+  assert.deepEqual(r.scene.floors[0].geometry.facilities[0], expected); assert.deepEqual(s.floors[1], original.floors[1]);
+  assert.throws(() => layoutCommand(s, { type: "edit", id: "facility:0:F1", values: { kind: "made-up" } }), /设施类型/);
+  assert.throws(() => layoutCommand(s, { type: "add", floor: 0, kind: "facility", facilityKind: "info", ...facilityPlacement("info", [0, 0]) }), /超出本层边界/);
+});
+
+test("重命名与连续复制不冲突且不重命名已有设施", () => {
+  const s = building(); const a = layoutCommand(s, { type: "copy", id: "facility:0:F1" });
+  const b = layoutCommand(a.scene, { type: "copy", id: "facility:0:F1" });
+  assert.equal(b.scene.floors[0].geometry.facilities[0].name, "设施");
+  assert.equal(b.scene.floors[0].geometry.facilities[1].name, "设施 副本");
+  assert.equal(b.scene.floors[0].geometry.facilities[2].name, "设施 副本 2");
+});
 test("建模修改隔离原始输入和楼层，保持声明当前值一致，不扩大范围", () => {
   const input = building(), before = structuredClone(input);
   const { scene } = layoutCommand(input, { type: "move", id: "facility:1:F1", delta: [1, 2] });

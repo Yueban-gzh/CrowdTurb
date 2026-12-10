@@ -105,7 +105,7 @@ try {
     await page.getByRole("button", { name: "运行仿真", exact: true }).click();
     assert.equal(await setup.count(), 0); // unapplied population inputs are not silently ignored
     assert.match(await page.locator(".toast").innerText(), /尚未应用/);
-    await page.getByRole("button", { name: "应用到场景草稿", exact: true }).click();
+    await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
     await page.getByRole("button", { name: "运行仿真", exact: true }).click();
     const upperPassage = options.find((o) => /L2.*通道/.test(o.text));
     await page.getByLabel("本次比较参数", { exact: true }).selectOption(upperPassage.value);

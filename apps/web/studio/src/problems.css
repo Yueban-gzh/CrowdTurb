@@ -1,0 +1,30 @@
+.problems-backdrop { position: fixed; inset: 0; z-index: 160; background: #23334b26; display: flex; justify-content: flex-end; }
+.problems-panel { width: min(520px, 100%); background: #fff; display: flex; flex-direction: column; padding: 20px; color: #334d68; outline: none; }
+.problems-panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.problems-panel h2 { font-size: 19px; margin: 0 0 7px; }
+.problems-panel header p { color: #73839b; font-size: 11px; }
+.problems-panel header button { padding: 4px; }
+.problem-check-state { display: flex; gap: 9px; padding: 13px; margin: 18px 0 9px; background: #f1f5fa; font-size: 12px; flex-shrink: 0; }
+.problem-check-state.valid { background: #f0f8f4; color: #407a67; }
+.problem-check-state.invalid { background: #fff5ef; color: #986041; }
+.problem-check-state p { margin-top: 7px; font-size: 11px; line-height: 1.8; }
+.problem-recheck { justify-content: center; gap: 7px; flex-shrink: 0; }
+.problems-scroll { flex: 1; overflow: auto; min-height: 0; padding-top: 14px; }
+.problem-group h3 { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 16px 0 8px; }
+.problem-group h3 span { font-size: 11px; color: #7a8aa0; font-weight: 400; }
+.problem-item { padding: 13px 0; border-bottom: 1px solid #e3e8ef; }
+.problem-item > small { color: #7d8da2; font-size: 10px; }
+.problem-item h4 { font-size: 13px; margin: 6px 0 8px; }
+.problem-item p, .problem-empty, .problem-scope { font-size: 11px; line-height: 1.85; overflow-wrap: anywhere; }
+.problem-advice { margin-top: 6px; color: #526f91; }
+.problem-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.problem-actions button { border: 1px solid #dce4ee; border-radius: 4px; padding: 6px 9px; color: #315cdd; font-size: 11px; }
+.problem-item details { font-size: 10px; color: #7a8b9f; margin-top: 10px; }
+.problem-item details p { padding-top: 7px; }
+.problem-empty, .problem-scope { color: #7a8b9f; margin: 18px 0 8px; }
+.problem-entry { display: inline-flex; gap: 6px; align-items: center; color: #536e91; padding: 6px 9px; font-size: 11px; }
+.problem-entry.has-problems { color: #a26140; }
+.object-has-problem::after { content: "!"; color: #b56b42; border: 1px solid currentColor; font-size: 9px; line-height: 12px; width: 13px; height: 13px; border-radius: 50%; text-align: center; flex-shrink: 0; }
+.comparison-reason { font-size: 11px; line-height: 1.8; padding: 12px; background: #f4f6fa; margin: 12px 0; overflow-wrap: anywhere; }
+.comparison-reason button { display: block; color: #315cdd; margin-top: 9px; }
+@media (max-width: 600px) { .problems-panel { padding: 16px; } .project-actions .problem-entry { display: none; } }

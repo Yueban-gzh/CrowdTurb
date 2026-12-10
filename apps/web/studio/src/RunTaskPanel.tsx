@@ -1,10 +1,11 @@
 import { Check, ChevronDown, ChevronUp, Clock3, LoaderCircle, X } from "lucide-react";
 import { taskSummary } from "./run-model.mjs";
 
-export default function RunTaskPanel({ job, expanded, connectionError, openingError, onToggle, onDismiss, onReconnect, onResults, onAdjust }: {
+export default function RunTaskPanel({ job, expanded, connectionError, openingError, onToggle, onDismiss, onReconnect, onResults, onAdjust, onProblems }: {
   job: any; expanded: boolean; connectionError: string; openingError: string;
   onToggle: () => void; onDismiss: () => void; onReconnect: () => void;
   onResults: (mode: string) => void; onAdjust: () => void;
+  onProblems: () => void;
 }) {
   const summary = taskSummary(job), done = job.status === "succeeded", failed = job.status === "failed", active = !done && !failed;
   return <section className={"run-task-panel " + (expanded ? "expanded" : "compact")} aria-label="计算任务">
@@ -16,6 +17,7 @@ export default function RunTaskPanel({ job, expanded, connectionError, openingEr
       {openingError && <div className="parameter-error" role="alert">计算已完成，但结果暂未打开：{openingError}</div>}
       {done && <div className="run-result-actions"><button className="outlined" onClick={() => onResults("playback")}>查看回放</button><button className="outlined" onClick={() => onResults("analysis")}>查看分析</button><button className="outlined" onClick={() => onResults("compare")}>比较方案</button></div>}
       {failed && <button className="outlined full" onClick={onAdjust}>返回检查输入</button>}
+      <button className="text-action" onClick={onProblems}>查看问题清单与候选原因</button>
       {active && !connectionError && <p className="property-note">可收起面板查看场馆；收起或关闭页面不会取消后台计算。</p>}
     </div>}
   </section>;

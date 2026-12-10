@@ -47,6 +47,7 @@ STATIC_FILES = {
     "/workbench-city.js": ("workbench-city.js", "text/javascript; charset=utf-8"),
     "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
     "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
+    "/trajectory-timing.js": ("trajectory-timing.js", "text/javascript; charset=utf-8"),
     "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),
     "/workbench-live.js": ("workbench-live.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),

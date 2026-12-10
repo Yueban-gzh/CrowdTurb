@@ -1106,6 +1106,9 @@ body.cmp-mode .cmp-pane.hidden { display: flex; }
   line-height: 1.65;
 }
 
+.cmp-completion { grid-column: 1 / -1; padding-top: 7px; margin-top: 3px; border-top: 1px solid var(--border); }
+.cmp-timing-note { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--border); line-height: 1.6; }
+
 .stage-meta { margin-top: auto; border-top: 1px solid var(--border); }
 .stage-meta dl { display: grid; gap: 6px; margin: 9px 0 0; }
 .stage-meta dl > div { display: flex; justify-content: space-between; gap: 12px; }

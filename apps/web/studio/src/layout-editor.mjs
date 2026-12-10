@@ -1,5 +1,7 @@
 // Authoring adapter for A's native scene format. A/API remains the geometry authority.
 import { objectsFor } from "./model.mjs";
+import { facilityPreset, nextFacilityName } from "./facility-catalog.mjs";
+import { angleDegrees } from "./rotation.mjs";
 export const editorBackupKey = "archflow.studio.layout-editor.v1";
 export const toolNames = { select: "选择与移动", wall: "画墙", obstacle: "画障碍", facility: "放设施", passage: "画通道", crowd: "画人群区", exit: "加出口" };
 const clone = (v) => structuredClone(v);
@@ -49,6 +51,10 @@ export function layoutCommand(input, action) {
     const [w, h] = scene.floors[fi].geometry.size;
     const bounded = (p) => p.map((n, i) => round(Math.max(0, Math.min(i ? h : w, n))));
     if (![...action.a, ...action.b].every(Number.isFinite)) throw new Error("绘制坐标无效。");
+    if (action.kind === "facility" && action.facilityKind) {
+      if (!facilityPreset(action.facilityKind)) throw new Error("请选择一个设施类型。");
+      if ([action.a, action.b].some((p) => p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h)) throw new Error("设施占地超出本层边界，请向场地内移动后放置。");
+    }
     const a = bounded(action.a), b = bounded(action.b), x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
     const dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]), kind = action.kind, items = collection(scene, fi, kind);
     const prefix = { wall: "W", obstacle: "O", facility: "F", passage: "P", crowd: "Z", exit: "E" }[kind];
@@ -63,7 +69,7 @@ export function layoutCommand(input, action) {
     } else {
       if (dx < 0.5 || dy < 0.5) throw new Error("请拖出至少 0.5 × 0.5 米的范围。");
       if (kind === "obstacle") obj = { ...base, x, y, w: round(dx), h: round(dy) };
-      if (kind === "facility") obj = { ...base, kind: "exhibit", effect: "block", center: [round(x + dx / 2), round(y + dy / 2)], length: round(dx), width: round(dy), rotation_deg: 0, movable: true, resizable: false };
+      if (kind === "facility") { const facilityKind = action.facilityKind || "exhibit"; obj = { ...base, name: nextFacilityName(items, facilityKind), kind: facilityKind, effect: "block", center: [round(x + dx / 2), round(y + dy / 2)], length: round(dx), width: round(dy), rotation_deg: angleDegrees(action.rotation_deg ?? 0), movable: true, resizable: false }; }
       if (kind === "crowd") obj = { ...base, polygon: [[x, y], [x + dx, y], [x + dx, y + dy], [x, y + dy]], count: 4, profile: "standing" };
       if (kind === "passage") { const envelope = round(Math.min(dx, dy)), width = round(envelope * 0.6); obj = { ...base, center: [round(x + dx / 2), round(y + dy / 2)], direction: dx >= dy ? "x" : "y", length: round(Math.max(dx, dy)), width, envelope_width: envelope, width_limits: [width, envelope], adjustable: true }; }
     }
@@ -89,7 +95,10 @@ export function layoutCommand(input, action) {
   if (action.type === "copy") {
     const copy = clone(target); let suffix = 1;
     while (items.some((o) => o.id === `${target.id}_copy${suffix}`)) suffix++;
-    copy.id = `${target.id}_copy${suffix}`; copy.name += " 副本"; items.push(copy);
+    copy.id = `${target.id}_copy${suffix}`;
+    let nameNumber = 1; const nameBase = `${target.name} 副本`;
+    copy.name = nameBase; while (items.some((o) => o.name === copy.name)) copy.name = `${nameBase} ${++nameNumber}`;
+    items.push(copy);
     // Keep the copy selected at its original position so the user can place it.
     // No comparison permissions/declarations are invented or duplicated.
     return { scene, selected: `${object.kind}:${object.floor}:${copy.id}` };
@@ -104,13 +113,14 @@ export function layoutCommand(input, action) {
     else if (object.kind === "exit") target.offset = round(target.offset + (["N", "S"].includes(target.side) ? dx : dy));
     else { target.x = round(target.x + dx); target.y = round(target.y + dy); }
   } else if (action.type === "edit") {
-    const allowed = { wall: ["name", "a", "b"], obstacle: ["name", "x", "y", "w", "h"], facility: ["name", "center", "length", "width", "rotation_deg"], passage: ["name", "center", "length", "width", "direction", "envelope_width", "width_limits"], crowd: ["name", "count", "polygon"], exit: ["name", "side", "offset", "width"] }[object.kind];
+    const allowed = { wall: ["name", "a", "b"], obstacle: ["name", "x", "y", "w", "h"], facility: ["name", "kind", "center", "length", "width", "rotation_deg"], passage: ["name", "center", "length", "width", "direction", "envelope_width", "width_limits"], crowd: ["name", "count", "polygon"], exit: ["name", "side", "offset", "width"] }[object.kind];
     for (const [key, value] of Object.entries(action.values)) {
       if (!allowed.includes(key)) throw new Error("不支持此属性修改。");
+      if (key === "kind" && value !== target.kind && !facilityPreset(value)) throw new Error("请选择目录中的设施类型。");
       if (typeof value === "number" && !Number.isFinite(value) || Array.isArray(value) && value.flat().some((n) => !Number.isFinite(n))) throw new Error("数值不能为空或无效。");
       target[key] = clone(value);
     }
-    if (target.rotation_deg != null) target.rotation_deg = (target.rotation_deg % 360 + 360) % 360;
+    if (target.rotation_deg != null) target.rotation_deg = angleDegrees(target.rotation_deg);
   } else throw new Error("不支持此编辑操作。");
   refreshDeclarations(floor);
   return { scene, selected: object.id };

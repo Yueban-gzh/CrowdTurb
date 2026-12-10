@@ -1,3 +1,5 @@
+import { trajectoryTiming } from "./trajectory-timing.js";
+
 export async function loadWorkbenchView(runId, view = "baseline", {includeField = false} = {}) {
   if (!runId) throw new Error("缺少运行编号。");
   async function read(url) {
@@ -25,7 +27,7 @@ export async function loadWorkbenchView(runId, view = "baseline", {includeField 
       (loaded.field && (loaded.field.input_hash !== trajectory.input_hash || loaded.field.derived_from !== trajectory.result_id))) {
     throw new Error("该方案的几何、轨迹、分析或聚合场关联不一致。");
   }
-  return {manifest, ...loaded};
+  return {manifest, ...loaded, timing: trajectoryTiming(trajectory)};
 }
 
 export function readWorkbenchPose(params) {

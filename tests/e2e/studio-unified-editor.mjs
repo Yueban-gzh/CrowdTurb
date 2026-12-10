@@ -79,7 +79,7 @@ try {
   await page.getByRole("button", { name: "全场人群", exact: true }).click();
   assert.equal(await page.getByLabel("一层初始人数", { exact: true }).inputValue(), "7");
   await page.getByRole("button", { name: "建筑", exact: true }).click();
-  await choose("设施 F1");
+  await choose("服务台 1");
   await page.getByRole("button", { name: "复制并放置", exact: true }).click();
   assert.equal((await scene()).floors[0].geometry.facilities.length, 1, "copy does not silently overlap source");
   const placement = await point([10, 24]); await page.mouse.click(placement.x, placement.y);
@@ -92,13 +92,13 @@ try {
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 5.5);
   await page.getByRole("button", { name: "分屏", exact: true }).click();
   await page.screenshot({ path: "output/unified-editor-split.png", fullPage: true });
-  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("设施 F1");
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("服务台 1");
   await page.getByLabel("中心 X（m）", { exact: true }).fill(""); await page.getByLabel("中心 X（m）", { exact: true }).press("Tab");
   await wait(async () => await page.locator(".parameter-error").count() > 0, "unfinished input warning");
   await page.getByLabel("编辑楼层", { exact: true }).selectOption("1");
   assert.equal(await page.getByLabel("编辑楼层", { exact: true }).inputValue(), "1", "invalid text does not trap floor selection");
   await page.getByRole("button", { name: "放弃这些未完成输入", exact: true }).click();
-  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("设施 F1");
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("服务台 1");
   await field("中心 X（m）", 24); await field("中心 Y（m）", 12.8);
   await wait(async () => /需要修正/.test(await page.getByTestId("layout-check").innerText()), "blocked stair kept as correctable draft");
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 24);
@@ -112,10 +112,10 @@ try {
     await page.getByRole("button", { name: "建筑", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
     assert.deepEqual(await scene(), draft, "return to editing keeps the draft");
     await page.reload(); await page.getByRole("button", { name: "恢复布局草稿", exact: true }).click(); await page.getByTestId("unified-editor").waitFor(); assert.deepEqual(await scene(), draft);
-    await choose("设施 F1");
+    await choose("服务台 1");
     await page.getByLabel("中心 X（m）", { exact: true }).fill(""); await page.getByLabel("中心 X（m）", { exact: true }).press("Tab");
     await page.reload(); await page.getByRole("button", { name: "恢复布局草稿", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
-    await choose("设施 F1"); assert.equal(await page.getByLabel("中心 X（m）", { exact: true }).inputValue(), "");
+    await choose("服务台 1"); assert.equal(await page.getByLabel("中心 X（m）", { exact: true }).inputValue(), "");
     assert.match(await page.locator(".parameter-error").innerText(), /有效数值/);
     await page.getByRole("button", { name: "放弃这些未完成输入", exact: true }).click();
   }
@@ -126,7 +126,7 @@ try {
     await page.reload(); await page.getByTestId("unified-editor").waitFor();
     assert.equal((await scene()).floors[0].geometry.walls[0].b[0], 15);
     await page.getByRole("button", { name: "人群", exact: true }).click();
-    await page.getByLabel("一层初始人数", { exact: true }).fill("2"); await page.getByLabel("二层初始人数", { exact: true }).fill("2"); await page.getByLabel("观察时长", { exact: true }).fill("8"); await page.getByRole("button", { name: "应用到场景草稿", exact: true }).click();
+    await page.getByLabel("一层初始人数", { exact: true }).fill("2"); await page.getByLabel("二层初始人数", { exact: true }).fill("2"); await page.getByLabel("观察时长", { exact: true }).fill("8"); await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
     await page.getByRole("button", { name: "运行仿真", exact: true }).click(); await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();
     await page.getByText("计算完成", { exact: true }).first().waitFor({ timeout: 180000 });
     const last = (await get("/api/workbench/runs")).runs[0]; assert.equal(last.status, "succeeded");

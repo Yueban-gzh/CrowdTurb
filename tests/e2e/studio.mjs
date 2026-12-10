@@ -126,7 +126,7 @@ try{
   if(await page.getByRole('button',{name:'打开属性面板'}).isVisible())await page.getByRole('button',{name:'打开属性面板'}).click();
   await page.getByRole('button',{name:'人群',exact:true}).click();
   await page.getByLabel('一层初始人数',{exact:true}).fill('2');await page.getByLabel('二层初始人数',{exact:true}).fill('2');await page.getByLabel('观察时长',{exact:true}).fill('8');
-  await page.getByRole('button',{name:'应用到场景草稿'}).click();
+  await page.getByRole('button',{name:'预览后应用全场设置'}).click();
   await page.getByRole('button',{name:'保存场景',exact:true}).click();
   await wait(async()=>/场景已保存到本地服务/.test(await page.locator('.toast').innerText()),'real save');
   const saved=await (await page.request.get(`${base}/api/workbench/scene/confirmed`)).json();

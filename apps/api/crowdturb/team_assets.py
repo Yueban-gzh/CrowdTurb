@@ -9,6 +9,7 @@ B_FILES = {
     "main.js": "text/javascript; charset=utf-8",
     "adapters.js": "text/javascript; charset=utf-8",
     "workbench-api.js": "text/javascript; charset=utf-8",
+    "trajectory-timing.js": "text/javascript; charset=utf-8",
     "workbench-building.js": "text/javascript; charset=utf-8",
     "workbench-live.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",

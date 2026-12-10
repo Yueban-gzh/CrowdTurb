@@ -81,31 +81,36 @@ export function candidateScene(native, candidate) {
   return next;
 }
 export function populationZones(templates, count) {
-  if (!Number.isInteger(count) || count < 0)
-    throw new Error("人数须为非负整数。");
-  if (count === 0) return [];
-  if (!templates.length)
-    throw new Error("该楼层尚未配置人群区域，请先导入包含区域的场景。");
-  const total = templates.reduce((sum, z) => sum + z.count, 0);
-  const allocation = templates.map((zone, index) => {
-    const exact = count * (total ? zone.count / total : 1 / templates.length);
-    return {
-      zone,
-      index,
-      count: Math.floor(exact),
-      remainder: exact - Math.floor(exact),
-    };
-  });
-  const left = count - allocation.reduce((sum, z) => sum + z.count, 0);
-  [...allocation]
-    .sort((a, b) => b.remainder - a.remainder || a.index - b.index)
-    .slice(0, left)
-    .forEach((a) => a.count++);
   // A's existing scene contract requires strictly positive zone counts. Keep
   // inactive templates in the frontend editor, not as invalid count=0 objects.
-  return allocation
-    .filter((a) => a.count > 0)
-    .map((a) => ({ ...structuredClone(a.zone), count: a.count }));
+  return populationAllocationPreview(templates, count).filter((zone) => zone.count > 0);
+}
+export function populationAllocationPreview(templates, count) {
+  if (!Number.isInteger(count) || count < 0)
+    throw new Error("人数须为非负整数。");
+  if (count === 0) return templates.map((zone) => ({ ...structuredClone(zone), count: 0 }));
+  if (!templates.length)
+    throw new Error("该楼层尚未配置人群区域，请先导入包含区域的场景。");
+  const total = templates.reduce((sum, zone) => sum + zone.count, 0);
+  const rows = templates.map((zone, index) => {
+    const exact = count * (total ? zone.count / total : 1 / templates.length);
+    return { zone: structuredClone(zone), index, count: Math.floor(exact), remainder: exact - Math.floor(exact) };
+  });
+  const left = count - rows.reduce((sum, row) => sum + row.count, 0);
+  [...rows].sort((a, b) => b.remainder - a.remainder || a.index - b.index)
+    .slice(0, left).forEach((row) => row.count++);
+  return rows.map(({ zone, count: allocated }) => ({ ...zone, count: allocated }));
+}
+export function setPopulationZoneCount(templates, activeZones, zoneId, count) {
+  if (!Number.isInteger(count) || count < 1 || count > 500)
+    throw new Error("单个人群区域人数须为 1～500 的整数。");
+  if (!templates.some((zone) => zone.id === zoneId))
+    throw new Error("找不到这个人群区域，请刷新后重试。");
+  const active = new Map(activeZones.map((zone) => [zone.id, zone.count]));
+  return templates.flatMap((template) => {
+    const nextCount = template.id === zoneId ? count : active.get(template.id) || 0;
+    return nextCount > 0 ? [{ ...structuredClone(template), count: nextCount }] : [];
+  });
 }
 export function objectsFor(native) {
   const objects = [
@@ -181,7 +186,7 @@ export const kindLabels = {
   obstacle: "障碍",
   passage: "通道",
   exit: "出口",
-  crowd: "人群区域",
+  crowd: "初始人员区域",
 };
 export const statusLabels = {
   queued: "等待计算",
