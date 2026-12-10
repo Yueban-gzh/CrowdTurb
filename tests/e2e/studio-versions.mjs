@@ -149,7 +149,7 @@ try {
     await page.getByLabel("一层初始人数", { exact: true }).fill("2");
     await page.getByLabel("二层初始人数", { exact: true }).fill("2");
     await page.getByLabel("观察时长", { exact: true }).fill("8");
-    await page.getByRole("button", { name: "应用到场景草稿", exact: true }).click();
+    await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
     await page.getByRole("button", { name: "运行仿真", exact: true }).click();
     await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.has("task"), { timeout: 15000 });

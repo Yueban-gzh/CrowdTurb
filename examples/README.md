@@ -1,6 +1,8 @@
 # 契约测试样例
 
-此目录只保留 STDDN 轨迹、聚合场、分析和比较契约的合成样例，用于自动检查，不是产品运行结果。样例均为 `source: mock`，不代表模型精度、优化效果或安全结论。
+此目录保留 STDDN 轨迹、聚合场、分析、比较及输入预检的合成样例，用于自动检查，不是产品运行结果。轨迹/分析样例为 `source: mock`；输入预览独立标识且不含模型结果，不代表模型精度、优化效果或安全结论。
+
+- [initial-population.preview.json](initial-population.preview.json)：两层本地坐标的起点预览契约样例，手工构造；不是仿真或实测轨迹。
 
 - [trajectory.mock.json](trajectory.mock.json)：3 人、3 个不等间隔快照、2 个退出事件，手工构造，非物理仿真。
 - [analysis.mock.json](analysis.mock.json)：生成的指标/热点，阈值 1.5 为手算假设，不是安全标准。

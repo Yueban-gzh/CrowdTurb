@@ -8,6 +8,7 @@ from math import ceil, floor
 import numpy as np
 
 from .stddn import HISTORY_STEPS
+from .population import agent_radius, validate_initial_agents, PLACEMENT_VERSION
 
 
 DT = 0.08
@@ -252,7 +253,8 @@ class TrajectorySolver:
         navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
         speed = float(request.scene["params"]["walk_speed"])
-        radius = min(0.16, grid["dx"] * 0.3, grid["dy"] * 0.3)
+        radius = agent_radius(grid["dx"], grid["dy"])
+        validate_initial_agents(initial, request.walkable, grid, reachable=navigation.next_cell)
         crowd = CrowdMotion(self.model, {0: navigation}, radius)
         for agent in initial:
             position = agent["position_m"]
@@ -277,6 +279,7 @@ class TrajectorySolver:
             "source": "stddn", "population_mode": "fixed_closed", "model_sha256": self.model.model_sha256,
             "initial_state_hash": _digest(initial_hash_rows),
             "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius,
+                                      "initial_placement_policy": PLACEMENT_VERSION,
                                       "lane_offset_policy": "id-hash-right-0.12-0.9",
                                       "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",

@@ -7,7 +7,8 @@ from .candidates import generate_candidates
 from scene_io import variable_parameters
 
 
-def auto_candidates(scene, parameters=None, *, points_per_parameter=3, max_candidates=100):
+def sample_parameters(scene, parameters=None, *, points_per_parameter=3, max_candidates=100):
+    """Sample declarations without assuming this floor has its own external exits."""
     if (not isinstance(points_per_parameter, int) or isinstance(points_per_parameter, bool)
             or not 3 <= points_per_parameter <= 101):
         raise ValueError("points_per_parameter must be an integer from 3 to 101")
@@ -52,6 +53,12 @@ def auto_candidates(scene, parameters=None, *, points_per_parameter=3, max_candi
         removable = [v for v in values if v not in protected[i]]
         value = min(removable, key=lambda v: (min(abs(v - u) for u in values if u != v), v))
         values.remove(value)
+    return samples
+
+
+def auto_candidates(scene, parameters=None, *, points_per_parameter=3, max_candidates=100):
+    samples = sample_parameters(scene, parameters, points_per_parameter=points_per_parameter,
+                                max_candidates=max_candidates)
     report = generate_candidates(scene, samples, max_candidates)
     report["search"].update({"method": "auto_coarse_grid", "points_requested": points_per_parameter,
                              "samples": samples, "anchors_preserved": True,

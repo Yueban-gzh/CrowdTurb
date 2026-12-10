@@ -41,8 +41,10 @@ type Props = {
   hotspot?: any;
   hotspotFocus: number;
   geometryOnly?: boolean;
+  initialPopulation?: any;
   transformMode?: "translate" | "rotate";
   transformSnap?: number;
+  rotationSnap?: number;
   onTransform?: (id: string, change: any) => void;
   onInteraction?: (active: boolean) => void;
 };
@@ -73,6 +75,7 @@ export class StudioScene {
   objectGroups = new Map<string, THREE.Object3D[]>();
   outline = new THREE.Group();
   hotspotMarker = new THREE.Group();
+  initialMarkers = new THREE.Group();
   hotspotStamp = "";
   appearances = new Map<
     THREE.Material,
@@ -195,6 +198,7 @@ export class StudioScene {
     ground.receiveShadow = true;
     this.scene.add(ground);
     this.build(props.native, scene);
+    this.scene.add(this.initialMarkers);
     this.outline.visible = false;
     this.outline.renderOrder = 20;
     this.scene.add(this.outline);
@@ -301,7 +305,7 @@ export class StudioScene {
   }
   syncTransform() {
     if (!this.transform || this.transformActive) return;
-    const p = this.props, stamp = `${p.selected}/${p.floor}/${p.dimension}/${p.transformMode}/${p.transformSnap}/${!!p.onTransform}`;
+    const p = this.props, stamp = `${p.selected}/${p.floor}/${p.dimension}/${p.transformMode}/${p.transformSnap}/${p.rotationSnap}/${!!p.onTransform}`;
     if (stamp === this.transformStamp) return;
     this.transformStamp = stamp;
     this.clearTransform();
@@ -321,7 +325,7 @@ export class StudioScene {
     this.transform.setMode(rotating ? "rotate" : "translate");
     this.transform.showX = !rotating; this.transform.showY = rotating; this.transform.showZ = !rotating;
     if (kind === "exit") { const exit = p.native.floors[fi].exits.find((o) => o.id === object.slice(2).join(":")); this.transform.showX = ["N", "S"].includes(exit.side); this.transform.showZ = !this.transform.showX; }
-    this.transform.setTranslationSnap(p.transformSnap || null); this.transform.setRotationSnap(THREE.MathUtils.degToRad(15));
+    this.transform.setTranslationSnap(p.transformSnap || null); this.transform.setRotationSnap(p.rotationSnap === 0 ? null : THREE.MathUtils.degToRad(p.rotationSnap ?? 15));
     this.transform.attach(this.transformPivot);
   }
   pointShown(object: any, point: THREE.Vector3) {
@@ -482,7 +486,7 @@ export class StudioScene {
         }
       }
       for (const obj of floor.geometry.facilities || []) {
-        const height = obj.kind === "bench" ? 0.48 : 0.75;
+        const height = obj.kind === "bench" ? 0.48 : obj.kind === "equipment" ? 1.65 : 0.85;
         const m = this.box(
           root,
           obj.length,
@@ -510,7 +514,21 @@ export class StudioScene {
         top.position.y = height / 2 - 0.035;
         m.add(top);
         this.tag(top, `facility:${fi}:${obj.id}`);
-        if (obj.kind === "bench")
+        // Schematic details stay within the source footprint and never add collision geometry.
+        const detail = (length: number, high: number, width: number, x: number, y: number, z: number, color: number) => this.box(m, length, high, width, x, y, z, color, `facility:${fi}:${obj.id}`);
+        if (obj.kind === "kiosk") {
+          for (const x of [-.43, .43]) for (const z of [-.4, .4]) detail(Math.min(.08, obj.length * .08), 1.25, Math.min(.08, obj.width * .08), x * obj.length, height / 2 + .625, z * obj.width, palette.metal);
+          detail(obj.length, .12, obj.width, 0, height / 2 + 1.25, 0, palette.kiosk);
+        } else if (obj.kind === "exhibit") {
+          detail(obj.length * .55, .3, obj.width * .55, 0, height / 2 + .15, 0, palette.wall);
+        } else if (obj.kind === "equipment") {
+          for (const x of [-.06, .06]) detail(Math.min(.025, obj.length * .03), .2, .02, x * obj.length, .1, -obj.width / 2 + .012, palette.metal);
+          detail(.025, height * .92, .015, 0, 0, -obj.width / 2 + .012, palette.metal);
+        } else if (obj.kind === "info") {
+          detail(obj.length * .22, .23, obj.width * .18, 0, height / 2 + .115, -obj.width * .2, palette.metal);
+        }
+        if (obj.kind === "bench") {
+          detail(obj.length * .94, .35, obj.width * .12, 0, height / 2 + .175, obj.width * .4, palette.bench);
           for (const z of [-obj.width / 4, obj.width / 4]) {
             const seam = new THREE.Line(
               new THREE.BufferGeometry().setFromPoints([
@@ -521,6 +539,7 @@ export class StudioScene {
             );
             m.add(seam);
           }
+        }
       }
       for (const obj of floor.geometry.obstacles || []) {
         const height = /柱/.test(obj.name || "") ? 2.2 : 1.1;
@@ -620,7 +639,7 @@ export class StudioScene {
           new THREE.MeshBasicMaterial({
             color: 0x9db8dd,
             transparent: true,
-            opacity: 0.025,
+            opacity: this.props.geometryOnly ? 0.1 : 0.025,
             depthWrite: false,
             side: THREE.DoubleSide,
           }),
@@ -629,6 +648,10 @@ export class StudioScene {
         area.position.y = 0.025;
         root.add(area);
         this.tag(area, `crowd:${fi}:${zone.id}`);
+        if (this.props.geometryOnly) {
+          const outline = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...zone.polygon, zone.polygon[0]].map(([x, y]) => new THREE.Vector3(x, .04, -y))), new THREE.LineDashedMaterial({ color: 0x819fc4, dashSize: .25, gapSize: .15, depthWrite: false }));
+          outline.computeLineDistances(); root.add(outline);
+        }
       }
     });
     this.scene.add(this.stairRoot);
@@ -915,6 +938,21 @@ export class StudioScene {
   update(props: Props) {
     const previous = this.props;
     this.props = props;
+    if (previous.initialPopulation !== props.initialPopulation || previous.floor !== props.floor || previous.exploded !== props.exploded || !this.initialMarkers.userData.ready) {
+      for (const child of [...this.initialMarkers.children]) { this.initialMarkers.remove(child); this.disposeObject(child); }
+      this.initialMarkers.userData.ready = true;
+      for (const f of props.initialPopulation?.floors || []) {
+        if (props.floor !== -1 && props.floor !== f.floor_index) continue;
+        const height = this.displayScene.building.floors[f.floor_index].height_m + (f.floor_index === 1 && props.exploded && props.floor === -1 ? 5 : 0);
+        const material = new THREE.MeshBasicMaterial({ color: 0x245dcc });
+        const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(props.initialPopulation.model_spacing_m / 2, 10, 8), material, f.agents.length);
+        const matrix = new THREE.Matrix4();
+        f.agents.forEach((agent, index) => { matrix.makeTranslation(agent.position_m[0], height + .18, -agent.position_m[1]); mesh.setMatrixAt(index, matrix); });
+        mesh.userData.initialCount = f.agents.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        this.initialMarkers.add(mesh);
+      }
+    }
     if (
       previous.dimension !== props.dimension ||
       (props.dimension === "2d" && previous.floor !== props.floor)

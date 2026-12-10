@@ -33,6 +33,19 @@ class BuildingSearchTests(unittest.TestCase):
         self.assertEqual(widened["costs"]["stair_expansion_m"], 1)
         self.assertEqual(over_budget(widened, options), ["stair_expansion_m"])
 
+    def test_upper_floor_without_external_exits_can_sample_passage_width(self):
+        upper = self.scene["floors"][1]
+        upper["exits"] = []
+        upper["variable_parameters"] = [p for p in upper["variable_parameters"] if p["type"] != "exit_width"]
+        options = optimization_settings(self.scene, {
+            "parameter": {"type": "passage_width", "floor_index": 1, "target_id": "P1"},
+        })
+        rows = building_candidates(self.scene, options)
+        self.assertEqual([r["changes"][0]["width"] for r in rows], [2, 4, 6])
+        self.assertEqual([r["status"] for r in rows], ["pending", "duplicate", "pending"])
+        self.assertEqual(rows[-1]["costs"]["passage_added_area_m2"], 8)
+        self.assertTrue(all(not r["scene"]["floors"][1]["exits"] for r in rows))
+
     def test_unknown_parameters_and_invalid_budgets_are_rejected(self):
         for options in ({"max_runs": True}, {"max_runs": 7}, {"limits": {}},
                         {"parameter": {"type": "exit_width", "floor_index": 1, "target_id": "unknown"}}):

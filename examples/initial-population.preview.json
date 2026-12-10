@@ -1,0 +1,10 @@
+{
+  "format": "crowdturb-initial-population-1",
+  "placement_version": "weighted-lattice-1",
+  "model_spacing_m": 0.32,
+  "count": 2,
+  "floors": [
+    {"floor_index": 0, "usable_area_m2": 1, "agents": [{"agent_id": "F1-0000", "position_m": [2.5, 2.5], "velocity_mps": [0, 0]}]},
+    {"floor_index": 1, "usable_area_m2": 1, "agents": [{"agent_id": "F2-0000", "position_m": [2.5, 2.5], "velocity_mps": [0, 0]}]}
+  ]
+}

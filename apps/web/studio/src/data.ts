@@ -18,8 +18,11 @@ export async function api(path: string, body?: unknown, signal?: AbortSignal) {
       : {}),
   });
   const data = await res.json();
-  if (!res.ok)
-    throw new Error(data.error?.message || `请求失败 (${res.status})`);
+  if (!res.ok) {
+    const error: any = new Error(data.error?.message || `请求失败 (${res.status})`);
+    error.status = res.status; error.code = data.error?.code;
+    throw error;
+  }
   return data;
 }
 export async function loadSavedVersions(before?: number) {

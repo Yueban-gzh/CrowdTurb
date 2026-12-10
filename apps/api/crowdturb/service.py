@@ -171,10 +171,7 @@ class AppService:
             plan = meta.get("floorplan")
             if plan is not None and (not isinstance(plan, dict) or not plan.get("calibration")):
                 raise ApiError(422, "unconfirmed_scale", "请先完成楼层平面图的比例尺标定。")
-        try:
-            normalized = run_live_layout(self.team_fixtures, scene)["scene"]
-        except (ValueError, TimeoutError) as error:
-            raise ApiError(422, "invalid_scene", str(error)) from error
+        normalized = self.validate_scene(scene)["scene"]
         meta = scene.get("meta")
         if isinstance(meta, dict) and isinstance(meta.get("name"), str) and meta["name"].strip():
             normalized["meta"]["name"] = meta["name"]
@@ -241,6 +238,13 @@ class AppService:
             raise ApiError(400, "invalid_scene", "缺少双层场景。")
         if scene.get("version") != BUILDING_VERSION:
             raise ApiError(400, "unsupported_scene", "工作台只支持双层场景。")
+        # The same preflight as the UI must succeed before a task is stored.
+        # The worker regenerates identical starts; the browser never supplies them.
+        scene = self.validate_scene(scene)["scene"]
+        from packages.solver.trajectory import MAX_PEOPLE, MAX_STEPS, DT
+        people = sum(z["count"] for floor in scene["floors"] for z in floor["crowd"]["zones"])
+        if people > MAX_PEOPLE or scene["floors"][0]["params"]["T"] > MAX_STEPS * DT:
+            raise ApiError(422, "unsupported_run_size", f"当前单次计算支持两层合计最多 {MAX_PEOPLE} 人、{MAX_STEPS * DT:g} 秒；请主动调整，不会自动减人。")
         meta = scene.get("meta") if isinstance(scene.get("meta"), dict) else {}
         now = utc_now()
         record = {

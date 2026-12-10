@@ -22,6 +22,7 @@ import {
 import { loadWorkbenchView, readWorkbenchPose, requestLiveWorkbench } from './workbench-api.js';
 import { buildingProjection, drawBuildingLabels } from './workbench-building.js';
 import { connectLiveViewer } from './workbench-live.js';
+import { timingComparison } from './trajectory-timing.js';
 
 const EPS = 1e-9;
 
@@ -2262,6 +2263,22 @@ function cmpRenderMetrics(target, side, other, color) {
     wrap.append(dt, dd);
     return wrap;
   }));
+  const timing = document.createElement('div');
+  timing.className = 'cmp-completion';
+  timing.style.borderLeft = `3px solid ${color}`;
+  timing.style.paddingLeft = '8px';
+  const label = document.createElement('dt');
+  label.textContent = '全部离场时间（未参与排名）';
+  const value = document.createElement('dd');
+  value.textContent = side.timing.label;
+  if (side.timing.status === 'complete' && other?.timing.status === 'complete') {
+    const delta = side.timing.completion_s - other.timing.completion_s;
+    const diff = document.createElement('small');
+    diff.textContent = ` Δ ${delta > 0 ? '+' : ''}${delta.toFixed(2)} s`;
+    value.append(diff);
+  }
+  timing.append(label, value);
+  target.append(timing);
 }
 
 function cmpDrawChart(canvas, sides, tau, tMin, tMax, palette) {
@@ -2356,6 +2373,12 @@ function cmpRenderDelta(target, sides, rangeNote, palette) {
     ? (rangeNote || '两侧为同条件运行的产物；指标差异只来自几何变化，两图使用统一色标。')
     : '存在未求解或无分析的方案：画面仍可播放，但指标栏缺失，不能当作有效的对比结论。';
   target.append(note);
+  const timing = document.createElement('p');
+  timing.className = 'cmp-timing-note';
+  const metrics = side => Object.fromEntries(side.analysis.metrics.map(metric => [metric.id, metric]));
+  const comparison = timingComparison(sides[0].timing, sides[1].timing, metrics(sides[0]), metrics(sides[1]));
+  timing.textContent = comparison.note;
+  target.append(timing);
 }
 
 // ---------------------------------------------------------------------------
@@ -2600,7 +2623,7 @@ async function runCompare(params, cmpParam) {
       return {
         id,
         name: rawScene.meta?.name || rawScene.name || '未命名方案',
-        scene, playback, analysis, field,
+        scene, playback, analysis, field, timing: view.timing,
         exitedSeries: cmpExitedSeries(playback),
       };
     }));

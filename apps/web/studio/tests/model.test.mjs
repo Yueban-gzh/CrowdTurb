@@ -8,6 +8,8 @@ import {
   isComparable,
   objectsFor,
   populationZones,
+  populationAllocationPreview,
+  setPopulationZoneCount,
 } from "../src/model.mjs";
 
 const agent = (id, y = 1) => ({
@@ -83,6 +85,24 @@ test("少人数按比例分配且不向 A 发送 count=0，模板仍可恢复", 
   assert.deepEqual(populationZones(zones, 0), []);
   assert.deepEqual(populationZones(zones, 10), zones);
   assert.equal(zones[0].count, 2);
+});
+test("人数预览显示每个区域的分配和暂停区域，不改变原模板", () => {
+  const zones = [{ id: "a", name: "入口区", count: 2 }, { id: "b", name: "大厅区", count: 8 }];
+  assert.deepEqual(populationAllocationPreview(zones, 3).map(({ id, count }) => ({ id, count })), [
+    { id: "a", count: 1 }, { id: "b", count: 2 },
+  ]);
+  assert.deepEqual(populationAllocationPreview(zones, 0).map(({ id, count }) => ({ id, count })), [
+    { id: "a", count: 0 }, { id: "b", count: 0 },
+  ]);
+  assert.deepEqual(zones.map((zone) => zone.count), [2, 8]);
+});
+test("单区人数可直接修改或恢复暂停区，其他暂停区保持暂停", () => {
+  const templates = [{ id: "a", count: 4 }, { id: "b", count: 6 }, { id: "c", count: 2 }];
+  assert.deepEqual(setPopulationZoneCount(templates, [{ id: "a", count: 3 }], "b", 7), [
+    { id: "a", count: 3 }, { id: "b", count: 7 },
+  ]);
+  assert.deepEqual(setPopulationZoneCount(templates, [], "c", 2), [{ id: "c", count: 2 }]);
+  assert.throws(() => setPopulationZoneCount(templates, [], "c", 0), /1～500/);
 });
 test("公平比较不受设置字段顺序影响，但行为和模型不同会拒绝", () => {
   const a = trace(),

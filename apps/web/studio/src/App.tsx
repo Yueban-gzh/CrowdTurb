@@ -52,6 +52,10 @@ import RunTaskPanel from "./RunTaskPanel";
 import AnalysisPanel from "./AnalysisPanel";
 import LayoutEditor from "./LayoutEditor";
 import NewBuilding from "./NewBuilding";
+import ProblemsPanel from "./ProblemsPanel";
+import useSceneCheck from "./useSceneCheck";
+import { collectProblems } from "./problems.mjs";
+import { defaultLimits } from "./run-model.mjs";
 import { blankBuilding } from "./layout-editor.mjs";
 import { frameAt } from "./model.mjs";
 import { sameLayout, makeDecision, readDecision, decisionKey } from "./versions.mjs";
@@ -62,6 +66,7 @@ import {
   kindLabels,
   objectsFor,
   populationZones,
+  setPopulationZoneCount,
   statusLabels,
 } from "./model.mjs";
 
@@ -289,6 +294,8 @@ export default function App() {
     [openingError, setOpeningError] = useState("");
   const [layoutEditor, setLayoutEditor] = useState<any>(null), [draftRecovery, setDraftRecovery] = useState<any>(null), [draftStorageError, setDraftStorageError] = useState("");
   const [editorProperties, setEditorProperties] = useState<HTMLElement | null>(null), [layoutInputIssues, setLayoutInputIssues] = useState(false);
+  const [problemsOpen, setProblemsOpen] = useState(false), [fieldProblems, setFieldProblems] = useState<any[]>([]), [editorFocus, setEditorFocus] = useState(0), [runSuspended, setRunSuspended] = useState(false);
+  const [runSettings, setRunSettings] = useState<any>({ selected: "stair_width", maxRuns: "1", limits: Object.fromEntries(Object.entries(defaultLimits).map(([k, v]) => [k, String(v)])) });
   const file = useRef<HTMLInputElement>(null),
     zoneTemplates = useRef<any[]>([]),
     clock = useRef(0),
@@ -303,6 +310,36 @@ export default function App() {
   const nativeRef = useRef(native);
   nativeRef.current = native;
   const dirty = !!draft;
+  const editing = ["building", "scenario"].includes(mode);
+  const { check: sceneCheck, checkNow, lastPassedScene } = useSceneCheck(native, editing || problemsOpen || !!runSetup, !!busy, `${bundle?.run.run_id || "new"}:${key}:${native?.meta.name || ""}`);
+  const problemItems: any[] = native ? collectProblems(native, sceneCheck, { fields: editing ? fieldProblems : [], rows: !draft ? bundle?.run.comparison?.candidates || [] : [], archiveWarnings: !draft ? (bundle?.run.problems || []).filter((p) => p.level === "warning") : [], runtimeError: job?.status === "failed" ? job.error?.message : "", connection: connectionError, interfaceError: error }) : [];
+  const issueTargets = new Set(problemItems.filter((p) => ["当前布局", "属性输入"].includes(p.source)).flatMap((p) => p.targets));
+  useEffect(() => { if (!editing) { setFieldProblems([]); setLayoutInputIssues(false); } }, [editing]);
+  async function applyRepair(proposal: any) {
+    if (busy || layoutInputIssues) return "请先完成或放弃属性输入，再使用修正。";
+    const before = native; setBusy("repair");
+    try {
+      const result = await api("/api/workbench/scene/validate", { scene: proposal.scene });
+      if (nativeRef.current !== before) return "布局已改变，请针对当前布局重新选择修正。";
+      addDraft(result.scene); restoreInputs(result.scene); setError("");
+      return "修正已通过完整检查并进入草稿，可撤销。人员数量和比较范围保留。";
+    } catch (e: any) { return `建议仍未通过检查，当前草稿保留：${e.message}`; }
+    finally { setBusy(""); }
+  }
+  function fixProblem(id: string, action = "building") {
+    setProblemsOpen(false); if (runSetup) setRunSuspended(true);
+    const target = allObjects.find((o) => o.id === id), targetFloor = target?.floor === 1 ? 1 : target?.floor === 0 ? 0 : floor === 1 ? 1 : 0;
+    setMode(target?.kind === "crowd" || action === "scenario" ? "scenario" : "building"); setFloor(targetFloor); setSelected(id);
+    setExpanded((v) => v.includes(targetFloor) ? v : [...v, targetFloor]); setEditorFocus((v) => v + 1); openRight();
+  }
+  function problemAction(action: string) {
+    if (action === "check") { checkNow(); return; }
+    setProblemsOpen(false);
+    if (action === "scenario") { if (runSetup) setRunSuspended(true); setMode("scenario"); setSelected(`floor:${floor === 1 ? 1 : 0}`); openRight(); }
+    else if (action === "compare") switchMode("compare");
+    else if (action === "task") { setTaskVisible(true); setTaskExpanded(true); }
+  }
+
   const savedMatches = sameLayout(native, saved);
   const comparing = mode === "compare" && !dirty;
   const comparable = !!(
@@ -520,6 +557,7 @@ export default function App() {
     if (!projects && !source && !help && !runSetup && !layoutEditor) return;
     const previous = document.activeElement as HTMLElement,
       modal = document.querySelector(".modal") as HTMLElement;
+    if (!modal) return;
     const available = () => [
       ...modal.querySelectorAll<HTMLElement>(
         'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]',
@@ -527,6 +565,7 @@ export default function App() {
     ];
     available()[0]?.focus();
     const trap = (e: KeyboardEvent) => {
+      if (document.querySelector(".problems-panel")) return;
       if (e.key !== "Tab") return;
       const list = available(),
         first = list[0],
@@ -545,7 +584,7 @@ export default function App() {
       modal.removeEventListener("keydown", trap);
       if (previous?.isConnected) previous.focus();
     };
-  }, [projects, source, help, !!runSetup, !!layoutEditor]);
+  }, [projects, source, help, !!runSetup, runSuspended, !!layoutEditor]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (layoutEditor) return;
@@ -657,6 +696,35 @@ export default function App() {
     addDraft(next);
     notify("已更新人群草稿，请校验后重新计算。");
   }
+  function editPopulationZone(floorIndex: number, zoneId: string, rawCount: string) {
+    if (busy) return;
+    const count = Number(rawCount);
+    if (!rawCount.trim() || !Number.isInteger(count) || count < 1 || count > 500) {
+      notify("单个人群区域人数须为 1～500 的整数。");
+      return;
+    }
+    try {
+      const next = structuredClone(native);
+      next.floors[floorIndex].crowd.zones = setPopulationZoneCount(
+        zoneTemplates.current[floorIndex] || next.floors[floorIndex].crowd.zones,
+        next.floors[floorIndex].crowd.zones,
+        zoneId,
+        count,
+      );
+      zoneTemplates.current[floorIndex] = (zoneTemplates.current[floorIndex] || next.floors[floorIndex].crowd.zones).map((zone) => zone.id === zoneId ? { ...zone, count } : zone);
+      addDraft(next);
+      const zoneTotal = initialCount(next.floors[floorIndex]);
+      floorIndex ? setCount1(String(zoneTotal)) : setCount0(String(zoneTotal));
+      notify("单区人数已更新，本层总数已同步，可撤销。请校验后重新计算。");
+    } catch (error: any) { notify(error.message); }
+  }
+  function focusPopulationZone(floorIndex: number, zoneId: string) {
+    setFloor(floorIndex);
+    setSelected(`crowd:${floorIndex}:${zoneId}`);
+    setExpanded((value) => value.includes(floorIndex) ? value : [...value, floorIndex]);
+    setEditorFocus((value) => value + 1);
+    openRight();
+  }
   async function applyComponent(next: any) {
     const before = native;
     setBusy("component");
@@ -683,14 +751,14 @@ export default function App() {
       notify("几何、人群及可达性校验通过。");
       return d.scene;
     } catch (e: any) {
-      setError(e.message);
+      setError(e.message); setProblemsOpen(true);
       return null;
     } finally {
       setBusy("");
     }
   }
   async function save() {
-    if (layoutInputIssues) { notify("有尚未完成的属性输入，请回到建筑页修正或放弃这些输入。"); return; }
+    if (layoutInputIssues) { setProblemsOpen(true); notify("有尚未完成的属性输入，请在问题清单中定位修正。"); return; }
     if (savedMatches) { notify(`当前布局已保存在 V${saved.meta.revision}，无需重复保存。`); return; }
     const before = native;
     setBusy("save");
@@ -775,13 +843,14 @@ export default function App() {
     } finally { setBusy(""); }
   }
   function prepareRun() {
-    if (layoutInputIssues) { notify("有尚未完成的属性输入，请回到建筑页修正或放弃这些输入。"); return; }
+    if (layoutInputIssues) { setProblemsOpen(true); notify("有尚未完成的属性输入，请在问题清单中定位修正。"); return; }
     if (busy) return;
     const pendingFields = [[width, native.stair.width_m], [count0, initialCount(native.floors[0])], [count1, initialCount(native.floors[1])], [horizon, native.floors[0].params.T]];
     if (pendingFields.some(([value, actual]) => !String(value).trim() || Number(value) !== actual)) {
       notify("属性面板有尚未应用的输入，请先应用或恢复当前值，再设置计算。"); openRight(); return;
     }
-    setRunError(""); setRunPhase(""); setRunUncertain(false);
+    if (!runSuspended) setRunSettings({ selected: "stair_width", maxRuns: "1", limits: Object.fromEntries(Object.entries(defaultLimits).map(([k, v]) => [k, String(v)])) });
+    setRunSuspended(false); setRunError(""); setRunPhase(""); setRunUncertain(false);
     setRunSetup({ scene: structuredClone(native), before: current?.native || draftBase || native,
       savedRevision: savedMatches ? saved.meta.revision : null });
   }
@@ -1011,7 +1080,7 @@ export default function App() {
               : "已归档结果"}
         </span>
         <div className="project-actions">
-          <IconButton
+          {!editing && <><IconButton
             title="撤销修改"
             disabled={!undo.length || !!busy}
             onClick={undoDraft}
@@ -1024,7 +1093,8 @@ export default function App() {
             onClick={redoDraft}
           >
             <Redo2 size={16} />
-          </IconButton>
+          </IconButton></>}
+          {!editing && native && <button className="problem-entry" onClick={() => setProblemsOpen(true)}>检查与问题</button>}
           <span className="bar-divider" />
           <button className="quiet" onClick={save} disabled={!native || !!busy}>
             <Save size={15} />
@@ -1032,6 +1102,7 @@ export default function App() {
           </button>
           <button
             className="run-button"
+            aria-label="运行仿真"
             onClick={prepareRun}
             disabled={!native || loading || !!busy}
           >
@@ -1040,7 +1111,7 @@ export default function App() {
             ) : (
               <Play size={14} fill="currentColor" />
             )}
-            {busy === "run" ? "正在计算" : "运行仿真"}
+            {busy === "run" ? "正在计算" : runSuspended ? "继续计算设置" : "运行仿真"}
           </button>
         </div>
       </header>
@@ -1073,7 +1144,7 @@ export default function App() {
       {error && (
         <div className="error-banner" role="alert">
           <Info size={16} />
-          <span>{error}</span>
+          <span>{error}</span>{native && <button onClick={() => setProblemsOpen(true)}>查看原因与修改位置</button>}
           <button onClick={() => setError("")} aria-label="关闭错误">
             <X size={16} />
           </button>
@@ -1125,7 +1196,7 @@ export default function App() {
               [0, 1].map((fi) => (
                 <div className="tree-floor" key={fi}>
                   <button
-                    className="floor-header"
+                    className={"floor-header" + (problemItems.some((p) => p.source === "当前布局" && (p.floor === fi || p.targets.some((id) => id.split(":")[1] === String(fi)))) ? " object-has-problem" : "")}
                     onClick={() =>
                       setExpanded((a) =>
                         a.includes(fi) ? a.filter((i) => i !== fi) : [...a, fi],
@@ -1157,7 +1228,7 @@ export default function App() {
                         .map((o) => (
                           <button
                             key={o.id}
-                            className={selected === o.id ? "active" : ""}
+                            className={(selected === o.id ? "active" : "") + (issueTargets.has(o.id) ? " object-has-problem" : "")}
                             onClick={() => selectedObject(o.id)}
                           >
                             {o.kind === "exit" ? (
@@ -1192,7 +1263,7 @@ export default function App() {
                             .map((o) => (
                               <button
                                 key={o.id}
-                                className={selected === o.id ? "active" : ""}
+                                className={(selected === o.id ? "active" : "") + (issueTargets.has(o.id) ? " object-has-problem" : "")}
                                 onClick={() => selectedObject(o.id)}
                               >
                                 <Users size={13} />
@@ -1229,7 +1300,7 @@ export default function App() {
                             .map((o) => (
                               <button
                                 key={o.id}
-                                className={selected === o.id ? "active" : ""}
+                                className={(selected === o.id ? "active" : "") + (issueTargets.has(o.id) ? " object-has-problem" : "")}
                                 onClick={() => selectedObject(o.id)}
                               >
                                 <Square size={13} />
@@ -1428,7 +1499,7 @@ export default function App() {
             className={"viewports " + (comparing ? "comparison" : "")}
             aria-label="建筑工作区"
           >
-            {["building", "scenario"].includes(mode) && native && <LayoutEditor intent={mode as "building" | "scenario"} scene={native} selected={selected} floor={floor === 1 ? 1 : 0} onSelect={selectedObject} onFloor={setFloor} onChange={(next) => { addDraft(next); restoreInputs(next); }} properties={mode === "building" || object?.kind === "crowd" ? editorProperties : null} disabled={!!busy} scope={`${bundle?.run.run_id || "new"}:${key}:${native.meta.name}`} onFieldIssues={setLayoutInputIssues} onNew={() => openLayoutEditor(true)} onOpenProperties={openRight} />}
+            {["building", "scenario"].includes(mode) && native && <LayoutEditor intent={mode as "building" | "scenario"} scene={native} selected={selected} floor={floor === 1 ? 1 : 0} onSelect={selectedObject} onFloor={setFloor} onChange={(next) => { addDraft(next); restoreInputs(next); }} properties={mode === "building" || object?.kind === "crowd" ? editorProperties : null} disabled={!!busy} scope={`${bundle?.run.run_id || "new"}:${key}:${native.meta.name}`} onFieldIssues={(pending, fields) => { setLayoutInputIssues(pending); setFieldProblems(fields); }} check={sceneCheck} onCheck={checkNow} onProblems={() => setProblemsOpen(true)} onUndo={undoDraft} onRedo={redoDraft} canUndo={undo.length > 0} canRedo={redo.length > 0} focusRequest={editorFocus} lastPassedScene={lastPassedScene} onRepair={applyRepair} onNew={() => openLayoutEditor(true)} onOpenProperties={openRight} />}
             {!["building", "scenario"].includes(mode) && <>
             {materialKey && (
               <div
@@ -1740,7 +1811,7 @@ export default function App() {
             {mode !== "building" && !(mode === "scenario" && object?.kind === "crowd") && native && (
               <>
                 {mode === "scenario" ? (
-                  <ScenarioSettings counts={[count0, count1]} horizon={horizon} onCount={(floor, value) => floor ? setCount1(value) : setCount0(value)} onHorizon={setHorizon} onApply={editScenario} onValidate={validate} busy={!!busy} />
+                  <ScenarioSettings counts={[count0, count1]} horizon={horizon} zones={native.floors.map((f: any) => f.crowd?.zones || [])} templates={zoneTemplates.current} onCount={(floor, value) => floor ? setCount1(value) : setCount0(value)} onHorizon={setHorizon} onApply={editScenario} onValidate={validate} onZoneCount={editPopulationZone} onFocusZone={focusPopulationZone} busy={!!busy} />
                 ) : (
                   <>
                     <div className="result-context">
@@ -1799,6 +1870,7 @@ export default function App() {
                             )}
                           </select>
                         </div>
+                        {(() => { const row = bundle.run.comparison?.candidates.find((c) => c.candidate_id === candidate); return row?.reasons?.length ? <div className="comparison-reason"><b>{candidate} · {statusLabels[row.status] || row.status}</b>{row.reasons.map((reason, i) => <p key={i}>{reason}</p>)}<button onClick={() => setProblemsOpen(true)}>查看原因与下一步</button></div> : null; })()}
                         {candidateView && comparable ? (
                           <>
                             <div className="comparison-summary">
@@ -2027,9 +2099,10 @@ export default function App() {
           </button>
         </div>
       )}
-      {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} />}
+      {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} onProblems={() => setProblemsOpen(true)} />}
       {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
-      {runSetup && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} />}
+      {runSetup && !runSuspended && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} settings={runSettings} onSettings={setRunSettings} onProblems={() => setProblemsOpen(true)} onPeople={() => problemAction("scenario")} />}
+      {problemsOpen && native && <ProblemsPanel reference={lastPassedScene} onRepair={applyRepair} scene={native} check={sceneCheck} issues={problemItems} checking={sceneCheck.state === "pending" || !!busy} onCheck={checkNow} onClose={() => setProblemsOpen(false)} onLocate={fixProblem} onAction={problemAction} />}
       {layoutEditor && <NewBuilding source={layoutEditor} onCreate={applyLayout} onClose={() => setLayoutEditor(null)} />}
       {(projects || source || help) && (
         <div
