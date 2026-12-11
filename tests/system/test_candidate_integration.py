@@ -55,6 +55,59 @@ def stationary_mock(request):
 
 
 class CandidateIntegrationTests(unittest.TestCase):
+    def test_baseline_only_runs_once_and_exact_comparison_reuses_it(self):
+        requests, progress = [], []
+
+        def simulate(request):
+            requests.append(request.result_id)
+            return stationary_mock(request)
+
+        first = build_building_preview(upper_scene(), load_layout, simulate,
+                                       baseline_only=True, on_progress=progress.append)
+        self.assertEqual(requests, ["baseline"])
+        self.assertEqual(list(first["views"]), ["baseline"])
+        self.assertIsNone(first["comparison"])
+        self.assertEqual([p["stage"] for p in progress], ["baseline", "complete"])
+        target = first["scene"]["stair"]["width_m"] - 0.6
+        comparison = build_building_preview(
+            first["scene"], load_layout, simulate,
+            {"parameter": {"type": "stair_width"}, "target_value": target},
+            saved_baseline=first["views"]["baseline"],
+        )
+        self.assertEqual(requests, ["baseline", "S0001"])
+        self.assertEqual(comparison["views"]["baseline"], first["views"]["baseline"])
+        self.assertEqual(comparison["comparison"]["candidates"][0]["changes"], [{"stair_width_m": target}])
+
+    def test_archived_baseline_allows_one_explicit_width_for_an_undeclared_exit(self):
+        scene = upper_scene()
+        floor = scene["floors"][0]
+        floor["variable_parameters"] = [p for p in floor["variable_parameters"] if p["type"] != "exit_width"]
+        original_exit = floor["exits"][0]
+        target = original_exit["width"] - floor["geometry"]["resolution"]
+        options = {"parameter": {"type": "exit_width", "floor_index": 0, "target_id": original_exit["id"]}}
+        first = build_building_preview(scene, load_layout, stationary_mock, baseline_only=True)
+        saved = first["views"]["baseline"]
+        exact = {**options, "target_value": target}
+        for request, baseline in [(exact, None), (options, saved)]:
+            with self.assertRaisesRegex(ValueError, "声明"):
+                build_building_preview(first["scene"], load_layout, stationary_mock, request, saved_baseline=baseline)
+        result = build_building_preview(first["scene"], load_layout, stationary_mock, exact, saved_baseline=saved)
+        self.assertEqual(result["views"]["baseline"], saved)
+        self.assertEqual(list(result["views"]), ["baseline", "D0001"])
+        self.assertEqual(result["comparison"]["candidates"][0]["changes"],
+                         [{"floor_index": 0, "exit_id": original_exit["id"], "width": target}])
+        candidate = result["editable_scenes"]["D0001"]["floors"][0]
+        self.assertEqual(candidate["exits"][0], {**original_exit, "width": target})
+        self.assertEqual(candidate["variable_parameters"], floor["variable_parameters"])
+
+        second = target - floor["geometry"]["resolution"]
+        request = {**options, "target_values": [target, second]}
+        multi = build_building_preview(first["scene"], load_layout, stationary_mock, request, saved_baseline=saved)
+        self.assertEqual(multi["views"]["baseline"], saved)
+        self.assertEqual(list(multi["views"]), ["baseline", "D0001", "D0002"])
+        self.assertEqual([row["changes"][0]["width"] for row in multi["comparison"]["candidates"]], [target, second])
+        self.assertEqual(multi["comparison"]["policy"]["max_runs"], 2)
+
     def test_upper_candidates_keep_population_and_artifact_identity(self):
         requests, progress = [], []
 

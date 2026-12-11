@@ -209,13 +209,19 @@ def preview_initial_population(scene, load_layout):
         "count": len(agents), "floors": floors}}
 
 
-def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None):
+def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None,
+                           baseline_only=False, saved_baseline=None, candidate=None):
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
 
     scene, rasters, baseline, problems = prepare_building(scene, load_layout)
-    options = optimization_settings(scene, optimization)
-    agents = building_initial_agents(scene, rasters, baseline)
+    if candidate is not None:
+        options = {"candidate_revision": candidate["meta"]["revision"], "max_runs": 1, "limits": {}}
+    else:
+        options = None if baseline_only else optimization_settings(
+            scene, optimization, archived_baseline=saved_baseline is not None)
+    agents = (saved_baseline["trajectory"]["frames"][0]["agents"] if saved_baseline is not None
+              else building_initial_agents(scene, rasters, baseline))
     params = scene["floors"][0]["params"]
     if not all(math.isfinite(params[key]) and params[key] > 0 for key in ("T", "walk_speed")):
         raise ValueError("评估时长和步行速度必须为正的有限数值。")
@@ -282,14 +288,30 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             candidates.append({"candidate_id": candidate_id, "status": state, "reasons": plan.get("reasons", [])})
         on_progress({
             "stage": stage, "active_candidate": active_candidate, "attempts": attempts,
-            "max_runs": options["max_runs"], "candidates": candidates,
+            "max_runs": options["max_runs"] if options else None, "candidates": candidates,
         })
 
-    report("baseline")
-    views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
+    if saved_baseline is None:
+        report("baseline")
+        views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
+    else:
+        trajectory = saved_baseline["trajectory"]
+        if (trajectory["input_hash"] != identity(baseline, rasters)[1]
+                or trajectory["scene_revision"] != scene["meta"]["revision"]
+                or trajectory["frames"][-1]["time_s"] != params["T"]):
+            raise ValueError("原结果与保存的布局或观察时长不一致，请重新运行原方案。")
+        views["baseline"] = saved_baseline
+    if baseline_only:
+        report("complete")
+        return {"scene": scene, "views": views, "editable_scenes": {},
+                "comparison": None, "problems": problems}
     report("planning")
     editable_scenes = {}
-    plans = building_candidates(scene, options)
+    if candidate is None:
+        plans = building_candidates(scene, options)
+    else:
+        plans = [{"candidate_id": "V0001", "scene": candidate, "candidate_revision": options["candidate_revision"],
+                  "changes": [], "costs": {}, "status": "pending", "reasons": []}]
     report("candidates")
     seen = {identity(baseline, rasters)[1]}
     for plan in plans:
@@ -303,6 +325,8 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         started = False
         try:
             raw, candidate_rasters, candidate_layout, _ = prepare_building(plan["scene"], load_layout)
+            if candidate is not None and candidate_layout["grid"] != baseline["grid"]:
+                raise ValueError("所选版本改变了计算网格。请选择楼层尺寸、分辨率和楼层映射一致的版本。")
             check_building_agents(agents, raw, candidate_rasters, candidate_layout)
             digest = identity(candidate_layout, candidate_rasters)[1]
             if digest in seen:
@@ -317,6 +341,8 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             report("candidates", plan["candidate_id"])
             views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
             editable_scenes[plan["candidate_id"]] = raw
+            if candidate is not None:
+                views[plan["candidate_id"]]["layout"] = raw
         except (RuntimeError, ValueError, ValidationError) as error:
             plan.update(status="failed" if started else "invalid", reasons=[str(error)])
         finally:
