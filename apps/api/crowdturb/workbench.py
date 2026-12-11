@@ -13,6 +13,7 @@ from jsonschema import ValidationError
 from .building_workbench import BUILDING_VERSION, build_building_preview, default_building
 from .live_layout import prepare_live_layout
 from .simulation_input import SimulationInput, initial_agents
+from packages.solver.resources import ResourceBudgetExceeded
 
 
 def _read_json(path: Path) -> dict:
@@ -27,8 +28,9 @@ def initial_building(team_root: Path) -> dict:
 
 
 def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None) -> dict:
+    from packages.solver.resources import runtime_budget_s
     return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization},
-                                 [str(model_path.resolve())], timeout=150, on_progress=on_progress)
+                                 [str(model_path.resolve())], timeout=runtime_budget_s(), on_progress=on_progress)
 
 
 def run_live_layout(team_root: Path, scene: dict) -> dict:
@@ -47,6 +49,8 @@ def _run_workbench_worker(team_root, scene, options, timeout=35, *, on_progress=
             result = _run_reporting_worker(command, payload, timeout, on_progress)
     except subprocess.TimeoutExpired as error:
         raise TimeoutError("预演超时。") from error
+    if result.returncode == 86:
+        raise ResourceBudgetExceeded(result.stdout.strip())
     if result.returncode:
         raise ValueError(result.stdout.strip() or "A/D 模块执行失败，请检查依赖与模块版本。")
     return json.loads(result.stdout)
@@ -100,7 +104,7 @@ def set_team_paths(team_root):
 def load_layout(raw):
     import tempfile
 
-    from scene_io import load_scene, rasterize
+    from scene_io import load_scene, rasterize, initial_position_clear
 
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "scene.json"
@@ -114,7 +118,9 @@ def load_layout(raw):
     resolution = layout["geometry"]["resolution"]
     if (length / resolution) * (height / resolution) > 12000:
         raise ValueError("评估最多支持 12000 个网格单元，请缩小场景或增大分辨率。")
-    return layout, rasterize(layout)
+    raster = rasterize(layout)
+    raster["point_permitted"] = lambda point, radius: initial_position_clear(layout, point, radius)
+    return layout, raster
 
 
 def build_preview(team_root: Path, scene: dict, simulate, optimization=None, *, on_progress=None) -> dict:
@@ -131,9 +137,9 @@ if __name__ == "__main__":
         scene = request.get("scene", request)
         team_root = Path(sys.argv[1])
         if sys.argv[2:] == ["--validate-scene"]:
-            from .building_workbench import prepare_building
+            from .building_workbench import preview_initial_population
             set_team_paths(team_root)
-            preview = {"scene": prepare_building(scene, load_layout)[0]}
+            preview = preview_initial_population(scene, load_layout)
         elif sys.argv[2:] == ["--live-layout"]:
             set_team_paths(team_root)
             preview = prepare_live_layout(scene, load_layout)
@@ -152,6 +158,9 @@ if __name__ == "__main__":
             preview = build_preview(team_root, scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))),
                                     request.get("optimization"), on_progress=reporter)
         print(json.dumps(preview, ensure_ascii=False, allow_nan=False))
+    except ResourceBudgetExceeded as error:
+        print(str(error))
+        raise SystemExit(86)
     except (ImportError, OSError, ValueError, ValidationError, RuntimeError, KeyError, TypeError) as error:
         print(str(error))
         raise SystemExit(1)

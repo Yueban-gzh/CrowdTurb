@@ -1,0 +1,94 @@
+{
+  "purpose": "synthetic development reproduction; no ONNX inference, no performance or applicability claim",
+  "sources_sha256": {
+    "apps/api/crowdturb/building_workbench.py": "b9f08c63589750cb73f3fe9ea0aad3ca59ceacb7c5f68b83f48ad3b82334ee40",
+    "apps/web/scene-config/python/scene_io.py": "ceb8d11d21a2f82982b20416242a0ed954f048849f4e0e6c540015b37ad6fc8f",
+    "packages/solver/trajectory.py": "a165518394e8114e85e281a6cd74f076bfbf89ce4426eb5e32d9f0c63e6cb32d"
+  },
+  "execution_limits": {
+    "people": 120,
+    "seconds": 128.0
+  },
+  "cases": [
+    {
+      "case": "clean_template",
+      "accepted": true,
+      "warnings": []
+    },
+    {
+      "case": "geometry_accepts_123_people",
+      "accepted": true,
+      "warnings": [
+        {
+          "level": "warning",
+          "msg": "人群区 Z1『测试人群』密度 6.86 人/m² 超过拥堵阈值 1.5，建议增大区域或减小人数"
+        }
+      ]
+    },
+    {
+      "case": "geometry_accepts_129_seconds",
+      "accepted": true,
+      "warnings": []
+    },
+    {
+      "case": "upper_facility_near_unused_boundary_exit",
+      "accepted": false,
+      "error": "二楼场景校验失败：设施 FU『上层靠南服务台』 距出口 E1『南侧出口』仅 0.30 米，小于 0.5 米"
+    },
+    {
+      "case": "same_upper_facility_without_unused_exit",
+      "accepted": true,
+      "warnings": []
+    },
+    {
+      "case": "physically_clear_but_outside_comparison_range",
+      "accepted": false,
+      "error": "可变参数『测试横坐标范围』 的 current_value 超出 allowed_range"
+    },
+    {
+      "case": "same_geometry_without_comparison_declaration",
+      "accepted": true,
+      "warnings": []
+    },
+    {
+      "case": "blocked_stair_control",
+      "accepted": false,
+      "error": "楼梯平台被墙或设施占用，请调整端点或宽度。"
+    },
+    {
+      "case": "subgrid_facility_warning",
+      "accepted": true,
+      "warnings": [
+        {
+          "level": "warning",
+          "msg": "设施 FX『小座椅』在 0.6 米栅格上不可见（尺寸小于分辨率）"
+        }
+      ]
+    }
+  ],
+  "execution_guards": [
+    {
+      "case": "population_guard",
+      "rejected": true,
+      "error": "STDDN 单次评估支持至多 120 人和 128 秒。"
+    },
+    {
+      "case": "horizon_guard",
+      "rejected": true,
+      "error": "STDDN 单次评估支持至多 120 人和 128 秒。"
+    }
+  ],
+  "archived_failure": {
+    "run_id": "preview-ff2ebe45b8ed4f7e818a51c20e01c956",
+    "status": "failed",
+    "error": {
+      "code": "preview_failed",
+      "message": "STDDN 单次评估支持至多 120 人和 128 秒。"
+    },
+    "population": 284,
+    "horizon": [
+      116,
+      116
+    ]
+  }
+}

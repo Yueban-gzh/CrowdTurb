@@ -14,6 +14,27 @@ from layout_eval import evaluate_candidates
 from scene_io import validate, variable_parameters
 
 
+def parameter_changes(scene, samples, values):
+    """Translate sampled declarations to A's existing layout change objects."""
+    changes = {}
+    facilities = {f["id"]: f for f in scene["geometry"].get("facilities", [])}
+    for spec, value in zip(samples, values):
+        kind, target = spec["type"], spec["target_id"]
+        if kind in ("exit_width", "passage_width"):
+            key = ("exit_id" if kind == "exit_width" else "passage_id", target)
+            changes.setdefault(key, {key[0]: target})["width"] = value
+        else:
+            key = ("facility_id", target)
+            change = changes.setdefault(key, {"facility_id": target})
+            if kind in ("facility_center_x", "facility_center_y"):
+                center = change.setdefault("center", copy.deepcopy(facilities[target]["center"]))
+                center[0 if kind.endswith("_x") else 1] = value
+            else:
+                field = {"facility_rotation": "rotation_deg", "facility_length": "length", "facility_width": "width"}[kind]
+                change[field] = value
+    return list(changes.values())
+
+
 def generate_candidates(scene, samples, max_candidates=100):
     """samples: [{type, target_id, values}]; no silent truncation of the search space."""
     if not isinstance(max_candidates, int) or isinstance(max_candidates, bool) or max_candidates < 1:
@@ -45,24 +66,8 @@ def generate_candidates(scene, samples, max_candidates=100):
         if combinations > max_candidates:
             raise ValueError(f"Search needs {combinations} combinations, exceeding budget {max_candidates}")
     candidates = []
-    facilities = {f["id"]: f for f in scene["geometry"].get("facilities", [])}
     for number, values in enumerate(itertools.product(*(s["values"] for s in samples)), start=1):
-        changes = {}
-        for spec, value in zip(samples, values):
-            kind, target = spec["type"], spec["target_id"]
-            if kind in ("exit_width", "passage_width"):
-                key = ("exit_id" if kind == "exit_width" else "passage_id", target)
-                changes.setdefault(key, {key[0]: target})["width"] = value
-            else:
-                key = ("facility_id", target)
-                change = changes.setdefault(key, {"facility_id": target})
-                if kind in ("facility_center_x", "facility_center_y"):
-                    center = change.setdefault("center", copy.deepcopy(facilities[target]["center"]))
-                    center[0 if kind.endswith("_x") else 1] = value
-                else:
-                    field = {"facility_rotation": "rotation_deg", "facility_length": "length", "facility_width": "width"}[kind]
-                    change[field] = value
-        candidates.append({"candidate_id": f"D{number:04d}", "changes": list(changes.values())})
+        candidates.append({"candidate_id": f"D{number:04d}", "changes": parameter_changes(scene, samples, values)})
     report = evaluate_candidates(scene, candidates)
     report["search"] = {"method": "bounded_grid", "max_candidates": max_candidates, "combinations": combinations,
                         "evaluation_status": "not_evaluated", "note": "Geometry only; no simulation or improvement claim"}

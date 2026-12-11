@@ -17,6 +17,16 @@ from scene_io import load_scene
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_analysis_without_exported_field_preserves_all_metrics_series_and_hotspots(self):
+        for method in ("cell", "gaussian_visible"):
+            kwargs = {"density_method": method}
+            if method == "gaussian_visible":
+                kwargs["bandwidth_m"] = 1.0
+            field, expected = analyze(self.data, 1.5, "same", **kwargs)
+            absent, result = analyze(self.data, 1.5, "same", include_field=False, **kwargs)
+            self.assertIsNone(absent)
+            self.assertTrue(field["frames"])
+            self.assertEqual(expected, result)
     def setUp(self):
         self.data = json.loads((REPO / "examples/trajectory.mock.json").read_text(encoding="utf-8"))
 
@@ -42,6 +52,27 @@ class AnalysisTests(unittest.TestCase):
         for frame, expected in zip(field["frames"], [3, 2, 1]):
             self.assertAlmostEqual(float(np.array(frame["density"]).sum()), expected)
         check_schema(field, "derived-field")
+
+    def test_hotspot_disjoint_intervals_order_peak_and_final_snapshot(self):
+        # Two people alternate between cells; all are present throughout.
+        agents = copy.deepcopy(self.data["frames"][0]["agents"][:2])
+        self.data["exit_events"] = []
+        self.data["initial_state_hash"] = initial_state_hash(agents)
+        self.data["frames"] = []
+        for time, x in ((0, .5), (.1, .5), (.3, 2.5), (1.1, .5), (2.7, 2.5)):
+            frame_agents = copy.deepcopy(agents)
+            for agent in frame_agents:
+                agent["position_m"] = [x, .5]
+            self.data["frames"].append({"time_s": time, "agents": frame_agents})
+        self.data["initial_state_hash"] = initial_state_hash(self.data["frames"][0]["agents"])
+        _, result = analyze(self.data, 1.5, "hand-calculated interval regression")
+        observed = [(h["ix"], h["iy"], h["start_time_s"], h["end_time_s"], h["peak_density"])
+                    for h in result["hotspots"]]
+        self.assertEqual(observed, [(0, 0, 0, .3, 2), (0, 0, 1.1, 2.7, 2),
+                                    (2, 0, .3, 1.1, 2), (2, 0, 2.7, 2.7, 2)])
+        for actual, expected in zip(result["hotspots"], (.3, 1.6, .8, 0)):
+            self.assertAlmostEqual(actual["observed_duration_s"], expected, delta=1e-12)
+        self.assertAlmostEqual(result["metrics"]["congestion_area_time"]["value"], 2.7, delta=1e-12)
 
     def test_nonunit_cell_area_scales_density_and_congested_area(self):
         self.data["grid"]["dx"] = 2.0

@@ -15,6 +15,19 @@ from crowdturb_analysis.core import analyze, check_schema, validate_trajectory
 
 
 class ContractTests(unittest.TestCase):
+    def test_initial_population_preview_has_local_floor_coordinates_and_valid_counts(self):
+        schema = load_json(ROOT / "contracts/initial-population.schema.json")
+        Draft202012Validator.check_schema(schema)
+        sample = load_json(ROOT / "examples/initial-population.preview.json")
+        validator = Draft202012Validator(schema)
+        validator.validate(sample)
+        self.assertEqual([f["floor_index"] for f in sample["floors"]], [0, 1])
+        self.assertEqual(sample["count"], sum(len(f["agents"]) for f in sample["floors"]))
+        broken = copy.deepcopy(sample)
+        broken["floors"][0]["agents"][0]["position_m"] = [1, 2, 3]
+        with self.assertRaises(ValidationError):
+            validator.validate(broken)
+
     def test_building_optimization_request_has_explicit_bindings_and_budgets(self):
         schema = load_json(ROOT / "contracts/building-optimization.schema.json")
         Draft202012Validator.check_schema(schema)

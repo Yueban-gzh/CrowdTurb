@@ -41,6 +41,9 @@ from geometry import (
     polygon_inside_polygon,
     polygon_inside_rect,
     polygon_mask,
+    point_in_polygon,
+    point_polygon_distance,
+    point_segment_distance,
     rect_polygon,
     rotated_rect_mask,
     segment_intersects_polygon_interior,
@@ -495,8 +498,8 @@ def load_scene(path: str | Path) -> dict:
             raise ValueError(f"人群区缺少字段: {z}")
         if len(z["polygon"]) < 3:
             raise ValueError(f"人群区 {z['id']} 的 polygon 至少 3 个顶点")
-        if z["count"] <= 0:
-            raise ValueError(f"人群区 {z['id']} 的 count 必须为正")
+        if type(z["count"]) is not int or z["count"] <= 0:
+            raise ValueError(f"人群区 {z['id']} 的 count 必须为正整数")
         profile = z.get("profile", "standing")
         if profile not in PROFILE_VALUES:
             raise ValueError(f"人群区 {z['id']} 的 profile 必须是 seated/standing")
@@ -719,9 +722,27 @@ def _clearance_field(walkable: np.ndarray, res: float) -> np.ndarray:
     return clearance
 
 
-def validate(scene: dict, R: dict | None = None) -> list[dict]:
+def initial_position_clear(scene, position, radius):
+    """A's continuous geometry guard for a proposed initial point footprint."""
+    x, y = position
+    geo = scene["geometry"]
+    if x - radius < -EPS or y - radius < -EPS or x + radius > geo["size"][0] + EPS or y + radius > geo["size"][1] + EPS:
+        return False
+    if not any(point_in_polygon(x, y, z["polygon"]) for z in scene["crowd"]["zones"]):
+        return False
+    polygons = [facility_polygon(f["center"], f["length"], f["width"], f["rotation_deg"]) for f in _facilities(scene)]
+    obstacles = list(geo.get("obstacles", [])) + [b for p in _passages(scene) for b in passage_banks(p)]
+    polygons.extend(rect_polygon(ob["x"], ob["y"], ob["w"], ob["h"]) for ob in obstacles)
+    if any(point_polygon_distance(x, y, poly) < radius - EPS for poly in polygons):
+        return False
+    return not any(point_segment_distance(x, y, *_wall_segment(wall)) < radius - EPS for wall in geo.get("walls", []))
+
+
+def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> list[dict]:
     """完整几何校验。返回问题列表，error=必须修，warning=提示。空列表=通过。"""
     problems: list[dict] = []
+    if crowd_policy not in ("fixed", "redistribute"):
+        raise ValueError("未知的初始人员区域检查策略。")
     geo = scene["geometry"]
     L, H = geo["size"]
     res = geo["resolution"]
@@ -881,6 +902,8 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
 
     # 栅格级校验
     R = R if R is not None else rasterize(scene)
+    grid_x, grid_y = np.meshgrid((np.arange(R["Nx"]) + .5) * res, (np.arange(R["Ny"]) + .5) * res)
+    zone_supports = [_poly_mask(grid_x, grid_y, zone["polygon"]) & R["walkable"] for zone in scene["crowd"]["zones"]]
     if R["overlap_cells"] > 0:
         problems.append(_err("warning",
             f"存在 {R['overlap_cells']} 个格子被多个区域覆盖，密度已按总人数归一化"))
@@ -901,9 +924,13 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
             problems.append(_err("error", f"设施覆盖了出口 {ex_id} 的开口，人员无法从该口离开"))
 
     for z_id, info in R["crowd_covered_by_zone"].items():
-        problems.append(_err("error",
-            f"设施压到初始人群区 {z_id}：{info['cells']} 个格子，约 {info['people']:.0f} 人；"
-            f"第一版不允许用设施覆盖初始人群（请把该区域列为禁放区）"))
+        if crowd_policy == "redistribute":
+            zone = next(z for z in scene["crowd"]["zones"] if z["id"] == z_id)
+            problems.append(_err("warning", f"初始人员分布区 {z_id}『{zone['name']}』有 {info['cells']} 个格子被设施占用；保持 {zone['count']} 人，在剩余空间生成起点。请查看起点预览；比较候选不会移动基准人员。"))
+        else:
+            problems.append(_err("error",
+                f"设施压到初始人群区 {z_id}：{info['cells']} 个格子，约 {info['people']:.0f} 人；"
+                f"固定人员模式不允许用设施覆盖初始人群。"))
 
     seeds = [c for cells in R["exit_cells"].values() for c in cells]
     if not seeds:
@@ -912,7 +939,10 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
         seen = _reachable(R["walkable"], seeds)
         jam = scene["params"].get("jam_density", DEFAULT_JAM)
         for zi, z in enumerate(scene["crowd"]["zones"]):
-            m = (R["zone_id"] == zi)
+            # Overlapping zones share cells: zone_id is only the last label,
+            # not each zone's full support. Do not falsely declare an earlier
+            # zone empty, or hide its unreachable/dense parts.
+            m = zone_supports[zi]
             n_cells = int(m.sum())
             if n_cells == 0:
                 problems.append(_err("error",
@@ -943,7 +973,7 @@ def validate(scene: dict, R: dict | None = None) -> list[dict]:
             wide |= exit_mask & R["walkable"]
             seen_wide = _reachable(wide, seeds)
             for zi, z in enumerate(scene["crowd"]["zones"]):
-                m = (R["zone_id"] == zi)
+                m = zone_supports[zi]
                 if int(m.sum()) == 0 or not bool(seen[m].any()):
                     continue
                 if not bool(seen_wide[m].any()):

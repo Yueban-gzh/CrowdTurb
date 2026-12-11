@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const base = process.env.CROWDTURB_STUDIO_URL || "http://127.0.0.1:8873";
+const writes = process.env.CROWDTURB_STUDIO_ALLOW_WRITES === "1";
+const runId = process.env.CROWDTURB_STUDIO_RUN || "preview-c4f8b2e83e624e72ac60ac86a86dd3a0";
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "chrome" });
+const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, reducedMotion: "reduce" });
+const errors = [], mutations = [];
+page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => d.accept());
+page.on("request", (r) => { if (r.method() === "POST" && !r.url().endsWith("/validate")) mutations.push(r.url()); });
+const get = async (path) => (await page.request.get(base + path)).json();
+const wait = async (fn, label) => { for (let i = 0; i < 120; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("Timeout: " + label); };
+const engine = (fn) => page.locator(".editor-three .scene-host").evaluate((el, source) => Function("e", `return (${source})(e)`)(el.__studioScene), fn.toString());
+const scene = async () => { if (await page.locator(".scene-host").count() === 0) await page.getByRole("button", { name: "分屏", exact: true }).click(); return page.locator(".scene-host").first().evaluate((el) => el.__studioScene.props.native); };
+const choose = (name) => page.locator(".tree-items button").filter({ hasText: name }).first().click();
+const field = async (name, value) => { await page.getByLabel(name, { exact: true }).fill(String(value)); await page.getByLabel(name, { exact: true }).press("Enter"); };
+const point = (p) => page.locator(".floor-plan").evaluate((svg, [x, y]) => { const h = 32, v = svg.createSVGPoint(); v.x = x; v.y = h - y; const q = v.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y }; }, p);
+const draw = async (kind, a, b) => {
+  await page.getByLabel("建筑工具", { exact: true }).selectOption(kind);
+  const start = await point(a), end = await point(b);
+  await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(end.x, end.y, { steps: 8 }); await page.mouse.up();
+};
+try {
+  const before = await get("/api/workbench/runs"), confirmedBefore = await get("/api/workbench/scene/confirmed");
+  await page.goto(writes ? base : `${base}/?run=${runId}`); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
+  if (!writes) await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByTestId("unified-editor").waitFor();
+  assert.equal(await page.getByRole("dialog", { name: "编辑建筑布局", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "应用属性到平面", exact: true }).count(), 0);
+  if (!writes) {
+    const original = await scene();
+    await choose("中庭服务台");
+    await wait(() => engine((e) => !!e.transform?.object), "3D movement handles");
+    const start = await engine((e) => { const mesh = e.transform._gizmo.picker.translate.children.find((m) => m.name === "X" && m.visible); mesh.geometry.computeBoundingBox(); const v = mesh.geometry.boundingBox.getCenter(mesh.position.clone()).applyMatrix4(mesh.matrixWorld).project(e.camera), r = e.renderer.domElement.getBoundingClientRect(); return { x: r.x + (v.x + 1) / 2 * r.width, y: r.y + (1 - v.y) / 2 * r.height }; });
+    await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(start.x + 10, start.y, { steps: 8 }); await page.mouse.up();
+    await wait(async () => (await scene()).floors[0].geometry.facilities[0].center[0] !== original.floors[0].geometry.facilities[0].center[0], "actual pointer move updates native geometry");
+    assert.equal((await scene()).floors[0].geometry.facilities[0].center[1], original.floors[0].geometry.facilities[0].center[1]);
+    assert.deepEqual((await scene()).floors[1], original.floors[1]);
+    assert.equal(await engine((e) => e.transformPivot.position.y), .05);
+    await page.getByRole("button", { name: "撤销修改", exact: true }).click();
+    await wait(async () => (await scene()).floors[0].geometry.facilities[0].center[0] === 24, "undo native movement");
+  } else assert.equal(before.runs.length, 0, "use a fresh isolated DB for real write branch");
+
+  await page.getByRole("button", { name: "新建场馆", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "新建场馆", exact: true }); await modal.waitFor();
+  await modal.getByLabel("场馆名称", { exact: true }).fill("联动编辑功能检查");
+  await modal.getByRole("button", { name: "创建场馆草稿", exact: true }).click(); await modal.waitFor({ state: "detached", timeout: 30000 });
+  await draw("facility", [4, 20], [7, 22]);
+  await page.getByLabel("建筑工具", { exact: true }).selectOption("select");
+  await field("方向（°）", 15);
+  await wait(async () => (await scene()).floors[0].geometry.facilities[0].rotation_deg === 15, "numeric edit commits without apply buttons");
+  await page.getByRole("button", { name: "三维", exact: true }).click();
+  await page.getByRole("button", { name: "旋转", exact: true }).click();
+  await wait(() => engine((e) => e.transform?.mode === "rotate" && !!e.transform.object), "rotation circle");
+  // Choose an actual visible point on the rotation ring, then drag with real pointer events.
+  const ring = await engine((e) => { const m = e.transform._gizmo.picker.rotate.children.find((m) => m.name === "Y" && m.visible), a = m.geometry.attributes.position, r = e.renderer.domElement.getBoundingClientRect(), out = []; for (let i = 0; i < a.count; i += Math.max(1, Math.floor(a.count / 32))) { const v = m.position.clone().fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).project(e.camera); out.push({ x: r.x + (v.x + 1) / 2 * r.width, y: r.y + (1 - v.y) / 2 * r.height }); } return out; });
+  let ringStart;
+  for (const p of ring) { await page.mouse.move(p.x, p.y); if (await engine((e) => e.transform.axis === "Y")) { ringStart = p; break; } }
+  assert.ok(ringStart, "rotation ring is reachable with pointer");
+  await page.mouse.down(); await page.mouse.move(ringStart.x + 22, ringStart.y - 16, { steps: 12 }); await page.mouse.up();
+  await wait(async () => (await scene()).floors[0].geometry.facilities[0].rotation_deg !== 15, "actual 3D rotation changes native angle");
+  assert.equal((await scene()).floors[0].geometry.facilities[0].rotation_deg % 15, 0);
+  await page.screenshot({ path: "output/unified-editor-3d.png", fullPage: true });
+  await page.getByRole("button", { name: "分屏", exact: true }).click();
+  assert.equal(await page.locator(".floor-plan").count(), 1); assert.equal(await page.getByTestId("scene-canvas").count(), 1);
+  assert.equal(await engine((e) => e.props.selected), "facility:0:F1");
+  await draw("wall", [10, 18], [14, 18]);
+  const end = await point([14, 18]), next = await point([15, 18]);
+  await page.getByLabel("建筑工具", { exact: true }).selectOption("select");
+  await page.mouse.move(end.x, end.y); await page.mouse.down(); await page.mouse.move(next.x, next.y, { steps: 8 }); await page.mouse.up();
+  await wait(async () => (await scene()).floors[0].geometry.walls[0].b[0] === 15, "wall endpoint precision handle");
+  assert.equal(await engine((e) => e.props.native.floors[0].geometry.walls[0].b[0]), 15);
+  await draw("obstacle", [16, 5], [17, 6]); await draw("passage", [30, 10], [38, 14]);
+  await page.getByRole("button", { name: "人群", exact: true }).click();
+  await draw("crowd", [30, 20], [33, 22]);
+  await field("初始人数", 3);
+  assert.equal((await scene()).floors[0].crowd.zones.length, 2);
+  assert.equal((await scene()).floors[0].crowd.zones[1].count, 3);
+  await page.getByRole("button", { name: "全场人群", exact: true }).click();
+  assert.equal(await page.getByLabel("一层初始人数", { exact: true }).inputValue(), "7");
+  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await choose("服务台 1");
+  await page.getByRole("button", { name: "复制并放置", exact: true }).click();
+  assert.equal((await scene()).floors[0].geometry.facilities.length, 1, "copy does not silently overlap source");
+  const placement = await point([10, 24]); await page.mouse.click(placement.x, placement.y);
+  await wait(async () => (await scene()).floors[0].geometry.facilities.length === 2, "copy placement");
+  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await wait(async () => (await scene()).floors[0].geometry.facilities.length === 1, "delete selected copy");
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("1");
+  await draw("facility", [6, 20], [8, 22]);
+  assert.equal(await engine((e) => e.transformPivot.position.y), 3.55);
+  assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 5.5);
+  await page.getByRole("button", { name: "分屏", exact: true }).click();
+  await page.screenshot({ path: "output/unified-editor-split.png", fullPage: true });
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("服务台 1");
+  await page.getByLabel("中心 X（m）", { exact: true }).fill(""); await page.getByLabel("中心 X（m）", { exact: true }).press("Tab");
+  await wait(async () => await page.locator(".parameter-error").count() > 0, "unfinished input warning");
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("1");
+  assert.equal(await page.getByLabel("编辑楼层", { exact: true }).inputValue(), "1", "invalid text does not trap floor selection");
+  await page.getByRole("button", { name: "放弃这些未完成输入", exact: true }).click();
+  await page.getByLabel("编辑楼层", { exact: true }).selectOption("0"); await choose("服务台 1");
+  await field("中心 X（m）", 24); await field("中心 Y（m）", 12.8);
+  await wait(async () => /需要修正/.test(await page.getByTestId("layout-check").innerText()), "blocked stair kept as correctable draft");
+  assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 24);
+  await page.getByRole("button", { name: /定位：连接楼梯/ }).click(); assert.match(await page.getByTestId("editor-properties").innerText(), /连接楼梯/);
+  await page.getByRole("button", { name: "撤销修改", exact: true }).click(); await page.getByRole("button", { name: "撤销修改", exact: true }).click();
+  await wait(async () => /检查通过/.test(await page.getByTestId("layout-check").innerText()), "undo restores valid layout");
+  if (!writes) {
+    const draft = await scene(); await page.getByRole("button", { name: "分析", exact: true }).click();
+    await page.locator(".analysis-panel").waitFor();
+    assert.equal(await page.getByTestId("unified-editor").count(), 0); assert.match(await page.locator(".toast").innerText(), /上次计算/);
+    await page.getByRole("button", { name: "建筑", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
+    assert.deepEqual(await scene(), draft, "return to editing keeps the draft");
+    await page.reload(); await page.getByRole("button", { name: "恢复布局草稿", exact: true }).click(); await page.getByTestId("unified-editor").waitFor(); assert.deepEqual(await scene(), draft);
+    await choose("服务台 1");
+    await page.getByLabel("中心 X（m）", { exact: true }).fill(""); await page.getByLabel("中心 X（m）", { exact: true }).press("Tab");
+    await page.reload(); await page.getByRole("button", { name: "恢复布局草稿", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
+    await choose("服务台 1"); assert.equal(await page.getByLabel("中心 X（m）", { exact: true }).inputValue(), "");
+    assert.match(await page.locator(".parameter-error").innerText(), /有效数值/);
+    await page.getByRole("button", { name: "放弃这些未完成输入", exact: true }).click();
+  }
+  for (const [width, height] of [[1024, 820], [390, 844]]) { await page.setViewportSize({ width, height }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.screenshot({ path: `output/unified-editor-${width}.png`, fullPage: true }); }
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  if (writes) {
+    await page.getByRole("button", { name: "保存场景", exact: true }).click(); await page.getByText(/场景已保存到本地服务/).waitFor();
+    await page.reload(); await page.getByTestId("unified-editor").waitFor();
+    assert.equal((await scene()).floors[0].geometry.walls[0].b[0], 15);
+    await page.getByRole("button", { name: "人群", exact: true }).click();
+    await page.getByLabel("一层初始人数", { exact: true }).fill("2"); await page.getByLabel("二层初始人数", { exact: true }).fill("2"); await page.getByLabel("观察时长", { exact: true }).fill("8"); await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
+    await page.getByRole("button", { name: "运行仿真", exact: true }).click(); await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();
+    await page.getByText("计算完成", { exact: true }).first().waitFor({ timeout: 180000 });
+    const last = (await get("/api/workbench/runs")).runs[0]; assert.equal(last.status, "succeeded");
+    const archive = await get(`/api/workbench/runs/${last.run_id}`); assert.equal(archive.scene.floors[0].geometry.walls[0].b[0], 15);
+    console.log("REAL:", last.run_id, "fresh DB, shared draft save/reopen and 4 people / 8 s STDDN");
+  } else { assert.deepEqual(await get("/api/workbench/runs"), before); assert.deepEqual(await get("/api/workbench/scene/confirmed"), confirmedBefore); assert.deepEqual(mutations, []); }
+  assert.deepEqual(errors, []);
+  console.log("PASS: integrated workspace, actual 3D pointer translation/rotation, shared 2D/3D scene, wall endpoints, explicit copy placement, nonblocking inputs, correctable geometry errors, archive/draft separation, recovery and responsive UI");
+} finally { await browser.close(); }

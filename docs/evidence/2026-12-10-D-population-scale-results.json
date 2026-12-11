@@ -1,0 +1,1187 @@
+{
+  "format": "crowdturb-population-scale-1",
+  "started_at": "2026-12-10T06:48:49.950633+00:00",
+  "status": "complete",
+  "code_commit": "8b075e3cd7ba1974e28634f6867b17533eaf899d",
+  "sources": {
+    "packages/solver/live.py": "78a1267f06f481af1b5e9bef6cb7f46b97f05086a28bdee8267dd1a6cc758942",
+    "packages/solver/population.py": "b44be62fea0d81cc976dffc5bb2111ca50710b4cdfd52a3279c43a58c72a62dc",
+    "packages/solver/stddn.py": "4c8f42c069acd05960ac675e699912d9807248d397136a5c43603980939819e9",
+    "packages/solver/trajectory.py": "25414226e592bad40a05699dd2af4d46c72f8dbcb02735d1b3f1a0e7147baac3",
+    "apps/api/crowdturb/building_workbench.py": "c101fa4b82e83699e5292050d1ce1884d299ce03f615932c4593f56cd26d7ca3",
+    "apps/api/crowdturb/floorplans.py": "6d11a856998a90860c45c18987b901e993bff6d2f44287735f6c144b517f5b3e",
+    "apps/api/crowdturb/live_layout.py": "837e31234331e244faa3c4e7fe684917cb99e020364119e06b5e10a6502842b6",
+    "apps/api/crowdturb/live_workbench.py": "8dd0d626b15c64ef38204ae8130a1e1c020d2a167a8a2bf825c1500206e7ee61",
+    "apps/api/crowdturb/server.py": "30f6a4d5cc6746b18e16ab35659b87dec12d57a9ead392fe1eb1677e8b4f09dc",
+    "apps/api/crowdturb/service.py": "c34d3b9b8968f246768608dee121217b6b7fab448624732835ccb0d9e6cc5904",
+    "apps/api/crowdturb/simulation_input.py": "6fd6601369b727ea6327ab5358880261d99a516f983da8a01342b5667005e5c3",
+    "apps/api/crowdturb/store.py": "e4831b6a7aed2f8b59a8983b30a62219a44c1b18a3d18c338b3ad2a7bed8c94c",
+    "apps/api/crowdturb/team_assets.py": "c6d61be8f74d05d6f36509106fbe575ab2a85e9fc62ae2162feacb714c0240de",
+    "apps/api/crowdturb/workbench.py": "96b01de1094bb0948de56b3e7e82600ad1320569b513864b38f9a44ac131610a",
+    "apps/api/crowdturb/__init__.py": "9f97df88571a5695c964f3f107c3a00894ac0a5b71aa0d9b9c3eea732a61f82d",
+    "apps/api/crowdturb/__main__.py": "540fd0a5992ca535482a9d44b2e268ce3a39bb47a0576f301214afa5ef4494b9",
+    "apps/web/scene-config/python/export_rho.py": "5e4d5c72acaafa7e21650a9ac9965cb9464f0884d31a3f7dbbf5ae9ba76c5b7c",
+    "apps/web/scene-config/python/geometry.py": "d47f66c29d8c3e6711ad1836d61df2613f84a3a7a8d7fa734e9d2fd684ba6abc",
+    "apps/web/scene-config/python/layout_eval.py": "93ed5cb6e8b970ee445d0df1d8c0fca0e1b0d81e5852cf57bced6e612b1e44f6",
+    "apps/web/scene-config/python/passages.py": "8fcd4752d55f5e7e3064b1f4d14ba19bf9ed6795985bdecb0f9f605abb4acf0e",
+    "apps/web/scene-config/python/scene_io.py": "44d26c4197a34ab5bf03dfd543fbd4b348738d9cfceeb946b0d19823b93429a0",
+    "packages/analysis/crowdturb_analysis/building.py": "a996d8ac95a1af73e57b25c7b92e7783397cae88d2fb378afe234c6522e4b6bd",
+    "packages/analysis/crowdturb_analysis/candidates.py": "4a56e693c5a8e2b1f75434aa95ff875d963877f457adbc7b6eaf088c5429c0ea",
+    "packages/analysis/crowdturb_analysis/comparison.py": "80510453e4e4f56b5caab9c1703bb096c78d6ee1a47efcddff426a3565713e09",
+    "packages/analysis/crowdturb_analysis/core.py": "7ea8357c950aec00e6a7f8a8cdc665383563715988917ce5473fc6d42864eeb8",
+    "packages/analysis/crowdturb_analysis/demo.py": "2bd8e4d5d0b0612b112282cc0f1cfa8afb12bb50cbfe4894cd10fba31ed390c4",
+    "packages/analysis/crowdturb_analysis/density.py": "79f5122edd36795d47953a1d16d52a83bc0613e578512c4f5ce4e43c4a807af5",
+    "packages/analysis/crowdturb_analysis/sampling.py": "cbbe3de80516829cdaa54207791a1cb7aa5874d21893cc79d0b73b2f3a2cda9c",
+    "packages/analysis/crowdturb_analysis/__init__.py": "eda0b37303ef5dc85c345888dcfe770741363e609756a0fcda1a8e9a9e6ca88c",
+    "packages/analysis/crowdturb_analysis/__main__.py": "13c510a2c8a4407f2c8b12dae9b4e973a5c9e808fd08002b724b37c55a7b85e0",
+    "tools/run_population_scale.py": "0d15c2d925ee748387f7593f81147ba67aae39ce35c76fe65d5beae69c94bb85"
+  },
+  "environment": {
+    "python": "3.12.4",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+    "numpy": "1.26.4",
+    "onnxruntime": "1.32.0",
+    "psutil": "7.2.2"
+  },
+  "protocol": {
+    "people": [
+      64,
+      120,
+      200,
+      300,
+      500
+    ],
+    "templates": [
+      "open",
+      "mall"
+    ],
+    "horizon_s": 60.0,
+    "timeout_s_per_case": 150.0,
+    "repeat_people": [
+      120,
+      200
+    ],
+    "seed": 0,
+    "numerical_spacing_tolerance_m": 1e-05,
+    "isolated_ceiling": 500,
+    "production_guard_modified": false,
+    "note": "Single host synthetic tests; numerical checks are not calibrated physical validity or realtime performance."
+  },
+  "cases": [
+    {
+      "template": "open",
+      "people": 64,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.05624949999037199,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "b5b3a3e284dee35a1a5b01295760e0d26182b2d131549d673e8837a90b80d23b",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 4.213764000014635,
+          "rollout_wall_s_excluding_audit": 4.154893500119215,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3208429913590889,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.058870499895419925,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "79c406b7594652cbe1f9c8c7e0607505d5e82c24bc2d488ba14105f6975560be",
+          "remaining": 0,
+          "exited": 64,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "a0f53acbe269c977aabee6b2ef3388d9507177213622440f00265189fe1dbdba"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 3.9698373999854084,
+          "rollout_wall_s_excluding_audit": 3.916226799861761,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3208176867222936,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.0536106001236476,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "79c406b7594652cbe1f9c8c7e0607505d5e82c24bc2d488ba14105f6975560be",
+          "remaining": 0,
+          "exited": 64,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "49b096f32bfda3dab83a0456f311429eae616eb98c7eb77179ba586e90af17ac"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 13.547902099991916,
+      "peak_process_rss_bytes": 776359936,
+      "case": "open-p64-r1"
+    },
+    {
+      "template": "open",
+      "people": 120,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04999649999081157,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "a3fc9966fa45d2da13f976d4b175372eae48352ed4708ee5f4152f5d8182235d",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 7.003084199997829,
+          "rollout_wall_s_excluding_audit": 6.889102700166404,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3202930010883918,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.11398149983142503,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "7a7134051f0d1cc0e5a3d17121bff4116669398925b80672f7af7ad41f60b5a3",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "840549010bdad4f405a5ee7385e61ea38af6e2419b01443e399f9e4d3149badc"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 6.99425180000253,
+          "rollout_wall_s_excluding_audit": 6.878797999728704,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3202930010883918,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.11545380027382635,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "7a7134051f0d1cc0e5a3d17121bff4116669398925b80672f7af7ad41f60b5a3",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "93829c51a38376c463ba1d4306126ae22a400e91095f6e8faa64b99508a93d65"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 21.0415931000025,
+      "peak_process_rss_bytes": 783482880,
+      "case": "open-p120-r1"
+    },
+    {
+      "template": "open",
+      "people": 120,
+      "horizon_s": 60.0,
+      "repeat": 2,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04686649999348447,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "a3fc9966fa45d2da13f976d4b175372eae48352ed4708ee5f4152f5d8182235d",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 7.1846360999916214,
+          "rollout_wall_s_excluding_audit": 7.0554614996071905,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3202930010883918,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.12917460038443096,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "7a7134051f0d1cc0e5a3d17121bff4116669398925b80672f7af7ad41f60b5a3",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "840549010bdad4f405a5ee7385e61ea38af6e2419b01443e399f9e4d3149badc"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 7.206914400012465,
+          "rollout_wall_s_excluding_audit": 7.075339700124459,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3202930010883918,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.13157469988800585,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "7a7134051f0d1cc0e5a3d17121bff4116669398925b80672f7af7ad41f60b5a3",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "93829c51a38376c463ba1d4306126ae22a400e91095f6e8faa64b99508a93d65"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 21.598490499978652,
+      "peak_process_rss_bytes": 783695872,
+      "case": "open-p120-r2"
+    },
+    {
+      "template": "open",
+      "people": 200,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.05021180000039749,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "75f29961bf18f6c4331b1805ef2ed1c02845c376f4ba8f6ddaf218981390ada8",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 13.738341899996158,
+          "rollout_wall_s_excluding_audit": 13.457623599999351,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200268460594185,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2807182999968063,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "8ecdc49dd285d2cda8a30985184e9fb4e5dc20091a23fbd26ff3f0df62726305",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "8742fda2daed59752671a968d77e31966d5e76b515740bfb15cf883cfdadda71"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 13.39607819999219,
+          "rollout_wall_s_excluding_audit": 13.123709600040456,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200059068606,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2723685999517329,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "8ecdc49dd285d2cda8a30985184e9fb4e5dc20091a23fbd26ff3f0df62726305",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "25fc139e763dfbc1977689bea8bca1ce1f0adc929dd41b9c877f8ffba87b96b5"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 37.34203339999658,
+      "peak_process_rss_bytes": 798437376,
+      "case": "open-p200-r1"
+    },
+    {
+      "template": "open",
+      "people": 200,
+      "horizon_s": 60.0,
+      "repeat": 2,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04745159999583848,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "75f29961bf18f6c4331b1805ef2ed1c02845c376f4ba8f6ddaf218981390ada8",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 13.14037060001283,
+          "rollout_wall_s_excluding_audit": 12.881839899724582,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200268460594185,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2585307002882473,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "8ecdc49dd285d2cda8a30985184e9fb4e5dc20091a23fbd26ff3f0df62726305",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "8742fda2daed59752671a968d77e31966d5e76b515740bfb15cf883cfdadda71"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 12.63889719999861,
+          "rollout_wall_s_excluding_audit": 12.401164699840592,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200059068606,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2377325001580175,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "8ecdc49dd285d2cda8a30985184e9fb4e5dc20091a23fbd26ff3f0df62726305",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "25fc139e763dfbc1977689bea8bca1ce1f0adc929dd41b9c877f8ffba87b96b5"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 35.84416280000005,
+      "peak_process_rss_bytes": 798203904,
+      "case": "open-p200-r2"
+    },
+    {
+      "template": "open",
+      "people": 300,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.049665600003208965,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "107b8ef245397b9e555941a0116f2369378cd55546c5a5d1b4931082bdba78f3",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 20.751483600004576,
+          "rollout_wall_s_excluding_audit": 20.165244300093036,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200095667972834,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.58623929991154,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "840fa1ceddaa5a8a70041875f6fa7ff56dae1e65240ad69b8da173312c9947e2",
+          "remaining": 0,
+          "exited": 300,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "8f2dba3e80693e9642b33312d095c388c9051e630f5444b7eb58ad8660f9bc10"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 20.82711099999142,
+          "rollout_wall_s_excluding_audit": 20.209907000215026,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200005620327532,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.6172039997763932,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "840fa1ceddaa5a8a70041875f6fa7ff56dae1e65240ad69b8da173312c9947e2",
+          "remaining": 0,
+          "exited": 300,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "71b579a317b85b4e61064f9445debef55d0c11959c743f8a39bcfe76c1649ae8"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "worsened",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 55.352618900011294,
+      "peak_process_rss_bytes": 819351552,
+      "case": "open-p300-r1"
+    },
+    {
+      "template": "open",
+      "people": 500,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.05275740000070073,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "3f4db0e0c46fe03fe5007da504f3f239523dc765c4f023d27786a9f00695e3e6",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 49.50672450001002,
+          "rollout_wall_s_excluding_audit": 47.684031400305685,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200005170128414,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 1.8226930997043382,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "62e3c431e76e0c9d4badd3f891da0dd5051eaf84109138e0e3c303a95e1522f6",
+          "remaining": 17,
+          "exited": 483,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "c2d4b33a2be40d4314bd45d130bd2672f36ea9bf552f23ca84edcd83ed840b7d"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 47.870465699990746,
+          "rollout_wall_s_excluding_audit": 46.22049650046392,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200002019585462,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 1.6499691995268222,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "62e3c431e76e0c9d4badd3f891da0dd5051eaf84109138e0e3c303a95e1522f6",
+          "remaining": 13,
+          "exited": 487,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "a2b801b4dabe45e5e0b7609ff49859b08fdce85b39d34e300a77f2acc3637597"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": false,
+      "interpretation": "rollout retained people at the selected horizon; this is a task/model result, not by itself a numerical failure",
+      "wall_s": 119.89517629999318,
+      "peak_process_rss_bytes": 867266560,
+      "case": "open-p500-r1"
+    },
+    {
+      "template": "mall",
+      "people": 64,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.05181189998984337,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "5dbd49cb491bacad713a5d2172d7e05d20b33b10e2c7d32547558a470dd69fa3",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 4.518076700012898,
+          "rollout_wall_s_excluding_audit": 4.454467499745078,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200183201147937,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.06360920026781969,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "6223eec13adc3a2282d04987be4b0b15913ff2c83d6800e2b0e1113cc3e152bf",
+          "remaining": 0,
+          "exited": 64,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "2e1579cb5f537cd7b8e3af20fe0ca7100eb9eee9c7e4c55aeb61087c9ed09db4"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 4.048693799995817,
+          "rollout_wall_s_excluding_audit": 3.9908273000037298,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200540100421192,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.05786649999208748,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "6223eec13adc3a2282d04987be4b0b15913ff2c83d6800e2b0e1113cc3e152bf",
+          "remaining": 0,
+          "exited": 64,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": true,
+          "trace_sha256": "58ce97c0814f6f0c5de7bfbe246813e83369bd87d23bd57e75adea11da078f24"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 14.919895600003656,
+      "peak_process_rss_bytes": 767967232,
+      "case": "mall-p64-r1"
+    },
+    {
+      "template": "mall",
+      "people": 120,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04171589997713454,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "b5318675b82bc49367aa57998da1d2c3ee247d1c9bbd46d163a9f7b699bcc6d6",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 8.364840700000059,
+          "rollout_wall_s_excluding_audit": 8.241259599541081,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200184931816805,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.12358110045897774,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "b39412718b076a7e1073fcba8e1e3a78efe1d47c91b847f4038ba9a72a39f9a4",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "37b2d654ede3a0c07e6326092fb2e4f1accda442a0380939cdf96a510f88c3ec"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 8.164712400001008,
+          "rollout_wall_s_excluding_audit": 8.042588500218699,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200184931816805,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.12212389978230931,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "b39412718b076a7e1073fcba8e1e3a78efe1d47c91b847f4038ba9a72a39f9a4",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "eac3c050699b1ee5a951b5d564044956589b29149a67b5264c5ca6e7a657fa64"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 24.923437000019476,
+      "peak_process_rss_bytes": 776175616,
+      "case": "mall-p120-r1"
+    },
+    {
+      "template": "mall",
+      "people": 120,
+      "horizon_s": 60.0,
+      "repeat": 2,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.042053299985127524,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "b5318675b82bc49367aa57998da1d2c3ee247d1c9bbd46d163a9f7b699bcc6d6",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 8.328439600009006,
+          "rollout_wall_s_excluding_audit": 8.204897599236574,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200184931816805,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.12354200077243149,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "b39412718b076a7e1073fcba8e1e3a78efe1d47c91b847f4038ba9a72a39f9a4",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "37b2d654ede3a0c07e6326092fb2e4f1accda442a0380939cdf96a510f88c3ec"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 9.149099900008878,
+          "rollout_wall_s_excluding_audit": 9.007090099534253,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200184931816805,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.14200980047462508,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "b39412718b076a7e1073fcba8e1e3a78efe1d47c91b847f4038ba9a72a39f9a4",
+          "remaining": 0,
+          "exited": 120,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "eac3c050699b1ee5a951b5d564044956589b29149a67b5264c5ca6e7a657fa64"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 25.8755247000081,
+      "peak_process_rss_bytes": 775790592,
+      "case": "mall-p120-r2"
+    },
+    {
+      "template": "mall",
+      "people": 200,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04477370000677183,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "1a96643a799c48548df0db370ccc958075a545611b2f7508ec8ab060cdae228d",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 14.127599800005555,
+          "rollout_wall_s_excluding_audit": 13.870671799202682,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200160326082922,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2569280008028727,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "3a6237a711bec09f96d00e3fe2cc26320469217c86c4e6e0454938ed8c4a2524",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "c966c8132712ae92a1664e5a5eeb553d23c7e520633dc970471187d5c5229372"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 13.858735300018452,
+          "rollout_wall_s_excluding_audit": 13.59806069949991,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.32000076793624144,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2606746005185414,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "3a6237a711bec09f96d00e3fe2cc26320469217c86c4e6e0454938ed8c4a2524",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "44ea178fb106521d1be7bf3019be16ea678a44241483a6c74d6a694a9f37c69b"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 39.6115037999989,
+      "peak_process_rss_bytes": 791728128,
+      "case": "mall-p200-r1"
+    },
+    {
+      "template": "mall",
+      "people": 200,
+      "horizon_s": 60.0,
+      "repeat": 2,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04737880002357997,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "1a96643a799c48548df0db370ccc958075a545611b2f7508ec8ab060cdae228d",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 14.83552839999902,
+          "rollout_wall_s_excluding_audit": 14.539968699944438,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.3200160326082922,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.2955597000545822,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "3a6237a711bec09f96d00e3fe2cc26320469217c86c4e6e0454938ed8c4a2524",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "c966c8132712ae92a1664e5a5eeb553d23c7e520633dc970471187d5c5229372"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 14.597966600005748,
+          "rollout_wall_s_excluding_audit": 14.313255999615649,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.32000076793624144,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.284710600390099,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "3a6237a711bec09f96d00e3fe2cc26320469217c86c4e6e0454938ed8c4a2524",
+          "remaining": 0,
+          "exited": 200,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "44ea178fb106521d1be7bf3019be16ea678a44241483a6c74d6a694a9f37c69b"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": true,
+      "interpretation": "rollout cleared the tested population by the selected horizon",
+      "wall_s": 41.49022960002185,
+      "peak_process_rss_bytes": 791953408,
+      "case": "mall-p200-r2"
+    },
+    {
+      "template": "mall",
+      "people": 300,
+      "horizon_s": 60.0,
+      "repeat": 1,
+      "production_limit": 120,
+      "isolated_override": 500,
+      "status": "completed",
+      "model_load_s": 0.04738370000268333,
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "artifact_sha256": "4cc4ff08d88fd8670e3637865c3465fb9de85032350d0a63d37b838281f64cbc",
+      "calls": [
+        {
+          "view": "baseline",
+          "rollout_wall_s_with_audit": 24.329786300018895,
+          "rollout_wall_s_excluding_audit": 23.726746699336218,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.32000648710520657,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.6030396006826777,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "1a988ee2c9be92bbe02d6dae30915806ffe90d319b0629a49393e92506a19ea8",
+          "remaining": 14,
+          "exited": 286,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "f0fcdea9ef22296d4020649b960bb115a971bb2f8673162a91f885462a5baf08"
+        },
+        {
+          "view": "S0001",
+          "rollout_wall_s_with_audit": 23.219507200003136,
+          "rollout_wall_s_excluding_audit": 22.6273560000991,
+          "ticks_checked": 750,
+          "min_pair_distance_m": 0.32000076793624144,
+          "overlap_ticks": 0,
+          "blocked_centre_ticks": 0,
+          "finite_state": true,
+          "audit_elapsed_s": 0.5921511999040376,
+          "required_spacing_m": 0.32,
+          "initial_state_hash": "1a988ee2c9be92bbe02d6dae30915806ffe90d319b0629a49393e92506a19ea8",
+          "remaining": 1,
+          "exited": 299,
+          "conservation_pass": true,
+          "observed_horizon_s": 60.0,
+          "no_exit_in_last_10s": false,
+          "trace_sha256": "ffccc0c495e3fcc8206dcf20c3e1864ff8e8d25836cb4dd57af7b2d9f90bbe15"
+        }
+      ],
+      "candidates": [
+        {
+          "id": "S0001",
+          "status": "improved",
+          "reasons": []
+        },
+        {
+          "id": "S0002",
+          "status": "pending",
+          "reasons": [
+            "达到候选实际运行次数，尚未评价。"
+          ]
+        },
+        {
+          "id": "S0003",
+          "status": "duplicate",
+          "reasons": [
+            "与基准或已有候选使用相同计算输入。"
+          ]
+        },
+        {
+          "id": "S0004",
+          "status": "duplicate",
+          "reasons": []
+        }
+      ],
+      "initial_states_identical": true,
+      "numerical_checks_pass": true,
+      "all_people_cleared": false,
+      "interpretation": "rollout retained people at the selected horizon; this is a task/model result, not by itself a numerical failure",
+      "wall_s": 63.74538469998515,
+      "peak_process_rss_bytes": 815300608,
+      "case": "mall-p300-r1"
+    },
+    {
+      "status": "timeout",
+      "wall_s": 150.0380011999805,
+      "case": "mall-p500-r1",
+      "template": "mall",
+      "people": 500,
+      "repeat": 1
+    }
+  ],
+  "finished_at": "2026-12-10T07:00:02.884557+00:00"
+}

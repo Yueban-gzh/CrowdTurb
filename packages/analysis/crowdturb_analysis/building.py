@@ -4,11 +4,12 @@ from copy import deepcopy
 import math
 from jsonschema import ValidationError
 
-from .sampling import auto_candidates
+from .sampling import sample_parameters
+from .candidates import parameter_changes
 from .comparison import COST_KEYS, comparability_errors, modification_costs
 from .core import analyze, validate_trajectory
-from layout_eval import apply_layout
-from scene_io import variable_parameters
+from layout_eval import apply_layout, evaluate_layout
+from scene_io import rasterize, variable_parameters
 
 
 BUILDING_COSTS = (*COST_KEYS, "stair_expansion_m")
@@ -64,18 +65,30 @@ def building_candidates(scene, options):
         return rows
     floor_index = parameter["floor_index"]
     floor = scene["floors"][floor_index]
-    report = auto_candidates(floor, [{k: parameter[k] for k in ("type", "target_id")}], max_candidates=27)
+    samples = sample_parameters(floor, [{k: parameter[k] for k in ("type", "target_id")}], max_candidates=27)
+    declaration = next(d for d in variable_parameters(floor)
+                       if d["type"] == parameter["type"] and d["target_id"] == parameter["target_id"])
+    baseline_raster = rasterize(floor)
     rows = []
-    for item in report["candidates"]:
+    for index, value in enumerate(samples[0]["values"], 1):
+        changes = parameter_changes(floor, samples, [value])
+        item = evaluate_layout(floor, changes, base_raster=baseline_raster)
         layout = deepcopy(scene)
-        if item["solve_required"]:
-            layout["floors"][floor_index] = apply_layout(floor, item["changes"])
-        rows.append({"candidate_id": item["candidate_id"], "scene": layout,
+        # A supplies changes and costs. Only the full building validator can
+        # decide reachability: the upper floor may exit through stairs alone.
+        if item["input_hash"] is None:
+            state = "invalid"
+            reasons = [p["msg"] for p in item["problems"]]
+        elif value == declaration["current_value"]:
+            state, reasons = "duplicate", []
+        else:
+            # Subgrid changes still need full validation before input dedup.
+            layout["floors"][floor_index] = apply_layout(floor, changes)
+            state, reasons = "pending", []
+        rows.append({"candidate_id": f"D{index:04d}", "scene": layout,
                      "changes": [{"floor_index": floor_index, **change} for change in item["changes"]],
                      "costs": {**modification_costs(item), "stair_expansion_m": 0.0},
-                     "status": "pending" if item["solve_required"] else
-                               "duplicate" if item["feasible"] else "invalid",
-                     "reasons": [p["msg"] for p in item.get("problems", [])]})
+                     "status": state, "reasons": reasons})
     return rows
 
 
@@ -95,7 +108,7 @@ def _validate_view(view):
 def compare_building(views, plans, options, threshold, basis):
     baseline = views["baseline"]
     _validate_view(baseline)
-    _, analysis = analyze(baseline["trajectory"], threshold, basis)
+    _, analysis = analyze(baseline["trajectory"], threshold, basis, include_field=False)
     metrics = analysis["metrics"]
     rows, eligible = [], []
     for plan in plans:
@@ -114,7 +127,7 @@ def compare_building(views, plans, options, threshold, basis):
                 if errors:
                     row.update(status="incomparable", reasons=errors)
                 else:
-                    _, result = analyze(views[cid]["trajectory"], threshold, basis)
+                    _, result = analyze(views[cid]["trajectory"], threshold, basis, include_field=False)
                     compared = result["metrics"]
                     deltas = {key: compared[key]["value"] - value["value"] for key, value in metrics.items()}
                     changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]

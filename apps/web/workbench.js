@@ -1,6 +1,7 @@
 "use strict";
 
-import { requestLiveWorkbench } from "./workbench-api.js";
+import { requestLiveWorkbench, loadWorkbenchView } from "./workbench-api.js";
+import { timingComparison } from "./trajectory-timing.js";
 import { installFloorplans } from "./workbench-floorplans.js";
 import { installSceneFiles } from "./workbench-files.js";
 import { showOptimization, readOptimization } from "./workbench-optimization.js";
@@ -15,6 +16,25 @@ const editingFloor = byId("editing-floor");
 const stairKeys = ["x_m", "lower_y_m", "upper_y_m", "width_m"];
 const draftRequests = new Map();
 const sceneLoads = new Map();
+let comparisonTiming = {run: null, values: new Map()};
+
+function timingFor(view) {
+  return comparisonTiming.run === currentRun ? comparisonTiming.values.get(view) : undefined;
+}
+
+async function loadComparisonTiming(run) {
+  comparisonTiming = {run, values: new Map()};
+  const state = comparisonTiming;
+  const ids = ["baseline", ...run.comparison.candidates.filter(c => c.metrics && run.views.includes(c.candidate_id)).map(c => c.candidate_id)];
+  await Promise.all(ids.map(async id => {
+    try {
+      state.values.set(id, (await loadWorkbenchView(run.run_id, id)).timing);
+    } catch {
+      state.values.set(id, {status: "unavailable", completion_s: null, label: "完成时间不可用"});
+    }
+  }));
+  if (currentRun === run && comparisonTiming === state) showCandidates(run);
+}
 const readyEditors = new Set();
 const viewer = byId("viewer");
 const cityHome = byId("city-home");
@@ -485,6 +505,10 @@ function showComparisonVerdict(report) {
   note.textContent = candidate.status === "unchanged"
     ? `${formatNumber(initial)} 人同条件对照，当前指标未检出差异；不代表全部人员已离场。`
     : `${formatNumber(initial)} 人同条件对照；未评价、失败和不可比较方案不进入推荐。`;
+  if (candidate.metrics) {
+    const timing = timingComparison(timingFor("baseline"), timingFor(candidate.candidate_id), report.baseline_metrics, candidate.metrics);
+    note.textContent += ` ${timingFor(candidate.candidate_id) ? timing.note : "全部离场时间正在读取；当前排名依据残留人数和拥堵量。"}`;
+  }
   copy.append(kicker, headline, note);
   const sample = document.createElement("div");
   sample.className = "verdict-sample";
@@ -551,7 +575,28 @@ function showComparisonDeltas(report) {
   }
   const footnote = document.createElement("p");
   footnote.className = "delta-footnote";
-  footnote.textContent = "指标由 STDDN 轨迹聚合；所有比较共享同一初始人员、时长和模型。";
+  if (candidate.metrics) {
+    const baselineTiming = timingFor("baseline");
+    const candidateTiming = timingFor(candidate.candidate_id);
+    const timing = timingComparison(baselineTiming, candidateTiming, report.baseline_metrics, candidate.metrics);
+    const row = document.createElement("div");
+    row.className = "delta-row completion-row";
+    row.setAttribute("role", "row");
+    for (const [index, value] of ["全部离场时间（s）", baselineTiming?.label || "读取中…", candidateTiming?.label || "读取中…",
+      timing.delta_s === null ? "—" : `${timing.delta_s > 0 ? "+" : ""}${timing.delta_s.toFixed(2)}`].entries()) {
+      const cell = document.createElement("span");
+      cell.setAttribute("role", "cell");
+      cell.className = index ? "delta-number" : "delta-label";
+      if (index === 3 && timing.delta_s !== null) {
+        cell.classList.add("delta-diff");
+        cell.dataset.trend = timing.delta_s > 0 ? "worse" : timing.delta_s < 0 ? "better" : "same";
+      }
+      cell.textContent = value;
+      row.append(cell);
+    }
+    table.append(row);
+  }
+  footnote.textContent = "指标由 STDDN 轨迹聚合；全部离场时间取最后一条显式退出事件，仅补充展示，不参与当前排名。";
   host.replaceChildren(heading, table, footnote);
 }
 
@@ -637,6 +682,15 @@ function showCandidates(run) {
       }));
       content.append(values);
     }
+    if (candidate.metrics) {
+      const timing = document.createElement("p");
+      timing.className = "candidate-timing";
+      timing.textContent = `全部离场时间：基准 ${timingFor("baseline")?.label || "读取中…"} · 候选 ${timingFor(candidate.candidate_id)?.label || "读取中…"}`;
+      if (timingFor(candidate.candidate_id)) {
+        timing.textContent += `。${timingComparison(timingFor("baseline"), timingFor(candidate.candidate_id), report.baseline_metrics, candidate.metrics).note}`;
+      }
+      content.append(timing);
+    }
     if (candidate.reasons.length) {
       const reasons = document.createElement("p");
       reasons.textContent = candidate.reasons.join(" · ");
@@ -715,6 +769,7 @@ function showRun(run, {loadView = true, quiet = false} = {}) {
   byId("metrics").replaceChildren(...Object.entries(report.baseline_metrics).map(([key, metric]) => metricTile(key, metric)));
   filter.value = "all";
   showCandidates(run);
+  void loadComparisonTiming(run);
   choice.replaceChildren(...run.views.map((view) => new Option(view === "baseline" ? "基准" : view, view)));
   stageEmpty.hidden = true;
   viewer.hidden = false;

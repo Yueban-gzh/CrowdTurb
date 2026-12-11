@@ -12,7 +12,16 @@
       "evidence": [
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
-        "docs/evidence/2026-12-02-restoration.md"
+        "docs/evidence/2026-12-02-restoration.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-editing.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-initial-population.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -23,7 +32,8 @@
       ],
       "status": "in_progress",
       "evidence": [
-        "docs/evidence/2026-11-26-stddn-workbench.md"
+        "docs/evidence/2026-11-26-stddn-workbench.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -36,7 +46,15 @@
       "evidence": [
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-28-b-visualization-verification.md",
-        "docs/evidence/2026-11-26-stddn-workbench.md"
+        "docs/evidence/2026-11-26-stddn-workbench.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-materials.md",
+        "docs/evidence/2026-12-09-D-studio-editing.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md"
       ]
     },
     {
@@ -51,7 +69,14 @@
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
-        "docs/evidence/2026-12-02-restoration.md"
+        "docs/evidence/2026-12-02-restoration.md",
+        "docs/evidence/2026-12-09-D-repeat-experiments.md",
+        "docs/evidence/2026-12-09-D-main-compat.md",
+        "docs/evidence/2026-12-09-D-timing-display.md",
+        "docs/evidence/2026-12-09-D-flow-and-sensitivity.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -65,7 +90,22 @@
         "docs/evidence/2026-11-25-D-analysis-passage.md",
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
         "docs/evidence/2026-11-27-DE-integration.md",
-        "docs/evidence/2026-12-02-restoration.md"
+        "docs/evidence/2026-12-02-restoration.md",
+        "docs/evidence/2026-12-09-D-candidate-integration.md",
+        "docs/evidence/2026-12-09-D-repeat-experiments.md",
+        "docs/evidence/2026-12-09-D-main-compat.md",
+        "docs/evidence/2026-12-09-D-timing-display.md",
+        "docs/evidence/2026-12-09-D-flow-and-sensitivity.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-materials.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-run-flow.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -79,7 +119,19 @@
       "evidence": [
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
-        "docs/evidence/2026-12-02-restoration.md"
+        "docs/evidence/2026-12-02-restoration.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-materials.md",
+        "docs/evidence/2026-12-09-D-studio-editing.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-run-flow.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-initial-population.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -100,8 +152,21 @@
       "verification_ids": [
         "VT-09"
       ],
-      "status": "planned",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/evidence/2026-12-09-D-repeat-experiments.md",
+        "docs/evidence/2026-12-09-D-main-compat.md",
+        "docs/evidence/2026-12-09-D-flow-and-sensitivity.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-run-flow.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-initial-population.md"
+      ]
     },
     {
       "requirement_id": "NFR-02",
@@ -112,7 +177,17 @@
       "status": "in_progress",
       "evidence": [
         "docs/evidence/2026-11-27-DE-integration.md",
-        "docs/evidence/2026-12-02-restoration.md"
+        "docs/evidence/2026-12-02-restoration.md",
+        "docs/evidence/2026-12-09-D-candidate-integration.md",
+        "docs/evidence/2026-12-09-D-main-compat.md",
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-editing.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-initial-population.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
       ]
     },
     {
@@ -122,7 +197,18 @@
         "VT-11"
       ],
       "status": "planned",
-      "evidence": []
+      "evidence": [
+        "docs/evidence/2026-12-09-D-studio-materials.md",
+        "docs/evidence/2026-12-09-D-studio-editing.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-run-flow.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md",
+        "docs/evidence/2026-12-10-D-execution-resources.md"
+      ]
     },
     {
       "requirement_id": "NFR-04",
@@ -131,7 +217,17 @@
         "VT-12"
       ],
       "status": "planned",
-      "evidence": []
+      "evidence": [
+        "docs/evidence/2026-12-09-D-studio-workspace.md",
+        "docs/evidence/2026-12-09-D-studio-materials.md",
+        "docs/evidence/2026-12-10-D-studio-versions.md",
+        "docs/evidence/2026-12-10-D-studio-run-flow.md",
+        "docs/evidence/2026-12-10-D-studio-analysis.md",
+        "docs/evidence/2026-12-10-D-studio-layout-authoring.md",
+        "docs/evidence/2026-12-10-D-studio-unified-editor.md",
+        "docs/evidence/2026-12-10-D-studio-facilities-validation.md",
+        "docs/evidence/2026-12-10-D-studio-problems-rotation.md"
+      ]
     }
   ]
 }

@@ -1,0 +1,3455 @@
+{
+  "format": "crowdturb-d-main-compat-review-1",
+  "base_commit": "9acc8d714019965e907de75585f14a1d905e2408",
+  "studies": {
+    "old_scene_replay": {
+      "local_directory": "D:\\Code\\CrowdTurb\\artifacts\\D-main-replay-20261209-v1",
+      "summary_sha256": "2e5613069f785cf4633ec17f055b5a1c5976ddec09a510cc5d75e5ce62aa8ebd",
+      "summary": {
+        "cases": [
+          {
+            "frozen_initial_state": {
+              "archive": "D:\\Code\\CrowdTurb\\artifacts\\D-experiments-20261209-v1\\p032-stair\\repeat-1.json.gz",
+              "archive_sha256": "5bf12a653cc13fdad68ae271a3f4c0d9d552068d42f409284f5dfc5955e7021d",
+              "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+              "trace_sha256": "420aefd36f3a31936e5bac1b33b97a20c17db5caf88717de226af03af599f94c"
+            },
+            "id": "p032-stair",
+            "parameter": "stair",
+            "people": 32,
+            "repeat_checks": [
+              {
+                "decisions_identical": true,
+                "identities_identical": true,
+                "metrics_within_tolerance": true,
+                "passed": true,
+                "trajectories_byte_identical": true
+              }
+            ],
+            "runs": [
+              {
+                "artifact": "p032-stair/repeat-1.json.gz",
+                "artifact_sha256": "aa72eed743785f1260c279ac3b6ba2d49e35a6b9c199f8e9ab2f5739b79b280a",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 1.3000000000000003
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 32
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -0.3000000000000004,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 0.9999999999999999
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 32
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 4.0
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 10.259610500012059,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 1.3000000000000003,
+                    "exited_people": 32,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.0
+                      },
+                      "id": "S0001",
+                      "metrics": {
+                        "congestion_area_time": 1.1,
+                        "exited_people": 32,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 2,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 0.9999999999999999,
+                        "exited_people": 32,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0001": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "450c02b64dcc5cb08f77bd513deb6f3a1cea747c2eff452b23607589c35de2b8",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "S0002": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "36bcdcf049b02279b5f18766cf8ff3a121e810cc25bdee2c3ed27f94931db6ee",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "94e073f145a2105d92dc45f7bd0cfaaf1c1bf605de4918888ef74037abf1ed90",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0002",
+                  "trace_sha256": {
+                    "S0001": "1fd4f629664f35498ef8ffc76eb919c8895b6f93b65e2743e9804604bec8caad",
+                    "S0002": "f7bf379d6b873e1b46e86f67f651ffd6a2436ba91dcd8a57b94d14a1f9303658",
+                    "baseline": "28068f08eaf4310c070b41732c8423a477d8ddea813f782aee445a4dbe3bd359"
+                  }
+                },
+                "repeat": 1,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 1.6811892999976408,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 1.7097231999941869,
+                    "view": "S0001"
+                  },
+                  {
+                    "elapsed_s": 1.6452449000062188,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0001": 28.16,
+                  "S0002": 29.2,
+                  "baseline": 28.0
+                }
+              },
+              {
+                "artifact": "p032-stair/repeat-2.json.gz",
+                "artifact_sha256": "aa72eed743785f1260c279ac3b6ba2d49e35a6b9c199f8e9ab2f5739b79b280a",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 1.3000000000000003
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 32
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -0.3000000000000004,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 0.9999999999999999
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 32
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 4.0
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 12.46205899999768,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 1.3000000000000003,
+                    "exited_people": 32,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.0
+                      },
+                      "id": "S0001",
+                      "metrics": {
+                        "congestion_area_time": 1.1,
+                        "exited_people": 32,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 2,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 0.9999999999999999,
+                        "exited_people": 32,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0001": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "450c02b64dcc5cb08f77bd513deb6f3a1cea747c2eff452b23607589c35de2b8",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "S0002": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "36bcdcf049b02279b5f18766cf8ff3a121e810cc25bdee2c3ed27f94931db6ee",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "a0184e5cf116e0b36fd92307642a0db59f5450cc5930d471a874d88114291793",
+                      "initial_state_hash": "ad2254ab885d9e559fe9dcc31506a39143a176bbb4e6cdd2fc2c6c0f8ba89d37",
+                      "input_hash": "94e073f145a2105d92dc45f7bd0cfaaf1c1bf605de4918888ef74037abf1ed90",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0002",
+                  "trace_sha256": {
+                    "S0001": "1fd4f629664f35498ef8ffc76eb919c8895b6f93b65e2743e9804604bec8caad",
+                    "S0002": "f7bf379d6b873e1b46e86f67f651ffd6a2436ba91dcd8a57b94d14a1f9303658",
+                    "baseline": "28068f08eaf4310c070b41732c8423a477d8ddea813f782aee445a4dbe3bd359"
+                  }
+                },
+                "repeat": 2,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 2.2836596999986796,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 2.3442038999928627,
+                    "view": "S0001"
+                  },
+                  {
+                    "elapsed_s": 1.8513156000117306,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0001": 28.16,
+                  "S0002": 29.2,
+                  "baseline": 28.0
+                }
+              }
+            ]
+          },
+          {
+            "frozen_initial_state": {
+              "archive": "D:\\Code\\CrowdTurb\\artifacts\\D-experiments-20261209-v1\\p064-stair\\repeat-1.json.gz",
+              "archive_sha256": "2d211a8ae03a8594930918d3b9fdffb6f32357c9197b847f19c3b0db0963f283",
+              "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+              "trace_sha256": "4e533474c93e3c5ff4dfc30c00ecb8d90441d371be131e71f9d11d31f8e709ae"
+            },
+            "id": "p064-stair",
+            "parameter": "stair",
+            "people": 64,
+            "repeat_checks": [
+              {
+                "decisions_identical": true,
+                "identities_identical": true,
+                "metrics_within_tolerance": true,
+                "passed": true,
+                "trajectories_byte_identical": true
+              }
+            ],
+            "runs": [
+              {
+                "artifact": "p064-stair/repeat-1.json.gz",
+                "artifact_sha256": "470bb9a0e6a477394d1088400d8dfbb714c700636cd7d1c0510c7f582c45bdb2",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 4.800000000000001
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 64
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -0.8000000000000007,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 4.0
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 64
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 4.0
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 15.842016599999624,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 4.800000000000001,
+                    "exited_people": 64,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.0
+                      },
+                      "id": "S0001",
+                      "metrics": {
+                        "congestion_area_time": 3.8999999999999995,
+                        "exited_people": 64,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 4.0,
+                        "exited_people": 64,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 2,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0001": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "3b6172f57e379aefbde9d8286b998e01b384ffd9cbe257564725bc60ed4ddbe0",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "S0002": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "03f03b344659756e13b418f548719146ba74d7ae8fec61df65ef2db10b23e35d",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "c5cf6744cd77aa0fbb7839873b42def4589b013f25e201a78363ab8966526992",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0001",
+                  "trace_sha256": {
+                    "S0001": "b4830293ae5957c5335f8c5dd00ebb7b7df071ff9b9e92f27f6dd3eaa87c41c1",
+                    "S0002": "192f523d83d7cab1d01fcc311289c7415cf9c63f8e3d0fdeebe190aee7035c70",
+                    "baseline": "f28e4c51aaf20e7d3ba02493ef0debf14baa1869f814f3d4d4091cb3ef7e227c"
+                  }
+                },
+                "repeat": 1,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 3.4170480000029784,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 3.252375199997914,
+                    "view": "S0001"
+                  },
+                  {
+                    "elapsed_s": 3.3219212999974843,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0001": 29.44,
+                  "S0002": 33.04,
+                  "baseline": 31.2
+                }
+              },
+              {
+                "artifact": "p064-stair/repeat-2.json.gz",
+                "artifact_sha256": "470bb9a0e6a477394d1088400d8dfbb714c700636cd7d1c0510c7f582c45bdb2",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 4.800000000000001
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 64
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -0.8000000000000007,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 4.0
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 64
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 4.0
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 15.79027299999143,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 4.800000000000001,
+                    "exited_people": 64,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.0
+                      },
+                      "id": "S0001",
+                      "metrics": {
+                        "congestion_area_time": 3.8999999999999995,
+                        "exited_people": 64,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 4.0,
+                        "exited_people": 64,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 2,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0001": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "3b6172f57e379aefbde9d8286b998e01b384ffd9cbe257564725bc60ed4ddbe0",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "S0002": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "03f03b344659756e13b418f548719146ba74d7ae8fec61df65ef2db10b23e35d",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "67ac727d71f9c80d840cdef0ee18959e71b88f3a41e433436bd92fcf31f59f7a",
+                      "initial_state_hash": "d2ef94d4e627f2a25b8da2686a68e6b9c8424b7b31c36061a8805a9f67a60291",
+                      "input_hash": "c5cf6744cd77aa0fbb7839873b42def4589b013f25e201a78363ab8966526992",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0001",
+                  "trace_sha256": {
+                    "S0001": "b4830293ae5957c5335f8c5dd00ebb7b7df071ff9b9e92f27f6dd3eaa87c41c1",
+                    "S0002": "192f523d83d7cab1d01fcc311289c7415cf9c63f8e3d0fdeebe190aee7035c70",
+                    "baseline": "f28e4c51aaf20e7d3ba02493ef0debf14baa1869f814f3d4d4091cb3ef7e227c"
+                  }
+                },
+                "repeat": 2,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 3.291113800005405,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 3.2637522000004537,
+                    "view": "S0001"
+                  },
+                  {
+                    "elapsed_s": 3.3775740999990376,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0001": 29.44,
+                  "S0002": 33.04,
+                  "baseline": 31.2
+                }
+              }
+            ]
+          }
+        ],
+        "code_commit": "9acc8d714019965e907de75585f14a1d905e2408",
+        "environment": {
+          "jsonschema": "4.26.0",
+          "numpy": "1.26.4",
+          "onnxruntime": "1.32.0",
+          "platform": "Windows-11-10.0.26300-SP0",
+          "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+          "python": "3.12.4"
+        },
+        "failures": [],
+        "finished_at": "2026-12-09T07:41:56.233413+00:00",
+        "format": "crowdturb-d-local-experiments-1",
+        "model": {
+          "filename": "eth-hotel-joint.onnx",
+          "sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272"
+        },
+        "protocol": {
+          "candidate_execution_budget": 2,
+          "congestion_absolute_tolerance": 1e-09,
+          "count_tolerance": 0,
+          "horizon_s": 60,
+          "initial_state_mode": "archived_exact",
+          "multi_seed_test": false,
+          "note": "Two repeats on this host do not establish general determinism or model validity",
+          "parameters": [
+            "stair"
+          ],
+          "population_allocation": "per-floor largest remainder of template counts",
+          "populations": [
+            32,
+            64
+          ],
+          "repeats": 2,
+          "scene_template": "passage",
+          "seed": 0
+        },
+        "source_patch_sha256": "75d14073f4c4cb8d15f3b9f836320721709bd7ba29e57e572b87aac0ebdb0d3f",
+        "source_sha256": {
+          "apps/api/crowdturb/__init__.py": "9f97df88571a5695c964f3f107c3a00894ac0a5b71aa0d9b9c3eea732a61f82d",
+          "apps/api/crowdturb/__main__.py": "540fd0a5992ca535482a9d44b2e268ce3a39bb47a0576f301214afa5ef4494b9",
+          "apps/api/crowdturb/building_workbench.py": "b9f08c63589750cb73f3fe9ea0aad3ca59ceacb7c5f68b83f48ad3b82334ee40",
+          "apps/api/crowdturb/floorplans.py": "6d11a856998a90860c45c18987b901e993bff6d2f44287735f6c144b517f5b3e",
+          "apps/api/crowdturb/live_layout.py": "10202c879d60ffb0e7cfdeaa3196adba88cdfba844a971cc1ec538c488229494",
+          "apps/api/crowdturb/live_workbench.py": "8dd0d626b15c64ef38204ae8130a1e1c020d2a167a8a2bf825c1500206e7ee61",
+          "apps/api/crowdturb/server.py": "b3857293188c020fb68ba4414282225822b350d8d9faf9efe0d3470b79c35a4a",
+          "apps/api/crowdturb/service.py": "a3520f62aff52883dac768624b516a24f456dcca8339f1fedf45d8b61d8d301f",
+          "apps/api/crowdturb/simulation_input.py": "23b95c31d4e65a84c850946a977cc6ef08baaa3a3a19cc376ea152d3d43c20eb",
+          "apps/api/crowdturb/store.py": "e4831b6a7aed2f8b59a8983b30a62219a44c1b18a3d18c338b3ad2a7bed8c94c",
+          "apps/api/crowdturb/team_assets.py": "9c97faa8eaf889c4fee39d417d96db371e65f43ea8618d2852ce6f38e61c0f34",
+          "apps/api/crowdturb/workbench.py": "05e4c83360d40605e9f05f7d133b8adb88f13a5705487a7390b6e0ce30052cda",
+          "apps/web/scene-config/python/export_rho.py": "5e4d5c72acaafa7e21650a9ac9965cb9464f0884d31a3f7dbbf5ae9ba76c5b7c",
+          "apps/web/scene-config/python/geometry.py": "d47f66c29d8c3e6711ad1836d61df2613f84a3a7a8d7fa734e9d2fd684ba6abc",
+          "apps/web/scene-config/python/layout_eval.py": "93ed5cb6e8b970ee445d0df1d8c0fca0e1b0d81e5852cf57bced6e612b1e44f6",
+          "apps/web/scene-config/python/passages.py": "8fcd4752d55f5e7e3064b1f4d14ba19bf9ed6795985bdecb0f9f605abb4acf0e",
+          "apps/web/scene-config/python/scene_io.py": "ceb8d11d21a2f82982b20416242a0ed954f048849f4e0e6c540015b37ad6fc8f",
+          "apps/web/scene-config/scenes/arena_complex_example.json": "214779d4ed6ed727a7e7a4f030dea2e04ac8e01a24c62259caae06786d4eb13b",
+          "apps/web/scene-config/scenes/candidates_example.json": "61e21991dddbeee425adfef7a5c8851347b6259b0a25232517af881175a4e900",
+          "apps/web/scene-config/scenes/floorplan_draft_example.json": "76cfc92785823575ea81769953bba61cebfd517000f612a659e3f1c8d710b9f5",
+          "apps/web/scene-config/scenes/floorplan_review_demo.json": "b526b6d013387cdfa60341fdc9ca77cc7ea6d2023facf4b4b678fdc24d4ca93e",
+          "apps/web/scene-config/scenes/gym_example.json": "15a6f0ff64387b3142f08101b99cf79900835484c2ab144451c3564f1df592ae",
+          "apps/web/scene-config/scenes/gym_facilities_example.json": "70676bcaaeed02f06884e01926217aae351798f9580891bb82a4734021f98052",
+          "apps/web/scene-config/scenes/mall_demo.json": "bfa2c7188ac6fb303361c8aabb820315a08189471bde1fc5d0938d97d7f077a8",
+          "apps/web/scene-config/scenes/passage_optimization_example.json": "018630fbe9b63bdf81f7fcd0292afd364bb52be2eec8ce72faa57e958fa0cdbb",
+          "contracts/analysis.schema.json": "30d1f71db1b6eeb39ef5595258e663ea4e562e7b6a4ac661bcd3567480614c52",
+          "contracts/building-optimization.schema.json": "162b44d504df2148c694885a31201a61228e0273f8f2507a07726ab66361af70",
+          "contracts/comparison.schema.json": "4a50d60b0c93c3ef7925429320c85c77420522fb8bc1cd7f8011a17ae075ae91",
+          "contracts/derived-field.schema.json": "1c1e6c383ddcd4ff2114e3c6f3f5a059c7a31cacc97c28128b45b89374fe5373",
+          "contracts/trajectory.schema.json": "5ccb867525eef2104158d11942b37da88b0007018999a273dcbd68e1196884b4",
+          "packages/analysis/crowdturb_analysis/__init__.py": "eda0b37303ef5dc85c345888dcfe770741363e609756a0fcda1a8e9a9e6ca88c",
+          "packages/analysis/crowdturb_analysis/__main__.py": "13c510a2c8a4407f2c8b12dae9b4e973a5c9e808fd08002b724b37c55a7b85e0",
+          "packages/analysis/crowdturb_analysis/building.py": "a996d8ac95a1af73e57b25c7b92e7783397cae88d2fb378afe234c6522e4b6bd",
+          "packages/analysis/crowdturb_analysis/candidates.py": "4a56e693c5a8e2b1f75434aa95ff875d963877f457adbc7b6eaf088c5429c0ea",
+          "packages/analysis/crowdturb_analysis/comparison.py": "80510453e4e4f56b5caab9c1703bb096c78d6ee1a47efcddff426a3565713e09",
+          "packages/analysis/crowdturb_analysis/core.py": "7ea8357c950aec00e6a7f8a8cdc665383563715988917ce5473fc6d42864eeb8",
+          "packages/analysis/crowdturb_analysis/demo.py": "2bd8e4d5d0b0612b112282cc0f1cfa8afb12bb50cbfe4894cd10fba31ed390c4",
+          "packages/analysis/crowdturb_analysis/density.py": "79f5122edd36795d47953a1d16d52a83bc0613e578512c4f5ce4e43c4a807af5",
+          "packages/analysis/crowdturb_analysis/sampling.py": "cbbe3de80516829cdaa54207791a1cb7aa5874d21893cc79d0b73b2f3a2cda9c",
+          "packages/solver/live.py": "78a1267f06f481af1b5e9bef6cb7f46b97f05086a28bdee8267dd1a6cc758942",
+          "packages/solver/stddn.py": "4c8f42c069acd05960ac675e699912d9807248d397136a5c43603980939819e9",
+          "packages/solver/trajectory.py": "a165518394e8114e85e281a6cd74f076bfbf89ce4426eb5e32d9f0c63e6cb32d",
+          "tools/run_building_experiments.py": "77cb61ea78a0adaf1a90c3b5781d179c372166e99774dbfef669d00922cff488"
+        },
+        "started_at": "2026-12-09T07:41:01.781678+00:00",
+        "status": "complete"
+      }
+    },
+    "mall": {
+      "local_directory": "D:\\Code\\CrowdTurb\\artifacts\\D-main-mall-20261209-v1",
+      "summary_sha256": "3ebea6c59c2e4e605f03d09a6d470998cb0034554a7dfaf3adb89432f0096a1f",
+      "summary": {
+        "cases": [
+          {
+            "id": "p072-exit",
+            "parameter": "exit",
+            "people": 72,
+            "repeat_checks": [
+              {
+                "decisions_identical": true,
+                "identities_identical": true,
+                "metrics_within_tolerance": true,
+                "passed": true,
+                "trajectories_byte_identical": true
+              }
+            ],
+            "runs": [
+              {
+                "artifact": "p072-exit/repeat-1.json.gz",
+                "artifact_sha256": "ef9bcfba3acb34d7778b8b3ae303e932f4b7ff28a04256ae9e3b288c7c542694",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "D0001",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 5.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": 17.279999999999973,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 665.28
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "reasons": [],
+                        "result_id": "D0001",
+                        "status": "worsened"
+                      },
+                      {
+                        "candidate_id": "D0002",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 7.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      },
+                      {
+                        "candidate_id": "D0003",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 9.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 2.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：exit_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "floor_index": 0,
+                        "target_id": "E1",
+                        "type": "exit_width"
+                      }
+                    },
+                    "recommendation": "baseline",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 26.718520499998704,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 5.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0001",
+                      "metrics": {
+                        "congestion_area_time": 665.28,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": null,
+                      "reasons": [],
+                      "status": "worsened"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 7.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0002",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 9.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 2.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0003",
+                      "metrics": {
+                        "congestion_area_time": 647.712,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    }
+                  ],
+                  "identity": {
+                    "D0001": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "19c1fc7c4f38fddb0e74a26e4bdf821dffdb0150c3750d2c1c9bf9684c05443d",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "D0003": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "b489273ae18a08c49176ea0bfe69a753421f13a5632459d1ee558d50b2021bc0",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "D0003",
+                  "trace_sha256": {
+                    "D0001": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd",
+                    "D0003": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 1,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 4.764408799994271,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 4.990393399988534,
+                    "view": "D0001"
+                  },
+                  {
+                    "elapsed_s": 5.564891600006376,
+                    "view": "D0003"
+                  }
+                ],
+                "completion_s": {
+                  "D0001": 57.28,
+                  "D0003": 55.2,
+                  "baseline": 55.2
+                }
+              },
+              {
+                "artifact": "p072-exit/repeat-2.json.gz",
+                "artifact_sha256": "ef9bcfba3acb34d7778b8b3ae303e932f4b7ff28a04256ae9e3b288c7c542694",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "D0001",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 5.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": 17.279999999999973,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 665.28
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "reasons": [],
+                        "result_id": "D0001",
+                        "status": "worsened"
+                      },
+                      {
+                        "candidate_id": "D0002",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 7.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      },
+                      {
+                        "candidate_id": "D0003",
+                        "changes": [
+                          {
+                            "exit_id": "E1",
+                            "floor_index": 0,
+                            "width": 9.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 2.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：exit_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "floor_index": 0,
+                        "target_id": "E1",
+                        "type": "exit_width"
+                      }
+                    },
+                    "recommendation": "baseline",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 27.942682799999602,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 5.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0001",
+                      "metrics": {
+                        "congestion_area_time": 665.28,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": null,
+                      "reasons": [],
+                      "status": "worsened"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 7.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0002",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "exit_id": "E1",
+                          "floor_index": 0,
+                          "width": 9.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 2.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0003",
+                      "metrics": {
+                        "congestion_area_time": 647.712,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    }
+                  ],
+                  "identity": {
+                    "D0001": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "19c1fc7c4f38fddb0e74a26e4bdf821dffdb0150c3750d2c1c9bf9684c05443d",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "D0003": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "b489273ae18a08c49176ea0bfe69a753421f13a5632459d1ee558d50b2021bc0",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "D0003",
+                  "trace_sha256": {
+                    "D0001": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd",
+                    "D0003": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 2,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 5.254681699996581,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 5.481526000003214,
+                    "view": "D0001"
+                  },
+                  {
+                    "elapsed_s": 5.403228700000909,
+                    "view": "D0003"
+                  }
+                ],
+                "completion_s": {
+                  "D0001": 57.28,
+                  "D0003": 55.2,
+                  "baseline": 55.2
+                }
+              }
+            ]
+          },
+          {
+            "id": "p072-passage",
+            "parameter": "passage",
+            "people": 72,
+            "repeat_checks": [
+              {
+                "decisions_identical": true,
+                "identities_identical": true,
+                "metrics_within_tolerance": true,
+                "passed": true,
+                "trajectories_byte_identical": true
+              }
+            ],
+            "runs": [
+              {
+                "artifact": "p072-passage/repeat-1.json.gz",
+                "artifact_sha256": "0bd16077bbf3d19da11c1e68a21b5083c6f4e0a9954b98a13cbbca03f8e814e5",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "D0001",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 6.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": 0.0,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 648.0
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "reasons": [],
+                        "result_id": "D0001",
+                        "status": "unchanged"
+                      },
+                      {
+                        "candidate_id": "D0002",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 7.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      },
+                      {
+                        "candidate_id": "D0003",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 8.5
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 10.5,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：passage_added_area_m2"
+                        ],
+                        "status": "over_budget"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "floor_index": 1,
+                        "target_id": "P1",
+                        "type": "passage_width"
+                      }
+                    },
+                    "recommendation": "baseline",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 18.87374500000442,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 6.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0001",
+                      "metrics": {
+                        "congestion_area_time": 648.0,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": null,
+                      "reasons": [],
+                      "status": "unchanged"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 7.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0002",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 8.5
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 10.5,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：passage_added_area_m2"
+                      ],
+                      "status": "over_budget"
+                    }
+                  ],
+                  "identity": {
+                    "D0001": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "50648113a5376c9424e75d7a89e8a2d16eba2d71de4424cd1d8bbc8c1822532c",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "baseline",
+                  "trace_sha256": {
+                    "D0001": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 1,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 5.325210900002276,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 5.2084877000015695,
+                    "view": "D0001"
+                  }
+                ],
+                "completion_s": {
+                  "D0001": 55.2,
+                  "baseline": 55.2
+                }
+              },
+              {
+                "artifact": "p072-passage/repeat-2.json.gz",
+                "artifact_sha256": "0bd16077bbf3d19da11c1e68a21b5083c6f4e0a9954b98a13cbbca03f8e814e5",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "D0001",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 6.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": 0.0,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 648.0
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "reasons": [],
+                        "result_id": "D0001",
+                        "status": "unchanged"
+                      },
+                      {
+                        "candidate_id": "D0002",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 7.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      },
+                      {
+                        "candidate_id": "D0003",
+                        "changes": [
+                          {
+                            "floor_index": 1,
+                            "passage_id": "P1",
+                            "width": 8.5
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 10.5,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：passage_added_area_m2"
+                        ],
+                        "status": "over_budget"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "floor_index": 1,
+                        "target_id": "P1",
+                        "type": "passage_width"
+                      }
+                    },
+                    "recommendation": "baseline",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 19.100988500009407,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 6.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0001",
+                      "metrics": {
+                        "congestion_area_time": 648.0,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": null,
+                      "reasons": [],
+                      "status": "unchanged"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 7.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0002",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "floor_index": 1,
+                          "passage_id": "P1",
+                          "width": 8.5
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 10.5,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "D0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：passage_added_area_m2"
+                      ],
+                      "status": "over_budget"
+                    }
+                  ],
+                  "identity": {
+                    "D0001": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "50648113a5376c9424e75d7a89e8a2d16eba2d71de4424cd1d8bbc8c1822532c",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "baseline",
+                  "trace_sha256": {
+                    "D0001": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 2,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 5.128192299991497,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 5.371559899998829,
+                    "view": "D0001"
+                  }
+                ],
+                "completion_s": {
+                  "D0001": 55.2,
+                  "baseline": 55.2
+                }
+              }
+            ]
+          },
+          {
+            "id": "p072-stair",
+            "parameter": "stair",
+            "people": 72,
+            "repeat_checks": [
+              {
+                "decisions_identical": true,
+                "identities_identical": true,
+                "metrics_within_tolerance": true,
+                "passed": true,
+                "trajectories_byte_identical": true
+              }
+            ],
+            "runs": [
+              {
+                "artifact": "p072-stair/repeat-1.json.gz",
+                "artifact_sha256": "95e94013dabfc06c8f49522331f4a26897da47b8c343f4b5e03550fbe4ad1090",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.2000000000000002
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -1.7279999999999518,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 646.272
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 18.638530099997297,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.2000000000000002
+                      },
+                      "id": "S0001",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 646.272,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0002": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "2aadb76f1ad8afe9759214c4579fc3fb15cac57c83deb8b6bf05961307a97149",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0002",
+                  "trace_sha256": {
+                    "S0002": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 1,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 5.258121899998514,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 5.060926400008611,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0002": 56.96,
+                  "baseline": 55.2
+                }
+              },
+              {
+                "artifact": "p072-stair/repeat-2.json.gz",
+                "artifact_sha256": "95e94013dabfc06c8f49522331f4a26897da47b8c343f4b5e03550fbe4ad1090",
+                "budget_recheck": {
+                  "method": "saved_results_only_no_new_simulation",
+                  "report": {
+                    "baseline_metrics": {
+                      "congestion_area_time": {
+                        "definition": "Area above threshold integrated with previous-sample hold",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "m2*s",
+                        "value": 648.0
+                      },
+                      "exited_people": {
+                        "definition": "Unique explicit exit events in the recorded interval",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 72
+                      },
+                      "remaining_at_end": {
+                        "definition": "Active agents at the final recorded time; horizon is explicit",
+                        "source": "stddn",
+                        "status": "normal",
+                        "unit": "person",
+                        "value": 0
+                      }
+                    },
+                    "candidates": [
+                      {
+                        "candidate_id": "S0001",
+                        "changes": [
+                          {
+                            "stair_width_m": 3.2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 1.2000000000000002
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0002",
+                        "changes": [
+                          {
+                            "stair_width_m": 1
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "deltas": {
+                          "congestion_area_time": -1.7279999999999518,
+                          "exited_people": 0,
+                          "remaining_at_end": 0
+                        },
+                        "metrics": {
+                          "congestion_area_time": {
+                            "definition": "Area above threshold integrated with previous-sample hold",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "m2*s",
+                            "value": 646.272
+                          },
+                          "exited_people": {
+                            "definition": "Unique explicit exit events in the recorded interval",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 72
+                          },
+                          "remaining_at_end": {
+                            "definition": "Active agents at the final recorded time; horizon is explicit",
+                            "source": "stddn",
+                            "status": "normal",
+                            "unit": "person",
+                            "value": 0
+                          }
+                        },
+                        "rank": 1,
+                        "reasons": [],
+                        "result_id": "S0002",
+                        "status": "improved"
+                      },
+                      {
+                        "candidate_id": "S0003",
+                        "changes": [
+                          {
+                            "stair_width_m": 4.0
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 2.0
+                        },
+                        "metrics": null,
+                        "reasons": [
+                          "超出修改预算：stair_expansion_m"
+                        ],
+                        "status": "over_budget"
+                      },
+                      {
+                        "candidate_id": "S0004",
+                        "changes": [
+                          {
+                            "stair_width_m": 2
+                          }
+                        ],
+                        "costs": {
+                          "exit_expansion_m": 0.0,
+                          "facility_move_m": 0.0,
+                          "facility_rotation_deg": 0.0,
+                          "passage_added_area_m2": 0.0,
+                          "stair_expansion_m": 0.0
+                        },
+                        "metrics": null,
+                        "reasons": [],
+                        "status": "duplicate"
+                      }
+                    ],
+                    "density_estimator": {
+                      "bandwidth_m": null,
+                      "boundary": "whole_walkable_cell",
+                      "method": "cell",
+                      "support_sigma": null,
+                      "version": "1"
+                    },
+                    "format": "crowdturb-building-comparison-1",
+                    "policy": {
+                      "limits": {
+                        "exit_expansion_m": 0,
+                        "facility_move_m": 0,
+                        "facility_rotation_deg": 0,
+                        "passage_added_area_m2": 0,
+                        "stair_expansion_m": 0
+                      },
+                      "max_runs": 2,
+                      "parameter": {
+                        "type": "stair_width"
+                      }
+                    },
+                    "recommendation": "S0002",
+                    "recommendation_scope": "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。",
+                    "threshold": {
+                      "basis": "楼层和楼梯的格子密度，阈值取自一楼场景参数",
+                      "comparison": ">",
+                      "unit": "person/m2",
+                      "value": 1.5
+                    },
+                    "time_range_s": [
+                      0.0,
+                      60.0
+                    ]
+                  },
+                  "retained_metrics_identical": true
+                },
+                "elapsed_s": 24.9511319000012,
+                "observation": {
+                  "baseline_metrics": {
+                    "congestion_area_time": 648.0,
+                    "exited_people": 72,
+                    "remaining_at_end": 0
+                  },
+                  "candidates": [
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 3.2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 1.2000000000000002
+                      },
+                      "id": "S0001",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 1
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0002",
+                      "metrics": {
+                        "congestion_area_time": 646.272,
+                        "exited_people": 72,
+                        "remaining_at_end": 0
+                      },
+                      "rank": 1,
+                      "reasons": [],
+                      "status": "improved"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 4.0
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 2.0
+                      },
+                      "id": "S0003",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [
+                        "超出修改预算：stair_expansion_m"
+                      ],
+                      "status": "over_budget"
+                    },
+                    {
+                      "changes": [
+                        {
+                          "stair_width_m": 2
+                        }
+                      ],
+                      "costs": {
+                        "exit_expansion_m": 0.0,
+                        "facility_move_m": 0.0,
+                        "facility_rotation_deg": 0.0,
+                        "passage_added_area_m2": 0.0,
+                        "stair_expansion_m": 0.0
+                      },
+                      "id": "S0004",
+                      "metrics": null,
+                      "rank": null,
+                      "reasons": [],
+                      "status": "duplicate"
+                    }
+                  ],
+                  "identity": {
+                    "S0002": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "2aadb76f1ad8afe9759214c4579fc3fb15cac57c83deb8b6bf05961307a97149",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    },
+                    "baseline": {
+                      "behavior_hash": "3e486de2ec4fc81f1c3a8981e20fbdc858a2bb75ae744faf1eef7c9634594843",
+                      "initial_state_hash": "0e9e7bfffc998958753128b7bd9acb5e56c52a6d0a3e3f418d8a3583b333917c",
+                      "input_hash": "ee08b220e1075038347b25c5e9c950fa0d846215a90cddfa3bc669309f557343",
+                      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+                      "simulation_settings": {
+                        "collision_version": "local-separation-2",
+                        "dt_s": 0.08,
+                        "integrator": "stddn-euler-1",
+                        "planner_version": "grid-four-neighbor-2-lane",
+                        "seed": 0
+                      }
+                    }
+                  },
+                  "recommendation": "S0002",
+                  "trace_sha256": {
+                    "S0002": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53",
+                    "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+                  }
+                },
+                "repeat": 2,
+                "solver_calls": [
+                  {
+                    "elapsed_s": 5.249623299998348,
+                    "view": "baseline"
+                  },
+                  {
+                    "elapsed_s": 8.270471900003031,
+                    "view": "S0002"
+                  }
+                ],
+                "completion_s": {
+                  "S0002": 56.96,
+                  "baseline": 55.2
+                }
+              }
+            ]
+          }
+        ],
+        "code_commit": "9acc8d714019965e907de75585f14a1d905e2408",
+        "environment": {
+          "jsonschema": "4.26.0",
+          "numpy": "1.26.4",
+          "onnxruntime": "1.32.0",
+          "platform": "Windows-11-10.0.26300-SP0",
+          "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+          "python": "3.12.4"
+        },
+        "failures": [],
+        "finished_at": "2026-12-09T07:44:16.332714+00:00",
+        "format": "crowdturb-d-local-experiments-1",
+        "model": {
+          "filename": "eth-hotel-joint.onnx",
+          "sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272"
+        },
+        "protocol": {
+          "candidate_execution_budget": 2,
+          "congestion_absolute_tolerance": 1e-09,
+          "count_tolerance": 0,
+          "horizon_s": 60,
+          "initial_state_mode": "current_sampler",
+          "multi_seed_test": false,
+          "note": "Two repeats on this host do not establish general determinism or model validity",
+          "parameters": [
+            "exit",
+            "passage",
+            "stair"
+          ],
+          "population_allocation": "per-floor largest remainder of template counts",
+          "populations": [
+            72
+          ],
+          "repeats": 2,
+          "scene_template": "mall",
+          "seed": 0
+        },
+        "source_patch_sha256": "75d14073f4c4cb8d15f3b9f836320721709bd7ba29e57e572b87aac0ebdb0d3f",
+        "source_sha256": {
+          "apps/api/crowdturb/__init__.py": "9f97df88571a5695c964f3f107c3a00894ac0a5b71aa0d9b9c3eea732a61f82d",
+          "apps/api/crowdturb/__main__.py": "540fd0a5992ca535482a9d44b2e268ce3a39bb47a0576f301214afa5ef4494b9",
+          "apps/api/crowdturb/building_workbench.py": "b9f08c63589750cb73f3fe9ea0aad3ca59ceacb7c5f68b83f48ad3b82334ee40",
+          "apps/api/crowdturb/floorplans.py": "6d11a856998a90860c45c18987b901e993bff6d2f44287735f6c144b517f5b3e",
+          "apps/api/crowdturb/live_layout.py": "10202c879d60ffb0e7cfdeaa3196adba88cdfba844a971cc1ec538c488229494",
+          "apps/api/crowdturb/live_workbench.py": "8dd0d626b15c64ef38204ae8130a1e1c020d2a167a8a2bf825c1500206e7ee61",
+          "apps/api/crowdturb/server.py": "b3857293188c020fb68ba4414282225822b350d8d9faf9efe0d3470b79c35a4a",
+          "apps/api/crowdturb/service.py": "a3520f62aff52883dac768624b516a24f456dcca8339f1fedf45d8b61d8d301f",
+          "apps/api/crowdturb/simulation_input.py": "23b95c31d4e65a84c850946a977cc6ef08baaa3a3a19cc376ea152d3d43c20eb",
+          "apps/api/crowdturb/store.py": "e4831b6a7aed2f8b59a8983b30a62219a44c1b18a3d18c338b3ad2a7bed8c94c",
+          "apps/api/crowdturb/team_assets.py": "9c97faa8eaf889c4fee39d417d96db371e65f43ea8618d2852ce6f38e61c0f34",
+          "apps/api/crowdturb/workbench.py": "05e4c83360d40605e9f05f7d133b8adb88f13a5705487a7390b6e0ce30052cda",
+          "apps/web/scene-config/python/export_rho.py": "5e4d5c72acaafa7e21650a9ac9965cb9464f0884d31a3f7dbbf5ae9ba76c5b7c",
+          "apps/web/scene-config/python/geometry.py": "d47f66c29d8c3e6711ad1836d61df2613f84a3a7a8d7fa734e9d2fd684ba6abc",
+          "apps/web/scene-config/python/layout_eval.py": "93ed5cb6e8b970ee445d0df1d8c0fca0e1b0d81e5852cf57bced6e612b1e44f6",
+          "apps/web/scene-config/python/passages.py": "8fcd4752d55f5e7e3064b1f4d14ba19bf9ed6795985bdecb0f9f605abb4acf0e",
+          "apps/web/scene-config/python/scene_io.py": "ceb8d11d21a2f82982b20416242a0ed954f048849f4e0e6c540015b37ad6fc8f",
+          "apps/web/scene-config/scenes/arena_complex_example.json": "214779d4ed6ed727a7e7a4f030dea2e04ac8e01a24c62259caae06786d4eb13b",
+          "apps/web/scene-config/scenes/candidates_example.json": "61e21991dddbeee425adfef7a5c8851347b6259b0a25232517af881175a4e900",
+          "apps/web/scene-config/scenes/floorplan_draft_example.json": "76cfc92785823575ea81769953bba61cebfd517000f612a659e3f1c8d710b9f5",
+          "apps/web/scene-config/scenes/floorplan_review_demo.json": "b526b6d013387cdfa60341fdc9ca77cc7ea6d2023facf4b4b678fdc24d4ca93e",
+          "apps/web/scene-config/scenes/gym_example.json": "15a6f0ff64387b3142f08101b99cf79900835484c2ab144451c3564f1df592ae",
+          "apps/web/scene-config/scenes/gym_facilities_example.json": "70676bcaaeed02f06884e01926217aae351798f9580891bb82a4734021f98052",
+          "apps/web/scene-config/scenes/mall_demo.json": "bfa2c7188ac6fb303361c8aabb820315a08189471bde1fc5d0938d97d7f077a8",
+          "apps/web/scene-config/scenes/passage_optimization_example.json": "018630fbe9b63bdf81f7fcd0292afd364bb52be2eec8ce72faa57e958fa0cdbb",
+          "contracts/analysis.schema.json": "30d1f71db1b6eeb39ef5595258e663ea4e562e7b6a4ac661bcd3567480614c52",
+          "contracts/building-optimization.schema.json": "162b44d504df2148c694885a31201a61228e0273f8f2507a07726ab66361af70",
+          "contracts/comparison.schema.json": "4a50d60b0c93c3ef7925429320c85c77420522fb8bc1cd7f8011a17ae075ae91",
+          "contracts/derived-field.schema.json": "1c1e6c383ddcd4ff2114e3c6f3f5a059c7a31cacc97c28128b45b89374fe5373",
+          "contracts/trajectory.schema.json": "5ccb867525eef2104158d11942b37da88b0007018999a273dcbd68e1196884b4",
+          "packages/analysis/crowdturb_analysis/__init__.py": "eda0b37303ef5dc85c345888dcfe770741363e609756a0fcda1a8e9a9e6ca88c",
+          "packages/analysis/crowdturb_analysis/__main__.py": "13c510a2c8a4407f2c8b12dae9b4e973a5c9e808fd08002b724b37c55a7b85e0",
+          "packages/analysis/crowdturb_analysis/building.py": "a996d8ac95a1af73e57b25c7b92e7783397cae88d2fb378afe234c6522e4b6bd",
+          "packages/analysis/crowdturb_analysis/candidates.py": "4a56e693c5a8e2b1f75434aa95ff875d963877f457adbc7b6eaf088c5429c0ea",
+          "packages/analysis/crowdturb_analysis/comparison.py": "80510453e4e4f56b5caab9c1703bb096c78d6ee1a47efcddff426a3565713e09",
+          "packages/analysis/crowdturb_analysis/core.py": "7ea8357c950aec00e6a7f8a8cdc665383563715988917ce5473fc6d42864eeb8",
+          "packages/analysis/crowdturb_analysis/demo.py": "2bd8e4d5d0b0612b112282cc0f1cfa8afb12bb50cbfe4894cd10fba31ed390c4",
+          "packages/analysis/crowdturb_analysis/density.py": "79f5122edd36795d47953a1d16d52a83bc0613e578512c4f5ce4e43c4a807af5",
+          "packages/analysis/crowdturb_analysis/sampling.py": "cbbe3de80516829cdaa54207791a1cb7aa5874d21893cc79d0b73b2f3a2cda9c",
+          "packages/solver/live.py": "78a1267f06f481af1b5e9bef6cb7f46b97f05086a28bdee8267dd1a6cc758942",
+          "packages/solver/stddn.py": "4c8f42c069acd05960ac675e699912d9807248d397136a5c43603980939819e9",
+          "packages/solver/trajectory.py": "a165518394e8114e85e281a6cd74f076bfbf89ce4426eb5e32d9f0c63e6cb32d",
+          "tools/run_building_experiments.py": "77cb61ea78a0adaf1a90c3b5781d179c372166e99774dbfef669d00922cff488"
+        },
+        "started_at": "2026-12-09T07:41:59.999456+00:00",
+        "status": "complete"
+      }
+    }
+  },
+  "hotspot_equivalence": {
+    "reference_commit": "ba74ee1",
+    "trajectories": 36,
+    "hotspot_intervals": 787,
+    "duration_absolute_tolerance_s": 1e-09,
+    "maximum_duration_error_s": 7.105427357601002e-15,
+    "other_fields_exact": true
+  }
+}

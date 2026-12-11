@@ -27,7 +27,7 @@ def prepare_live_layout(raw, load_layout):
 
     if raw.get("version") != BUILDING_VERSION:
         raise ValueError("实时仿真只支持双层场景。")
-    floors, rasters, layout, _ = prepare_building_layout(raw, load_layout)
+    floors, rasters, layout, _ = prepare_building_layout(raw, load_layout, crowd_policy="fixed")
     lower = rasters[0]
     resolution = float(lower["res"])
     speed = float(floors[0]["params"]["walk_speed"])

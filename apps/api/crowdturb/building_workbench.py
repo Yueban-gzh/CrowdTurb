@@ -90,7 +90,7 @@ def _layout(floors, stair, widths):
     }
 
 
-def _validate_building_routes(floors, rasters, layout):
+def _validate_building_routes(floors, rasters, layout, *, crowd_policy="redistribute"):
     from scene_io import _reachable, validate
 
     lower, upper = rasters
@@ -104,14 +104,25 @@ def _validate_building_routes(floors, rasters, layout):
     upper_validation = {**upper, "exit_cells": {"楼梯": stair_cells}, "exit_blocked_by_facility": {}}
     problems = []
     for label, floor, raster in (("一楼", floors[0], lower), ("二楼", floors[1], upper_validation)):
-        results = validate(floor, raster)
+        validation_floor = floor
+        if label == "二楼":
+            # Upper-floor destinations are the stair cells, not the boundary
+            # exits retained in A's floor template. Do not apply their opening
+            # clearance rules to this floor. load_layout already checks the
+            # original declarations; exclude only unused exit bindings from
+            # this validation view, without changing the saved/solver scene.
+            validation_floor = {**floor, "exits": [], "variable_parameters": [
+                item for item in floor.get("variable_parameters", [])
+                if not item["type"].startswith("exit_")
+            ]}
+        results = validate(validation_floor, raster, crowd_policy=crowd_policy)
         errors = [
             item["msg"].replace("出口", "楼梯") if label == "二楼" and "人群区" in item["msg"] else item["msg"]
             for item in results if item["level"] == "error"
         ]
         if errors:
             raise ValueError(f"{label}场景校验失败：" + "；".join(errors))
-        problems.extend(results)
+        problems.extend({**item, "msg": f"{label}检查提示：{item['msg']}"} if item["level"] == "warning" else item for item in results)
     lower_exits = [cell for cells in lower["exit_cells"].values() for cell in cells]
     reachable = _reachable(lower["walkable"], lower_exits)
     lower_row = math.floor(stair["lower_y_m"] / dx)
@@ -120,14 +131,14 @@ def _validate_building_routes(floors, rasters, layout):
     return problems
 
 
-def prepare_building_layout(scene, load_layout):
+def prepare_building_layout(scene, load_layout, *, crowd_policy="redistribute"):
     floors = scene.get("floors")
     if not isinstance(floors, list) or len(floors) != 2:
         raise ValueError("双层场景需要一楼和二楼两个布局。")
     normalized, rasters = zip(*(load_layout(floor) for floor in floors))
     widths = {item["id"]: item["width"] for item in normalized[0]["exits"]}
     layout = _layout(rasters, scene.get("stair"), widths)
-    problems = _validate_building_routes(normalized, rasters, layout)
+    problems = _validate_building_routes(normalized, rasters, layout, crowd_policy=crowd_policy)
     return normalized, rasters, layout, problems
 
 
@@ -150,39 +161,86 @@ def prepare_building(scene, load_layout):
     return normalized, rasters, layout, problems
 
 
+def check_building_agents(agents, scene, rasters, layout):
+    from packages.solver.population import agent_radius, validate_initial_agents
+    from packages.solver.trajectory import Navigation
+    cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
+    nav = Navigation(layout["walkable"], layout["grid"], cells, layout["connections"])
+    validate_initial_agents(agents, layout["walkable"], layout["grid"], support=layout["density"], reachable=nav.next_cell)
+    radius = agent_radius(layout["grid"]["dx"], layout["grid"]["dy"])
+    for index, raster in enumerate(rasters):
+        offset = layout["building"]["floors"][index]["row"] * layout["grid"]["dy"]
+        guard = raster.get("point_permitted")
+        for agent in agents:
+            if agent["agent_id"].startswith(f"F{index + 1}-") and guard and not guard([agent["position_m"][0], agent["position_m"][1] - offset], radius):
+                raise ValueError(f"候选覆盖初始人员 {agent['agent_id']} 或其所需空间；比较时不会重新分布人员，请移动设施或建立独立设计。")
+
+
+def building_initial_agents(scene, rasters, layout):
+    from packages.solver.resources import check_population_workspace
+    check_population_workspace(sum(z["count"] for f in scene["floors"] for z in f["crowd"]["zones"]))
+    agents = []
+    for index, (floor, raster) in enumerate(zip(scene["floors"], rasters)):
+        offset = layout["building"]["floors"][index]["row"] * layout["grid"]["dy"]
+        try:
+            local = initial_agents(raster, sum(z["count"] for z in floor["crowd"]["zones"]), id_prefix=f"F{index + 1}")
+        except ValueError as exc:
+            raise ValueError(f"{'一楼' if index == 0 else '二楼'}{exc}") from exc
+        for agent in local:
+            agent["position_m"][1] += offset
+            agents.append(agent)
+    check_building_agents(agents, scene, rasters, layout)
+    return agents
+
+
+def preview_initial_population(scene, load_layout):
+    from packages.solver.population import PLACEMENT_VERSION, agent_radius
+    normalized, rasters, layout, problems = prepare_building(scene, load_layout)
+    agents = building_initial_agents(normalized, rasters, layout)
+    floors = []
+    for index, raster in enumerate(rasters):
+        offset = layout["building"]["floors"][index]["row"] * layout["grid"]["dy"]
+        local = [{**agent, "position_m": [agent["position_m"][0], agent["position_m"][1] - offset]} for agent in agents if agent["agent_id"].startswith(f"F{index + 1}-")]
+        area = float(((raster["rho0"] > 0) & raster["walkable"]).sum()) * raster["res"] ** 2
+        floors.append({"floor_index": index, "agents": local, "usable_area_m2": area})
+    return {"scene": normalized, "problems": problems, "initial_population": {
+        "format": "crowdturb-initial-population-1", "placement_version": PLACEMENT_VERSION,
+        "model_spacing_m": agent_radius(layout["grid"]["dx"], layout["grid"]["dy"]) * 2,
+        "count": len(agents), "floors": floors}}
+
+
 def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None):
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
 
     scene, rasters, baseline, problems = prepare_building(scene, load_layout)
     options = optimization_settings(scene, optimization)
-    agents = []
-    for index, (floor, raster) in enumerate(zip(scene["floors"], rasters)):
-        offset = baseline["building"]["floors"][index]["row"] * baseline["grid"]["dy"]
-        for agent in initial_agents(raster, sum(z["count"] for z in floor["crowd"]["zones"]), id_prefix=f"F{index + 1}"):
-            agent["position_m"][1] += offset
-            agents.append(agent)
+    agents = building_initial_agents(scene, rasters, baseline)
     params = scene["floors"][0]["params"]
     if not all(math.isfinite(params[key]) and params[key] > 0 for key in ("T", "walk_speed")):
         raise ValueError("评估时长和步行速度必须为正的有限数值。")
+    from packages.solver.resources import check_analysis_workspace, check_output_budget
+    from packages.solver.trajectory import DT, OBSERVE_EVERY
+    if not math.isfinite(params["T"] / DT):
+        raise ValueError("观察时长过大，无法表示计算步数。")
+    expected_frames = 1 + math.ceil(math.ceil(round(params["T"] / DT, 10)) / OBSERVE_EVERY)
+    check_analysis_workspace(baseline["grid"]["nx"] * baseline["grid"]["ny"], expected_frames)
+    check_output_budget(0, expected_frames)
     threshold = params.get("jam_density", 1.5)
     basis = "楼层和楼梯的格子密度，阈值取自一楼场景参数"
 
     def identity(layout, floor_rasters):
+        from packages.solver.population import PLACEMENT_VERSION
         mask_hash = _hash(layout["walkable"])
         stair = layout["building"]["stair"]
-        digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
+        digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash, "initial_placement": PLACEMENT_VERSION,
                        "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}})
         return mask_hash, digest
 
     def artifacts(raw, floor_rasters, layout, result_id):
+        check_building_agents(agents, raw, floor_rasters, layout)
         mask_hash, input_hash = identity(layout, floor_rasters)
         grid = layout["grid"]
-        for agent in agents:
-            x, y = agent["position_m"]
-            ix, iy = math.floor(x / grid["dx"]), math.floor(y / grid["dy"])
-            if not layout["walkable"][iy][ix] or layout["density"][iy][ix] <= 0:
-                raise ValueError("候选覆盖初始人员或改变了其初始支撑区域。")
         revision = raw["meta"]["revision"]
         cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
         trajectory = simulate(SimulationInput(
@@ -191,7 +249,12 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             initial_agents=deepcopy(agents), seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
             connections=layout["connections"],
         ))
-        _, analysis = analyze(trajectory, threshold, basis)
+        from packages.solver.resources import check_analysis_workspace, check_output_budget
+        check_analysis_workspace(grid["nx"] * grid["ny"], len(trajectory["frames"]))
+        retained = [view["trajectory"] for view in views.values()] + [trajectory]
+        check_output_budget(sum(len(frame["agents"]) for trace in retained for frame in trace["frames"]),
+                            sum(len(trace["frames"]) for trace in retained))
+        _, analysis = analyze(trajectory, threshold, basis, include_field=False)
         bundle = {"schema_version": "1.0.0", "scene_id": trajectory["scene_id"], "scene_revision": revision,
                   "grid": grid, "walkable": layout["walkable"], "initial_density": layout["density"],
                   "exits": layout["exits"], "building": layout["building"],
@@ -237,8 +300,10 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             plan.update(status="over_budget", reasons=["超出修改预算：" + ", ".join(exceeded)])
             report("candidates")
             continue
+        started = False
         try:
             raw, candidate_rasters, candidate_layout, _ = prepare_building(plan["scene"], load_layout)
+            check_building_agents(agents, raw, candidate_rasters, candidate_layout)
             digest = identity(candidate_layout, candidate_rasters)[1]
             if digest in seen:
                 plan.update(status="duplicate", reasons=["与基准或已有候选使用相同计算输入。"])
@@ -248,11 +313,12 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
                 plan["reasons"] = ["达到候选实际运行次数，尚未评价。"]
                 continue
             attempts += 1
+            started = True
             report("candidates", plan["candidate_id"])
             views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
             editable_scenes[plan["candidate_id"]] = raw
         except (RuntimeError, ValueError, ValidationError) as error:
-            plan.update(status="failed", reasons=[str(error)])
+            plan.update(status="failed" if started else "invalid", reasons=[str(error)])
         finally:
             report("candidates")
     report("comparing")

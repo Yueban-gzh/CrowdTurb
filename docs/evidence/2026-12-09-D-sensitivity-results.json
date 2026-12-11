@@ -1,0 +1,4546 @@
+{
+  "archive_summary_sha256": "3ebea6c59c2e4e605f03d09a6d470998cb0034554a7dfaf3adb89432f0096a1f",
+  "cases": [
+    {
+      "archive": "D:\\Code\\CrowdTurb\\artifacts\\D-main-mall-20261209-v1\\p072-exit\\repeat-1.json.gz",
+      "archive_sha256": "9fa9b755298abbe6dfadfd6e50a8bafb73158364ee54e502c25bb9bee055c05b",
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "changes": [
+            {
+              "exit_id": "E1",
+              "floor_index": 0,
+              "width": 5.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0,
+            "stair_expansion_m": 0.0
+          },
+          "deltas": {
+            "congestion_area_time": 17.279999999999973,
+            "exited_people": 0,
+            "remaining_at_end": 0
+          },
+          "metrics": {
+            "congestion_area_time": {
+              "definition": "Area above threshold integrated with previous-sample hold",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "m2*s",
+              "value": 665.28
+            },
+            "exited_people": {
+              "definition": "Unique explicit exit events in the recorded interval",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 72
+            },
+            "remaining_at_end": {
+              "definition": "Active agents at the final recorded time; horizon is explicit",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 0
+            }
+          },
+          "reasons": [],
+          "result_id": "D0001",
+          "status": "worsened"
+        },
+        {
+          "candidate_id": "D0002",
+          "changes": [
+            {
+              "exit_id": "E1",
+              "floor_index": 0,
+              "width": 7.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0,
+            "stair_expansion_m": 0.0
+          },
+          "metrics": null,
+          "reasons": [],
+          "status": "duplicate"
+        },
+        {
+          "candidate_id": "D0003",
+          "changes": [
+            {
+              "exit_id": "E1",
+              "floor_index": 0,
+              "width": 9.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 2.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0,
+            "stair_expansion_m": 0.0
+          },
+          "deltas": {
+            "congestion_area_time": -0.2880000000000109,
+            "exited_people": 0,
+            "remaining_at_end": 0
+          },
+          "metrics": {
+            "congestion_area_time": {
+              "definition": "Area above threshold integrated with previous-sample hold",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "m2*s",
+              "value": 647.712
+            },
+            "exited_people": {
+              "definition": "Unique explicit exit events in the recorded interval",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 72
+            },
+            "remaining_at_end": {
+              "definition": "Active agents at the final recorded time; horizon is explicit",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 0
+            }
+          },
+          "rank": 1,
+          "reasons": [],
+          "result_id": "D0003",
+          "status": "improved"
+        }
+      ],
+      "id": "p072-exit",
+      "original_recommendation": "D0003",
+      "parameter": "exit",
+      "views": {
+        "D0001": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd",
+        "D0003": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186",
+        "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+      }
+    },
+    {
+      "archive": "D:\\Code\\CrowdTurb\\artifacts\\D-main-mall-20261209-v1\\p072-passage\\repeat-1.json.gz",
+      "archive_sha256": "5bf9953fffd65b405c67f1dc1ddf07737c4837ca6fb29eb7e99c25b461d41c88",
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "changes": [
+            {
+              "floor_index": 1,
+              "passage_id": "P1",
+              "width": 6.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 0.0
+          },
+          "deltas": {
+            "congestion_area_time": 0.0,
+            "exited_people": 0,
+            "remaining_at_end": 0
+          },
+          "metrics": {
+            "congestion_area_time": {
+              "definition": "Area above threshold integrated with previous-sample hold",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "m2*s",
+              "value": 648.0
+            },
+            "exited_people": {
+              "definition": "Unique explicit exit events in the recorded interval",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 72
+            },
+            "remaining_at_end": {
+              "definition": "Active agents at the final recorded time; horizon is explicit",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 0
+            }
+          },
+          "reasons": [],
+          "result_id": "D0001",
+          "status": "unchanged"
+        },
+        {
+          "candidate_id": "D0002",
+          "changes": [
+            {
+              "floor_index": 1,
+              "passage_id": "P1",
+              "width": 7.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 0.0
+          },
+          "metrics": null,
+          "reasons": [],
+          "status": "duplicate"
+        },
+        {
+          "candidate_id": "D0003",
+          "changes": [
+            {
+              "floor_index": 1,
+              "passage_id": "P1",
+              "width": 8.5
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 10.5,
+            "stair_expansion_m": 0.0
+          },
+          "metrics": null,
+          "reasons": [
+            "超出修改预算：passage_added_area_m2"
+          ],
+          "status": "over_budget"
+        }
+      ],
+      "id": "p072-passage",
+      "original_recommendation": "baseline",
+      "parameter": "passage",
+      "views": {
+        "D0001": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2",
+        "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+      }
+    },
+    {
+      "archive": "D:\\Code\\CrowdTurb\\artifacts\\D-main-mall-20261209-v1\\p072-stair\\repeat-1.json.gz",
+      "archive_sha256": "be94d37f3a810f2697fc767966989c073f81c615facca15e7aa02797a8d18376",
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "changes": [
+            {
+              "stair_width_m": 3.2
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 1.2000000000000002
+          },
+          "metrics": null,
+          "reasons": [
+            "超出修改预算：stair_expansion_m"
+          ],
+          "status": "over_budget"
+        },
+        {
+          "candidate_id": "S0002",
+          "changes": [
+            {
+              "stair_width_m": 1
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 0.0
+          },
+          "deltas": {
+            "congestion_area_time": -1.7279999999999518,
+            "exited_people": 0,
+            "remaining_at_end": 0
+          },
+          "metrics": {
+            "congestion_area_time": {
+              "definition": "Area above threshold integrated with previous-sample hold",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "m2*s",
+              "value": 646.272
+            },
+            "exited_people": {
+              "definition": "Unique explicit exit events in the recorded interval",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 72
+            },
+            "remaining_at_end": {
+              "definition": "Active agents at the final recorded time; horizon is explicit",
+              "source": "stddn",
+              "status": "normal",
+              "unit": "person",
+              "value": 0
+            }
+          },
+          "rank": 1,
+          "reasons": [],
+          "result_id": "S0002",
+          "status": "improved"
+        },
+        {
+          "candidate_id": "S0003",
+          "changes": [
+            {
+              "stair_width_m": 4.0
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 2.0
+          },
+          "metrics": null,
+          "reasons": [
+            "超出修改预算：stair_expansion_m"
+          ],
+          "status": "over_budget"
+        },
+        {
+          "candidate_id": "S0004",
+          "changes": [
+            {
+              "stair_width_m": 2
+            }
+          ],
+          "costs": {
+            "exit_expansion_m": 0.0,
+            "facility_move_m": 0.0,
+            "facility_rotation_deg": 0.0,
+            "passage_added_area_m2": 0.0,
+            "stair_expansion_m": 0.0
+          },
+          "metrics": null,
+          "reasons": [],
+          "status": "duplicate"
+        }
+      ],
+      "id": "p072-stair",
+      "original_recommendation": "S0002",
+      "parameter": "stair",
+      "views": {
+        "S0002": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53",
+        "baseline": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 665.28,
+          "delta": 17.279999999999973,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 647.712,
+          "delta": -0.2880000000000109,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "D0003",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 665.28,
+          "delta": 17.279999999999973,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 647.712,
+          "delta": -0.2880000000000109,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "D0003",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 3.7440000000000033,
+          "delta": 1.152000000000006,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 2.4479999999999977,
+          "delta": -0.14399999999999968,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "D0003",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 3.7440000000000033,
+          "delta": 1.152000000000006,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 2.4479999999999977,
+          "delta": -0.14399999999999968,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "D0003",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 3.7440000000000033,
+          "delta": 1.152000000000006,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 2.4479999999999977,
+          "delta": -0.14399999999999968,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "D0003",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 2.3040000000000003,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 2.7360000000000007,
+          "delta": 0.4320000000000004,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 2.3040000000000003,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        }
+      ],
+      "case_id": "p072-exit",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 648.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 648.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 2.5919999999999974,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 2.5919999999999974,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 2.5919999999999974,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 2.3040000000000003,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 2.3040000000000003,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "D0001",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "D0002",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "D0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-passage",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 646.272,
+          "delta": -1.7279999999999518,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": true
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "S0002",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 648.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 646.272,
+          "delta": -1.7279999999999518,
+          "rank": 1,
+          "status": "improved",
+          "timing_tradeoff": true
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "S0002",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 3.600000000000001,
+          "delta": 1.0080000000000036,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 3.600000000000001,
+          "delta": 1.0080000000000036,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 2.5919999999999974,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 3.600000000000001,
+          "delta": 1.0080000000000036,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "cell",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 2.3040000000000003,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 46.512,
+          "delta": 44.208,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.8640000000000008,
+          "delta": 0.8640000000000008,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-0.6",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 22.464,
+          "delta": 22.464,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.2",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 18.144000000000005,
+          "delta": 18.144000000000005,
+          "rank": null,
+          "status": "worsened",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 1.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 2.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 3.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 4.0
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 5.5
+    },
+    {
+      "baseline_congestion_area_time": 0.0,
+      "candidates": [
+        {
+          "candidate_id": "S0001",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0002",
+          "congestion_area_time": 0.0,
+          "delta": 0.0,
+          "rank": null,
+          "status": "unchanged",
+          "timing_tradeoff": false
+        },
+        {
+          "candidate_id": "S0003",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "over_budget",
+          "timing_tradeoff": null
+        },
+        {
+          "candidate_id": "S0004",
+          "congestion_area_time": null,
+          "delta": null,
+          "rank": null,
+          "status": "duplicate",
+          "timing_tradeoff": null
+        }
+      ],
+      "case_id": "p072-stair",
+      "config": "gaussian-1.8",
+      "existing_rule_recommendation": "baseline",
+      "threshold": 6.0
+    }
+  ],
+  "environment": {
+    "numpy": "1.26.4",
+    "python": "3.12.4"
+  },
+  "finished_at": "2026-12-09T10:58:48.742609+00:00",
+  "format": "crowdturb-d-offline-sensitivity-1",
+  "measurements": {
+    "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd": {
+      "cell": {
+        "1.5": {
+          "congestion_area_time": 665.28,
+          "hotspot_intervals": 3009,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 381.31199999999995,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 665.28,
+          "hotspot_intervals": 3009,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 381.31199999999995,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 3.7440000000000033,
+          "hotspot_intervals": 25,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 2.3040000000000047,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 3.7440000000000033,
+          "hotspot_intervals": 25,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 2.3040000000000047,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 3.7440000000000033,
+          "hotspot_intervals": 25,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 2.3040000000000047,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-0.6": {
+        "1.5": {
+          "congestion_area_time": 2.7360000000000007,
+          "hotspot_intervals": 17,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 1.2959999999999983,
+            "floor-2": 0.2879999999999999,
+            "stair": 1.152000000000003
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.6969592779773526,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.2": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.8": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      }
+    },
+    "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53": {
+      "cell": {
+        "1.5": {
+          "congestion_area_time": 646.272,
+          "hotspot_intervals": 2891,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 360.288,
+            "floor-2": 198.72,
+            "stair": 87.26400000000001
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 646.272,
+          "hotspot_intervals": 2891,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 360.288,
+            "floor-2": 198.72,
+            "stair": 87.26400000000001
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 3.600000000000001,
+          "hotspot_intervals": 22,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.7280000000000009,
+            "floor-2": 1.4400000000000002,
+            "stair": 0.4319999999999997
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 3.600000000000001,
+          "hotspot_intervals": 22,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.7280000000000009,
+            "floor-2": 1.4400000000000002,
+            "stair": 0.4319999999999997
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 3.600000000000001,
+          "hotspot_intervals": 22,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.7280000000000009,
+            "floor-2": 1.4400000000000002,
+            "stair": 0.4319999999999997
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-0.6": {
+        "1.5": {
+          "congestion_area_time": 46.512,
+          "hotspot_intervals": 109,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.8639999999999985,
+            "floor-2": 1.44,
+            "stair": 44.208000000000006
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.8640000000000008,
+          "hotspot_intervals": 4,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.8640000000000008
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.9139581749688666,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.2": {
+        "1.5": {
+          "congestion_area_time": 22.464,
+          "hotspot_intervals": 55,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 22.464
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 2.207922019028772,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.8": {
+        "1.5": {
+          "congestion_area_time": 18.144000000000005,
+          "hotspot_intervals": 40,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 18.144000000000005
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.943790957503524,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      }
+    },
+    "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186": {
+      "cell": {
+        "1.5": {
+          "congestion_area_time": 647.712,
+          "hotspot_intervals": 2975,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 363.74399999999997,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 647.712,
+          "hotspot_intervals": 2975,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 363.74399999999997,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 2.4479999999999977,
+          "hotspot_intervals": 16,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.0079999999999991,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 2.4479999999999977,
+          "hotspot_intervals": 16,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.0079999999999991,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 2.4479999999999977,
+          "hotspot_intervals": 16,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.0079999999999991,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-0.6": {
+        "1.5": {
+          "congestion_area_time": 2.3040000000000003,
+          "hotspot_intervals": 14,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.8639999999999972,
+            "floor-2": 0.2879999999999999,
+            "stair": 1.152000000000003
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.2": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.8": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      }
+    },
+    "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3": {
+      "cell": {
+        "1.5": {
+          "congestion_area_time": 648.0,
+          "hotspot_intervals": 2978,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 364.032,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 648.0,
+          "hotspot_intervals": 2978,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 364.032,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-0.6": {
+        "1.5": {
+          "congestion_area_time": 2.3040000000000003,
+          "hotspot_intervals": 14,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.8639999999999972,
+            "floor-2": 0.2879999999999999,
+            "stair": 1.152000000000003
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.2": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.8": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      }
+    },
+    "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2": {
+      "cell": {
+        "1.5": {
+          "congestion_area_time": 648.0,
+          "hotspot_intervals": 2978,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 364.032,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 648.0,
+          "hotspot_intervals": 2978,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 364.032,
+            "floor-2": 193.536,
+            "stair": 90.432
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 2.5919999999999974,
+          "hotspot_intervals": 17,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 1.1519999999999984,
+            "floor-2": 1.2959999999999987,
+            "stair": 0.14400000000000013
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 5.555555555555555,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-0.6": {
+        "1.5": {
+          "congestion_area_time": 2.3040000000000003,
+          "hotspot_intervals": 14,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.8639999999999972,
+            "floor-2": 0.2879999999999999,
+            "stair": 1.152000000000003
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.7026003781130117,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.2": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.169738700035955,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      },
+      "gaussian-1.8": {
+        "1.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "2.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "3.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "4.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "5.5": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        },
+        "6.0": {
+          "congestion_area_time": 0.0,
+          "hotspot_intervals": 0,
+          "peak_density": 1.0129122403513489,
+          "region_contributions": {
+            "floor-1": 0.0,
+            "floor-2": 0.0,
+            "stair": 0.0
+          }
+        }
+      }
+    }
+  },
+  "protocol": {
+    "absolute_tolerance": 1e-09,
+    "configs": {
+      "cell": {
+        "bandwidth_m": null,
+        "boundary": "whole_walkable_cell",
+        "method": "cell",
+        "support_sigma": null,
+        "version": "1"
+      },
+      "gaussian-0.6": {
+        "bandwidth_m": 0.6,
+        "boundary": "visible_walkable_centers_per_person_normalization",
+        "method": "gaussian_visible",
+        "support_sigma": 3.0,
+        "version": "1"
+      },
+      "gaussian-1.2": {
+        "bandwidth_m": 1.2,
+        "boundary": "visible_walkable_centers_per_person_normalization",
+        "method": "gaussian_visible",
+        "support_sigma": 3.0,
+        "version": "1"
+      },
+      "gaussian-1.8": {
+        "bandwidth_m": 1.8,
+        "boundary": "visible_walkable_centers_per_person_normalization",
+        "method": "gaussian_visible",
+        "support_sigma": 3.0,
+        "version": "1"
+      }
+    },
+    "density_grid_changed": false,
+    "new_solver_calls": 0,
+    "ranking_scope": "research_reproduction_of_existing_rule_not_product_update",
+    "threshold_scope": "diagnostic_only_not_approved_safety_limits",
+    "thresholds": [
+      1.5,
+      2.5,
+      3.0,
+      4.0,
+      5.5,
+      6.0
+    ]
+  },
+  "source_sha256": {
+    "packages/analysis/crowdturb_analysis/__init__.py": "eda0b37303ef5dc85c345888dcfe770741363e609756a0fcda1a8e9a9e6ca88c",
+    "packages/analysis/crowdturb_analysis/__main__.py": "13c510a2c8a4407f2c8b12dae9b4e973a5c9e808fd08002b724b37c55a7b85e0",
+    "packages/analysis/crowdturb_analysis/building.py": "a996d8ac95a1af73e57b25c7b92e7783397cae88d2fb378afe234c6522e4b6bd",
+    "packages/analysis/crowdturb_analysis/candidates.py": "4a56e693c5a8e2b1f75434aa95ff875d963877f457adbc7b6eaf088c5429c0ea",
+    "packages/analysis/crowdturb_analysis/comparison.py": "80510453e4e4f56b5caab9c1703bb096c78d6ee1a47efcddff426a3565713e09",
+    "packages/analysis/crowdturb_analysis/core.py": "7ea8357c950aec00e6a7f8a8cdc665383563715988917ce5473fc6d42864eeb8",
+    "packages/analysis/crowdturb_analysis/demo.py": "2bd8e4d5d0b0612b112282cc0f1cfa8afb12bb50cbfe4894cd10fba31ed390c4",
+    "packages/analysis/crowdturb_analysis/density.py": "79f5122edd36795d47953a1d16d52a83bc0613e578512c4f5ce4e43c4a807af5",
+    "packages/analysis/crowdturb_analysis/sampling.py": "cbbe3de80516829cdaa54207791a1cb7aa5874d21893cc79d0b73b2f3a2cda9c",
+    "tools/run_metric_sensitivity.py": "a06b40fb8d5c5c55ba7e227f1b4b01443f0fd03083be49ca3ba1c0c2f66b0cb7"
+  },
+  "started_at": "2026-12-09T10:58:14.833413+00:00",
+  "status": "complete",
+  "traces": {
+    "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd": {
+      "arrays": {
+        "cell": {
+          "artifact": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd-cell.npz",
+          "elapsed_s": 0.1180298999970546,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "357e7f1d53369452294d3f971e8c6f7f1972fcc79f8734549cfe350b184e97a7"
+        },
+        "gaussian-0.6": {
+          "artifact": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd-gaussian-0.6.npz",
+          "elapsed_s": 0.5926238000101876,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "bdcb8d0a80c4ca26a78361d1333ccd1b9922358f753a6a836954cf87dd2db365"
+        },
+        "gaussian-1.2": {
+          "artifact": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd-gaussian-1.2.npz",
+          "elapsed_s": 1.9473316999938106,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "2db30ebb9f1cfba82fa7118969872ec8b3ef1dd97b8720e97627a42dd2f959ce"
+        },
+        "gaussian-1.8": {
+          "artifact": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd-gaussian-1.8.npz",
+          "elapsed_s": 4.230389199990896,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "84613e4cb82e48244465dccc163dc45c0ccc67ed12e898ad8bb931a7a3e0a1bf"
+        }
+      },
+      "artifact": "0fbbdd24a68926d653ae23b3d0634a6da50a23795bc5fb77d2bf9daaa2a303dd.json.gz",
+      "geometry": {
+        "floors": [
+          {
+            "height_m": 0,
+            "row": 0,
+            "rows": 53
+          },
+          {
+            "height_m": 3.5,
+            "row": 82,
+            "rows": 53
+          }
+        ],
+        "stair": {
+          "left_m": 22.8,
+          "lower_y_m": 14.4,
+          "right_m": 25.2,
+          "row": 61,
+          "rows": 13,
+          "upper_y_m": 20.8,
+          "width_m": 2,
+          "x_m": 24.0
+        }
+      },
+      "timing": {
+        "completion_s": 57.28,
+        "initial_people": 72,
+        "remaining_people": 0,
+        "t90_s": 45.2,
+        "t95_s": 49.76
+      }
+    },
+    "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53": {
+      "arrays": {
+        "cell": {
+          "artifact": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53-cell.npz",
+          "elapsed_s": 0.12384319999546278,
+          "max_mass_error_people": 2.1316282072803006e-14,
+          "sha256": "b2b2a14bb1545c63aa34d8180d908e1f7ce7bd1470dcd6e9e1f728d3ed4467af"
+        },
+        "gaussian-0.6": {
+          "artifact": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53-gaussian-0.6.npz",
+          "elapsed_s": 0.5636724999931175,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "73ce87eac5cd97bb86747223aeb07b42f0c937f1149995bd523e3505e269480c"
+        },
+        "gaussian-1.2": {
+          "artifact": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53-gaussian-1.2.npz",
+          "elapsed_s": 1.8584592999977758,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "9652e1f58979f59f03dd6cf44fcd51d5e56027bf1d7b81542dc8c2c72e68e3d3"
+        },
+        "gaussian-1.8": {
+          "artifact": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53-gaussian-1.8.npz",
+          "elapsed_s": 4.079701499998919,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "4c2311f9d9e5f7f43e4e033592203dcb177fbd7eab414d15be72e60a94953813"
+        }
+      },
+      "artifact": "2b667b6d3ab4f75032920e27efc26b37d5d5340286fc319e3e112d831c1efa53.json.gz",
+      "geometry": {
+        "floors": [
+          {
+            "height_m": 0,
+            "row": 0,
+            "rows": 53
+          },
+          {
+            "height_m": 3.5,
+            "row": 82,
+            "rows": 53
+          }
+        ],
+        "stair": {
+          "left_m": 23.4,
+          "lower_y_m": 14.4,
+          "right_m": 24.599999999999998,
+          "row": 61,
+          "rows": 13,
+          "upper_y_m": 20.8,
+          "width_m": 1,
+          "x_m": 24.0
+        }
+      },
+      "timing": {
+        "completion_s": 56.96,
+        "initial_people": 72,
+        "remaining_people": 0,
+        "t90_s": 43.2,
+        "t95_s": 47.52
+      }
+    },
+    "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186": {
+      "arrays": {
+        "cell": {
+          "artifact": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186-cell.npz",
+          "elapsed_s": 0.11276089999591932,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "9f1b15f3395e0b2c34d6ded5fa4074fd0543312bcaf0a59248fb4f09e94901d5"
+        },
+        "gaussian-0.6": {
+          "artifact": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186-gaussian-0.6.npz",
+          "elapsed_s": 0.5838538999960292,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "fd4176ec76e8733a6a7fdedd04f8a731dacd680566db5c93723f9caebb00febe"
+        },
+        "gaussian-1.2": {
+          "artifact": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186-gaussian-1.2.npz",
+          "elapsed_s": 1.9316408000013325,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "339395b837814660b424b5d7540eb13d2d2b60552b7e855d757f2fc4a1ee667a"
+        },
+        "gaussian-1.8": {
+          "artifact": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186-gaussian-1.8.npz",
+          "elapsed_s": 4.106107300001895,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "caf323ed0d40650af085ee305656ecd7cdb13a40121d6ea40b1e6c1747b6bc6c"
+        }
+      },
+      "artifact": "4edcf7bad732f6e4aac635f98bebe1d721ae094c90e1a4076325c2d234de8186.json.gz",
+      "geometry": {
+        "floors": [
+          {
+            "height_m": 0,
+            "row": 0,
+            "rows": 53
+          },
+          {
+            "height_m": 3.5,
+            "row": 82,
+            "rows": 53
+          }
+        ],
+        "stair": {
+          "left_m": 22.8,
+          "lower_y_m": 14.4,
+          "right_m": 25.2,
+          "row": 61,
+          "rows": 13,
+          "upper_y_m": 20.8,
+          "width_m": 2,
+          "x_m": 24.0
+        }
+      },
+      "timing": {
+        "completion_s": 55.2,
+        "initial_people": 72,
+        "remaining_people": 0,
+        "t90_s": 43.6,
+        "t95_s": 48.08
+      }
+    },
+    "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3": {
+      "arrays": {
+        "cell": {
+          "artifact": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3-cell.npz",
+          "elapsed_s": 0.10935640000388958,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "c0e78ddcba9810d8b8472da6dc2c788b9223c9ea2d02503ec2a958267895e621"
+        },
+        "gaussian-0.6": {
+          "artifact": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3-gaussian-0.6.npz",
+          "elapsed_s": 0.576261299996986,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "d6586ffcd5ccf8efc6c292f8277bb2b92f52c76172aba6bd97769bc7b1329769"
+        },
+        "gaussian-1.2": {
+          "artifact": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3-gaussian-1.2.npz",
+          "elapsed_s": 1.9045834999997169,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "e1d29be1514410a80f995d3fcd1f64ed0266fab3481844ac3bf402ef83268533"
+        },
+        "gaussian-1.8": {
+          "artifact": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3-gaussian-1.8.npz",
+          "elapsed_s": 4.167258799992851,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "ec8bb24d194c5b4f1fb61a0c687bcd7a1ece61e22d07c84690b79aa7dc6d5915"
+        }
+      },
+      "artifact": "7d1a90bc92aa0ebfcc19bd6a287b82643848c3c96acac05d260206cfc8db7bf3.json.gz",
+      "geometry": {
+        "floors": [
+          {
+            "height_m": 0,
+            "row": 0,
+            "rows": 53
+          },
+          {
+            "height_m": 3.5,
+            "row": 82,
+            "rows": 53
+          }
+        ],
+        "stair": {
+          "left_m": 22.8,
+          "lower_y_m": 14.4,
+          "right_m": 25.2,
+          "row": 61,
+          "rows": 13,
+          "upper_y_m": 20.8,
+          "width_m": 2,
+          "x_m": 24.0
+        }
+      },
+      "timing": {
+        "completion_s": 55.2,
+        "initial_people": 72,
+        "remaining_people": 0,
+        "t90_s": 43.6,
+        "t95_s": 48.08
+      }
+    },
+    "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2": {
+      "arrays": {
+        "cell": {
+          "artifact": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2-cell.npz",
+          "elapsed_s": 0.11344330001156777,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "c0e78ddcba9810d8b8472da6dc2c788b9223c9ea2d02503ec2a958267895e621"
+        },
+        "gaussian-0.6": {
+          "artifact": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2-gaussian-0.6.npz",
+          "elapsed_s": 0.5902419999911217,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "d6586ffcd5ccf8efc6c292f8277bb2b92f52c76172aba6bd97769bc7b1329769"
+        },
+        "gaussian-1.2": {
+          "artifact": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2-gaussian-1.2.npz",
+          "elapsed_s": 1.8908095000078902,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "6bdfab21556363deb53957cd1794ac8bfd1fe823a8dc7d8ee4312a90b5e3ba9c"
+        },
+        "gaussian-1.8": {
+          "artifact": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2-gaussian-1.8.npz",
+          "elapsed_s": 4.091298400002415,
+          "max_mass_error_people": 1.4210854715202004e-14,
+          "sha256": "3f92bebd28593f0091761e74298fa51fbcf79f90accf2d37a02bf52f8fb38e4e"
+        }
+      },
+      "artifact": "e44b9511417f86f5d8c66b8375733721a3942fc0d98b6b151f658dc0ee9522b2.json.gz",
+      "geometry": {
+        "floors": [
+          {
+            "height_m": 0,
+            "row": 0,
+            "rows": 53
+          },
+          {
+            "height_m": 3.5,
+            "row": 82,
+            "rows": 53
+          }
+        ],
+        "stair": {
+          "left_m": 22.8,
+          "lower_y_m": 14.4,
+          "right_m": 25.2,
+          "row": 61,
+          "rows": 13,
+          "upper_y_m": 20.8,
+          "width_m": 2,
+          "x_m": 24.0
+        }
+      },
+      "timing": {
+        "completion_s": 55.2,
+        "initial_people": 72,
+        "remaining_people": 0,
+        "t90_s": 43.6,
+        "t95_s": 48.08
+      }
+    }
+  }
+}

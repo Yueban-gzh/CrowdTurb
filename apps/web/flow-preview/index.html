@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>流构 · 方案比较流程草图</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+  <div class="preview-note"><strong>可点击流程草图</strong><span>使用已保存的 72 人真实示例；操作不会启动新仿真或改动正式工作台。</span></div>
+  <header class="top"><button class="brand" data-action="home">流构 <span>场馆方案比较</span></button><div class="header-actions"><button data-action="study">指标测量检查</button><button data-action="history">示例记录</button></div></header>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <main id="home">
+    <div class="home-head"><p class="eyebrow">从一个能看懂的例子开始</p><h1>试着改一处布局，<br>看看人群离开得怎样。</h1><p>先看原方案，再做修改。我们一起看清哪里变快、哪里变慢。</p><div class="actions"><button class="primary" data-action="start">用商场示例开始</button><button id="resume" data-action="resume" hidden>继续示例进度</button></div></div>
+    <section class="home-steps" aria-label="操作步骤"><div><b>1</b><h2>准备场馆和人群</h2><p>确认两层场馆、出口和人数。</p></div><div><b>2</b><h2>看原方案，再试修改</h2><p>复制原方案，只改一处布局。</p></div><div><b>3</b><h2>理解差别，保存选择</h2><p>看数字和过程，明确方案的取舍。</p></div></section>
+    <section class="secondary-route"><div><h2>想看持续进出的人流？</h2><p>持续人流观察是独立任务，不用“全部离场时间”评价。</p></div><button data-action="observe">查看持续观察入口</button></section>
+    <p class="small muted">本稿可走通商场示例流程。图纸导入、任意布局编辑和新计算将在正式接入阶段提供。</p>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="steps-panel"><p class="eyebrow">当前场馆</p><h2>双层商场示例</h2><p class="small muted">两层共 72 人 · 观察 60 秒</p><nav id="steps" aria-label="评估步骤"></nav><div class="source-note"><strong>这次在看什么？</strong><p id="source-context">已保存的真实示例</p><button data-action="source">查看数据来源</button></div></aside>
+    <section class="stage"><div class="stage-heading"><div><p class="eyebrow" id="step-kicker"></p><h1 id="step-title"></h1><p id="step-description"></p></div><button class="mobile-steps" data-action="toggle-steps" aria-expanded="false">查看步骤</button></div><div id="stage-content"></div><footer id="step-footer"></footer></section>
+  </div>
+  <section id="study" class="standalone" hidden><div class="standalone-head"><button data-action="return">返回当前工作</button><span class="eyebrow">第一阶段 · 已保存轨迹的测量检查</span></div><h1>人没有换，换一把量尺会怎样？</h1><p>下面读取本轮实际离线分析。它不改变正式产品的阈值，也不是在重新运行人群。</p><div class="study-controls"><label>怎样测密度<select id="estimator"><option value="cell">按小格子直接计数</option><option value="gaussian-0.6">平滑观察（尺度 0.6 米）</option><option value="gaussian-1.2">平滑观察（尺度 1.2 米）</option><option value="gaussian-1.8">平滑观察（尺度 1.8 米）</option></select></label><label>这次检查的密度门槛<select id="threshold"><option>1.5</option><option>2.5</option><option>3.0</option><option>4.0</option><option>5.5</option><option>6.0</option></select><span class="small muted">单位：人 / 平方米。均为研究检查点，不是安全标准。</span></label></div><div id="study-result" aria-live="polite"></div><p class="small muted">不同测量方式的绝对值不能直接当成好坏比较；这里比较同一量尺下两方案的差值。离场时间不随密度测量方式改变。</p></section>
+  <section id="history" class="standalone" hidden><div class="standalone-head"><button data-action="return">返回当前工作</button><span class="eyebrow">草图中的选择记录</span></div><h1>记录不会覆盖原来的结果。</h1><p>这里保留你在本草图中的选择，不会写入正式工作台。</p><div id="history-list"></div></section>
+  <dialog id="dialog"><div id="dialog-content"></div><div class="dialog-actions"><button data-action="close-dialog">关闭</button></div></dialog>
+</body>
+</html>

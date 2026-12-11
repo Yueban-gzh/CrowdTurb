@@ -47,6 +47,7 @@ STATIC_FILES = {
     "/workbench-city.js": ("workbench-city.js", "text/javascript; charset=utf-8"),
     "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
     "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
+    "/trajectory-timing.js": ("trajectory-timing.js", "text/javascript; charset=utf-8"),
     "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),
     "/workbench-live.js": ("workbench-live.js", "text/javascript; charset=utf-8"),
     "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
@@ -210,6 +211,12 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                             manifest["aggregation"] = {"method": "cell", "field_loading": "on_demand"}
                         return manifest, HTTPStatus.OK
                     if analyze_field is not None and view and len(parts) == 7 and parts[6] == "field":
+                        from packages.solver.resources import check_analysis_workspace, ResourceBudgetExceeded
+                        grid = view["trajectory"]["grid"]
+                        try:
+                            check_analysis_workspace(grid["nx"] * grid["ny"], len(view["trajectory"]["frames"]), include_field=True)
+                        except ResourceBudgetExceeded as error:
+                            raise ApiError(413, "resource_budget_exceeded", str(error)) from error
                         threshold = view["analysis"]["threshold"]
                         field, _ = analyze_field(view["trajectory"], threshold["value"], threshold["basis"])
                         return field, HTTPStatus.OK

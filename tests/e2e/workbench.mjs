@@ -191,6 +191,11 @@ try {
     assert.equal(parameterSaved.run.comparison.candidates.some(item => item.status === "over_budget"), true);
     await openCity();
     await enterDistrict("compare");
+    await page.waitForFunction(() => {
+      const row = document.querySelector("#comparison-deltas .completion-row");
+      return row && !row.textContent.includes("读取中");
+    });
+    assert.match(await page.locator("#comparison-deltas .delta-footnote").innerText(), /不参与当前排名/);
     const solved = page.locator(".candidate").filter({has: page.getByRole("button", {name: "同屏对比"})}).first();
     await solved.getByRole("button", {name: "同屏对比"}).click();
     await page.locator("#paired-scale").waitFor();
