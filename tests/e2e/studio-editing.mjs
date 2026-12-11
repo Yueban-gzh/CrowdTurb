@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 const base = process.env.CROWDTURB_STUDIO_URL || "http://127.0.0.1:8873";
 const runId = process.env.CROWDTURB_STUDIO_RUN || "preview-c4f8b2e83e624e72ac60ac86a86dd3a0";
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "chrome" });
-const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, reducedMotion: "reduce" });
 page.on("dialog", (d) => d.accept());
 const errors = [], mutations = []; page.on("pageerror", (e) => errors.push(e.message));
 page.on("request", (r) => { if (r.method() === "POST" && !r.url().endsWith("/validate")) mutations.push(r.url()); });
@@ -14,7 +14,7 @@ const field = async (name, value) => { await page.getByLabel(name, { exact: true
 const wait = async (fn, label) => { for (let i = 0; i < 120; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("Timeout: " + label); };
 try {
   const original = await get(`/api/workbench/runs/${runId}`), saved = await get("/api/workbench/scene/confirmed");
-  await page.goto(`${base}/?run=${runId}`); await page.getByTestId("scene-canvas").waitFor();
+  await page.goto(`${base}/?run=${runId}`); await page.getByTestId("scene-canvas").waitFor({ timeout: 45000 });
   await page.getByRole("button", { name: "建筑", exact: true }).click();
   await choose("南侧主入口"); await field("开口宽度（m）", 10);
   await wait(async () => /需要修正/.test(await page.getByTestId("layout-check").innerText()), "existing comparison range still enforced by A");
@@ -34,11 +34,17 @@ try {
   await page.locator(".floor-header").nth(1).click(); await choose("中庭服务台", 1); await field("中心 X（m）", 25.5);
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 25);
   await page.getByRole("button", { name: "运行仿真", exact: true }).click();
-  const options = await page.getByLabel("本次比较参数", { exact: true }).innerText();
-  assert.match(options, /中庭服务台.*横向位置/); assert.doesNotMatch(options, /中庭服务台.*纵向位置|北侧休息凳/);
+  assert.equal(await page.getByLabel("本次比较参数", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
   await page.getByRole("button", { name: "分析", exact: true }).click();
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 24, "archive still uses its own geometry");
+  await page.getByRole("button", { name: "基于本次结果新建对比", exact: true }).click();
+  const objects = page.getByLabel("选择构件");
+  const facility = await objects.locator("option").filter({ hasText: /L1.*中庭服务台/ }).getAttribute("value");
+  await objects.selectOption(facility);
+  const options = await page.getByLabel("本次比较参数", { exact: true }).innerText();
+  assert.match(options, /中庭服务台.*横向位置/); assert.doesNotMatch(options, /中庭服务台.*纵向位置|北侧休息凳/);
+  await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
   await page.getByRole("button", { name: "建筑", exact: true }).click();
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 25, "draft survives visiting old result");
   assert.deepEqual(await get(`/api/workbench/runs/${runId}`), original); assert.deepEqual(await get("/api/workbench/scene/confirmed"), saved);

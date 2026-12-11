@@ -187,8 +187,13 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
 
             if parts == ["api", "workbench", "runs"]:
                 if method == "POST":
-                    return {"run": service.create_preview(payload.get("scene"), payload.get("optimization"))}, HTTPStatus.ACCEPTED
+                    return {"run": service.create_preview(payload.get("scene"), payload.get("optimization"),
+                                                          baseline_only=payload.get("baseline_only", False))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
+
+            if (method == "POST" and len(parts) == 5 and parts[:3] == ["api", "workbench", "runs"]
+                    and parts[4] == "compare"):
+                return {"run": service.compare_preview(parts[3], payload)}, HTTPStatus.ACCEPTED
 
             if (method == "POST" and len(parts) == 7 and parts[:3] == ["api", "workbench", "runs"]
                     and parts[4] == "views" and parts[6] == "apply"):

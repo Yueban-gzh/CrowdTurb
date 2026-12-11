@@ -59,6 +59,44 @@ export function analysisOverview(view) {
     threshold: view.analysis.threshold.value,
     cellArea: view.scene.grid.dx * view.scene.grid.dy };
 }
+export function stationaryLocations(view, seconds = 20) {
+  const { frames, input_hash: inputHash } = view.trajectory;
+  const end = frames.at(-1), cutoff = end.time_s - seconds;
+  const lastPositions = new Map(end.agents.map((person) => [person.agent_id, person.position_m]));
+  let unchanged = new Set(lastPositions.keys()), index = frames.length - 1;
+  while (index > 0 && unchanged.size && frames[index].time_s > cutoff) {
+    const same = new Set();
+    for (const person of frames[--index].agents) {
+      if (!unchanged.has(person.agent_id)) continue;
+      const [x, y] = lastPositions.get(person.agent_id);
+      if (x === person.position_m[0] && y === person.position_m[1]) same.add(person.agent_id);
+    }
+    unchanged = same;
+  }
+  if (frames[index].time_s > cutoff) return [];
+  const { origin, dx, dy } = view.scene.grid;
+  const cells = new Map();
+  for (const id of unchanged) {
+    const [x, y] = lastPositions.get(id);
+    const ix = Math.floor((x - origin[0]) / dx), iy = Math.floor((y - origin[1]) / dy);
+    const key = `${ix}:${iy}`;
+    if (!cells.has(key)) {
+      const location = cellLocation(view.scene, ix, iy);
+      if (!location) continue;
+      cells.set(key, { ...location, id: `stationary:${key}`, ix, iy, inputHash,
+        analysisId: view.analysis.analysis_id, start_time_s: end.time_s, stationary: true, people: 0 });
+    }
+    cells.get(key).people++;
+  }
+  const zones = new Map();
+  for (const item of cells.values()) {
+    const entry = zones.get(item.zone) || { people: 0, location: item };
+    entry.people += item.people;
+    if (item.people > entry.location.people) entry.location = item;
+    zones.set(item.zone, entry);
+  }
+  return [...zones.values()].sort((a, b) => b.people - a.people);
+}
 export function frameDescription(view, time) {
   const sample = frameAt(view.trajectory, time);
   return { sampleTime: sample.time_s, requestedTime: time, method: "cell", currentFrameOnly: true };

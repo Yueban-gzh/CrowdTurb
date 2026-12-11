@@ -20,16 +20,8 @@ try {
   assert.match(await setup.getByLabel("本次输入摘要").innerText(), /L1.*L2.*共.*观察/s);
   const expectedTotal = archive.scene.floors.reduce((n, f) => n + f.crowd.zones.reduce((n, z) => n + z.count, 0), 0);
   assert.match(await setup.innerText(), new RegExp(`共 ${expectedTotal} 人`));
-  await page.getByLabel("候选最多执行数量", { exact: true }).fill("");
-  await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();
-  assert.match(await setup.getByRole("alert").innerText(), /1～6/);
-  await page.getByLabel("候选最多执行数量", { exact: true }).fill("2");
-  const options = await page.getByLabel("本次比较参数", { exact: true }).locator("option").evaluateAll((els) => els.map((e) => ({ value: e.value, text: e.textContent })));
-  assert.ok(options.some((o) => /L2.*通道/.test(o.text)));
-  const rotation = options.find((o) => /L1.*旋转/.test(o.text));
-  await page.getByLabel("本次比较参数", { exact: true }).selectOption(rotation.value);
-  assert.match(await setup.innerText(), /额度为 0/);
-  assert.equal(await page.getByLabel("本次修改额度", { exact: true }).inputValue(), "0");
+  assert.equal(await setup.getByLabel("本次比较参数").count(), 0);
+  assert.equal(await setup.getByLabel("候选最多执行数量").count(), 0);
   await page.screenshot({ path: "output/studio-run-settings.png", fullPage: true });
   for (const [width, height] of [[1024, 820], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -40,6 +32,34 @@ try {
   await page.keyboard.press("Escape"); assert.equal(await setup.count(), 0);
   assert.deepEqual(writes, []);
   await page.setViewportSize({ width: 1600, height: 1000 });
+
+  const building910 = process.env.CROWDTURB_STUDIO_BUILDING_910_RUN;
+  if (building910) {
+    await page.goto(`${base}/?run=${building910}`);
+    await page.getByTestId("scene-canvas").first().waitFor();
+    await page.getByRole("button", { name: "分析", exact: true }).click();
+    const stalled = page.getByRole("button", { name: /定位一层.*192 人/ });
+    await stalled.click();
+    const selected = page.getByTestId("selected-hotspot");
+    assert.match(await selected.innerText(), /末段停留最集中的网格/);
+    await selected.getByRole("button", { name: "从此热点新建对比", exact: true }).click();
+    assert.match(await setup.innerText(), /一层 · 100.00 s/);
+    await setup.getByLabel("选择构件").selectOption("exit:0:E1");
+    assert.match(await setup.innerText(), /原开口宽度 2 m/);
+    await setup.getByLabel("目标值").fill("4");
+    await setup.getByRole("button", { name: "开始方案对比" }).click();
+    assert.match(await setup.getByRole("alert").innerText(), /超出本次拓宽额度/);
+    await setup.getByLabel("目标值").fill("3");
+    await setup.getByRole("button", { name: "添加目标值" }).click();
+    await setup.getByRole("spinbutton", { name: "目标值 2", exact: true }).fill("3");
+    await setup.getByRole("button", { name: "开始方案对比" }).click();
+    assert.match(await setup.getByRole("alert").innerText(), /不同的目标值/);
+    await setup.getByRole("spinbutton", { name: "目标值 2", exact: true }).fill("2.6");
+    assert.equal(await setup.getByRole("button", { name: "开始方案对比" }).isEnabled(), true);
+    await setup.getByRole("button", { name: "关闭计算设置" }).click();
+    assert.equal(await setup.count(), 0);
+    await open();
+  }
 
   // Explicit UI response fixtures: these do not represent solver execution.
   const fixtureId = "fixture-ui-task-progress";
@@ -107,10 +127,6 @@ try {
     assert.match(await page.locator(".toast").innerText(), /尚未应用/);
     await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
     await page.getByRole("button", { name: "运行仿真", exact: true }).click();
-    const upperPassage = options.find((o) => /L2.*通道/.test(o.text));
-    await page.getByLabel("本次比较参数", { exact: true }).selectOption(upperPassage.value);
-    await page.getByLabel("候选最多执行数量", { exact: true }).fill("2");
-    await page.getByLabel("本次修改额度", { exact: true }).fill("100");
     await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.has("task"), { timeout: 15000 });
     const taskId = new URL(page.url()).searchParams.get("task");
@@ -119,25 +135,42 @@ try {
     await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
     const computed = await get(`/api/workbench/runs/${taskId}`);
     assert.equal(computed.run.status, "succeeded");
-    assert.deepEqual(computed.run.optimization.parameter, JSON.parse(upperPassage.value));
-    assert.equal(computed.run.optimization.max_runs, 2);
-    assert.equal(computed.run.optimization.limits.passage_added_area_m2, 100);
-    assert.equal(Object.keys(computed.run.optimization.limits).length, 5);
+    assert.deepEqual(computed.run.views, ["baseline"]);
+    assert.equal(computed.run.comparison, null);
     assert.ok(computed.run.confirmed_scene_revision);
     assert.match(await task.innerText(), /计算完成/);
-    for (const row of computed.run.comparison.candidates) {
-      const visible = task.locator(`[data-candidate="${row.candidate_id}"]`);
-      assert.equal(await visible.count(), 1);
-      if (row.reasons.length) assert.ok((await visible.innerText()).includes(row.reasons[0]));
-    }
     assert.equal(writes.filter((url) => new URL(url).pathname === "/api/workbench/runs").length, 1);
     await page.screenshot({ path: "output/studio-task-real-complete.png", fullPage: true });
-    await task.getByRole("button", { name: "查看分析", exact: true }).click();
+    await page.reload();
+    await page.getByTestId("scene-canvas").first().waitFor();
+    await page.getByRole("button", { name: "分析", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "分析", exact: true }).getAttribute("aria-current"), "page");
-    await task.locator(".run-task-toggle").click();
-    await task.getByRole("button", { name: "比较方案", exact: true }).click();
+    await page.getByRole("button", { name: "基于本次结果新建对比", exact: true }).click();
+    await setup.getByLabel("选择构件").selectOption("stair");
+    await setup.getByRole("button", { name: /参数试验/ }).click();
+    await setup.getByLabel("候选最多执行数量").fill("");
+    await setup.getByRole("button", { name: "开始方案对比", exact: true }).click();
+    assert.match(await setup.getByRole("alert").innerText(), /1～6/);
+    await setup.getByRole("button", { name: "返回单项对比" }).click();
+    const originalWidth = computed.scene.stair.width_m;
+    const target = originalWidth > 1 ? 1 : 2;
+    await setup.getByLabel("目标值").fill(String(target));
+    await setup.getByRole("button", { name: "开始方案对比", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.has("task"));
+    const compareId = new URL(page.url()).searchParams.get("task");
+    await page.waitForURL((url) => url.searchParams.get("run") === compareId && !url.searchParams.has("task"), { timeout: 120000 });
+    const comparison = await get(`/api/workbench/runs/${compareId}`);
+    assert.equal(comparison.run.baseline_run_id, taskId);
+    assert.deepEqual(comparison.run.views, ["baseline", "S0001"]);
+    assert.deepEqual(comparison.run.comparison.candidates[0].changes, [{ stair_width_m: target }]);
+    assert.deepEqual(await get(`/api/workbench/runs/${compareId}/views/baseline/trajectory`), await get(`/api/workbench/runs/${taskId}/views/baseline/trajectory`));
+    await page.getByTestId("compared-change").waitFor();
     assert.equal(await page.getByRole("button", { name: "比较", exact: true }).getAttribute("aria-current"), "page");
-    console.log("PASS: real four-person STDDN upper-floor passage comparison receives exact parameter/budget, creates one saved input and one task, refresh reconnects, final states match API and result actions work", taskId);
+    assert.equal(await page.getByTestId("scene-canvas").count(), 2);
+    assert.deepEqual(await get(`/api/workbench/runs/${taskId}`), computed);
+    await page.getByRole("button", { name: "查看原方案运行记录", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("run") === taskId);
+    console.log("PASS: real STDDN baseline run, refresh, exact one-candidate comparison, archived trajectory reused and original result reopened", taskId, compareId);
   } else {
     assert.deepEqual(await get("/api/workbench/scene/confirmed"), confirmed);
     assert.deepEqual(await get("/api/workbench/runs"), allRuns);

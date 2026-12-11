@@ -20,9 +20,17 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 
 候选逐项复用基准的 ID/位置/速度，先检查真实起点与新几何/支撑区域/连通性，再消耗仿真次数；冲突列为 invalid，保留原因，不重分布、不减人。不涉及共享轨迹 Schema 形状改变。服务端生产、Studio消费和测试同步修改；本轮用户批准产品规则，仍保留团队非作者代码评审，不写作已发生 A/C 评审。
 
-`POST /api/workbench/runs` 保持 `{scene}` 兼容，新增可选 `optimization`，见 [请求 Schema](building-optimization.schema.json)。不提供时沿用默认楼梯变量、最多一个实际候选。
+`POST /api/workbench/runs` 继续接受 `{scene}` 和可选 `optimization`，旧调用缺省时沿用默认楼梯候选。Studio 的「运行当前方案」发送 `{scene, baseline_only: true}`，单次求解只保存 `baseline`，`run.comparison` 为 null。
+
+`POST /api/workbench/runs/{run_id}/compare` 接受 `{optimization}`，例如 `{"optimization":{"parameter":{"type":"stair_width"},"target_value":2.5}}`。服务读取成功归档的原方案快照及轨迹，返回独立任务及 `baseline_run_id`。工作进程核对布局标识、修订、观察时长和模型哈希，候选结果继承正式可比性核对。原归档保留。请求字段见 [Schema](building-optimization.schema.json)。提供 `target_value` 时只计划所给值，仍检查参数范围、几何、初始点及修改额度。省略目标值时使用原候选采样规则。
 
 `parameter` 为 `{type: "stair_width"}`，或 `{type, floor_index: 0|1, target_id}`。楼层变量支持已声明的 exit_width、passage_width、facility_center_x/y、facility_rotation；当前不扩展未定义尺寸代价的设施缩放。一次选择一个参数，复用 D 的端点/当前值采样和 A 几何评价，不宣称联合优化或全局最优。
+
+从归档发起对比时，允许为一层现有外部出口手填正的目标宽度。该候选仅修改开口宽度，并沿用 A 的墙角、开口重叠、通路等检查和 D 的拓宽预算。已有声明的出口按声明范围校验，自动采样依赖原声明。
+
+多个手填值使用 `target_values`，包含 2～6 个不同数值，与 `target_value` 互斥。每个值单独和同一份原方案对比。手填模式的运行次数上限采用目标数量，候选仍分别检查原范围、几何、修改预算和重复仿真输入。
+
+同一路径也接收 `{"candidate_revision": 12}`，与 `optimization` 互斥。服务读取已保存布局的完整快照，由 A 检查几何及通路，并在同一计算网格沿用基准帧的实际起点。保存版本需沿用基准人群配置及运行参数。任务及该候选行返回 `candidate_revision`，已计算候选的清单另提供完整保存布局 `layout`。手动配置的布局按实算指标比较，组合修改成本当前不估算。
 
 `max_runs` 为 1–6，仅计基准之外的候选执行尝试。`limits` 必须完整提供五项非负有限预算：出口拓宽 m、通道新增面积 m²、设施移动 m、设施旋转度、楼梯拓宽 m。缺省分别为 1、8、14、0、1。楼梯范围沿用现有 1–4 m。缩窄不消耗“拓宽”预算，不能把该预算解释为完整施工造价。
 
@@ -35,6 +43,8 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 ### 运行进度
 
 轮询 `GET /api/workbench/runs/{run}` 时，评估运行可以返回可选的 `run.progress`。阶段依次为 `preparing`、`baseline`、`planning`、`candidates`、`comparing` 和 `complete`。候选阶段提供当前候选 ID、实际已开始的求解次数、求解次数上限，以及每个候选的状态和原因。基准求解不占候选次数。求解完成的候选仍需通过可比性检查，最终结果以 `run.comparison` 为准。刷新后可以读取已持久化的最新进度。旧记录可以没有 `progress`。
+
+单次运行直接从 `baseline` 进入 `complete`。基于归档的对比从 `planning` 开始，复用归档的 `baseline` 产物。
 
 编辑场景保存在运行快照；每个方案的清单提供实际计算几何、C 轨迹、D 分析及按需 D 聚合场。清单记录该方案的 input_hash、场景引用与模型哈希，不能用基准哈希标记候选。
 

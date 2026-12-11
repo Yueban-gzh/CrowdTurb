@@ -194,7 +194,7 @@ class AppService:
         scene = artifacts.get("editable_scenes", {}).get(candidate_id)
         if record["status"] != "succeeded" or scene is None:
             raise ApiError(409, "candidate_unavailable", "此方案没有可以应用的已评估场景。")
-        base_revision = record.get("confirmed_scene_revision")
+        base_revision = record.get("candidate_revision") or record.get("confirmed_scene_revision")
         original = self.store.get_confirmed_building(base_revision) if base_revision else None
         return self.confirm_building(
             scene, source_run=run_id, source_candidate=candidate_id,
@@ -242,18 +242,41 @@ class AppService:
         except ValueError as error:
             raise ApiError(422, "invalid_scene", str(error)) from error
 
-    def create_preview(self, scene: dict, optimization=None) -> dict:
+    def compare_preview(self, run_id: str, request: dict) -> dict:
+        record, artifacts = self.get_preview(run_id)
+        if record["status"] != "succeeded" or record["source"] != "stddn" or "baseline" not in artifacts["views"]:
+            raise ApiError(409, "baseline_unavailable", "请使用已经完成的真实运行结果发起方案对比。")
+        optimization = request.get("optimization")
+        revision = request.get("candidate_revision")
+        candidate = None
+        if "candidate_revision" in request:
+            if type(revision) is not int or "optimization" in request:
+                raise ApiError(400, "invalid_comparison", "请选择一个已保存的布局版本。")
+            candidate = self.get_confirmed_building(revision)
+            for old, new in zip(artifacts["scene"]["floors"], candidate["floors"]):
+                if old["crowd"] != new["crowd"] or old["params"] != new["params"]:
+                    raise ApiError(422, "different_run_conditions", "所选版本的人群设置或运行参数与原方案不同。请从原布局复制并仅修改建筑。")
+        elif not isinstance(optimization, dict) or not isinstance(optimization.get("parameter"), dict):
+            raise ApiError(400, "comparison_parameter_required", "请选择要调整的构件参数。")
+        return self.create_preview(artifacts["scene"], optimization, source=record,
+                                   saved_baseline=artifacts["views"]["baseline"], candidate=candidate)
+
+    def create_preview(self, scene: dict, optimization=None, *, baseline_only=False, source=None,
+                       saved_baseline=None, candidate=None) -> dict:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if self.model_path is None:
             raise ApiError(503, "model_not_configured", "双层评估需要本地 STDDN ONNX 权重。")
+        if type(baseline_only) is not bool or baseline_only and optimization is not None:
+            raise ApiError(400, "invalid_run_mode", "单次运行请求不能同时指定对比参数。")
         if not isinstance(scene, dict):
             raise ApiError(400, "invalid_scene", "缺少双层场景。")
         if scene.get("version") != BUILDING_VERSION:
             raise ApiError(400, "unsupported_scene", "工作台只支持双层场景。")
         # The same preflight as the UI must succeed before a task is stored.
         # The worker regenerates identical starts; the browser never supplies them.
-        scene = self.validate_scene(scene)["scene"]
+        if source is None:
+            scene = self.validate_scene(scene)["scene"]
         meta = scene.get("meta") if isinstance(scene.get("meta"), dict) else {}
         now = utc_now()
         record = {
@@ -270,6 +293,12 @@ class AppService:
             "views": [],
             "optimization": optimization,
         }
+        if baseline_only:
+            record["baseline_only"] = True
+        if source is not None:
+            record["baseline_run_id"] = source["run_id"]
+        if candidate is not None:
+            record["candidate_revision"] = candidate["meta"]["revision"]
         revision = meta.get("revision")
         if type(revision) is int and 1 <= revision <= 2**63 - 1:
             confirmed = self.store.get_confirmed_building(revision)
@@ -277,10 +306,10 @@ class AppService:
                 record["confirmed_scene_revision"] = revision
                 record["floorplan_images"] = [item["image"] for item in confirmed.get("floorplan_sources", [])]
         self.store.save_run(record, {"scene": scene, "views": {}})
-        self.executor.submit(self._run_preview, record, scene)
+        self.executor.submit(self._run_preview, record, scene, saved_baseline, candidate)
         return record
 
-    def _run_preview(self, queued: dict, scene: dict) -> None:
+    def _run_preview(self, queued: dict, scene: dict, saved_baseline=None, candidate=None) -> None:
         record = {**queued, "status": "running", "updated_at": utc_now(), "progress": {"stage": "preparing"}}
         self.store.update_run(record)
 
@@ -289,8 +318,15 @@ class AppService:
             self.store.update_run(record)
 
         try:
+            options = {}
+            if queued.get("baseline_only"):
+                options["baseline_only"] = True
+            if saved_baseline is not None:
+                options["saved_baseline"] = saved_baseline
+            if candidate is not None:
+                options["candidate"] = candidate
             preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"),
-                                  on_progress=save_progress)
+                                  on_progress=save_progress, **options)
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
                 **record,

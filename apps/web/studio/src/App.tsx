@@ -45,6 +45,7 @@ import { api, loadRun, Bundle } from "./data";
 import SceneView, { Pose } from "./SceneView";
 import ScenarioSettings from "./ScenarioSettings";
 import VersionBar from "./VersionBar";
+import CandidateOverview from "./CandidateOverview";
 import VersionHistory from "./VersionHistory";
 import DecisionPanel from "./DecisionPanel";
 import RunSetup from "./RunSetup";
@@ -59,10 +60,10 @@ import { validPlan } from "./floorplan.mjs";
 import ProblemsPanel from "./ProblemsPanel";
 import useSceneCheck from "./useSceneCheck";
 import { collectProblems } from "./problems.mjs";
-import { defaultLimits } from "./run-model.mjs";
+import { comparisonParameter, comparisonTarget, defaultLimits, runParameters } from "./run-model.mjs";
 import { blankBuilding } from "./layout-editor.mjs";
 import { frameAt } from "./model.mjs";
-import { sameLayout, makeDecision, readDecision, decisionKey } from "./versions.mjs";
+import { sameLayout, sceneChanges, makeDecision, readDecision, decisionKey } from "./versions.mjs";
 import { materialLegend, densityStops } from "./visuals.mjs";
 import {
   countsAt,
@@ -309,13 +310,14 @@ export default function App() {
   const [layoutEditor, setLayoutEditor] = useState<any>(null), [draftRecovery, setDraftRecovery] = useState<any>(null), [draftStorageError, setDraftStorageError] = useState("");
   const [editorProperties, setEditorProperties] = useState<HTMLElement | null>(null), [layoutInputIssues, setLayoutInputIssues] = useState(false);
   const [problemsOpen, setProblemsOpen] = useState(false), [fieldProblems, setFieldProblems] = useState<any[]>([]), [editorFocus, setEditorFocus] = useState(0), [runSuspended, setRunSuspended] = useState(false);
-  const [runSettings, setRunSettings] = useState<any>({ selected: "stair_width", maxRuns: "1", limits: Object.fromEntries(Object.entries(defaultLimits).map(([k, v]) => [k, String(v)])) });
+  const [runSettings, setRunSettings] = useState<any>({});
   const file = useRef<HTMLInputElement>(null),
     zoneTemplates = useRef<any[]>([]),
     clock = useRef(0),
     requestSeq = useRef(0),
     taskTimer = useRef<any>(null),
     taskWatchSeq = useRef(0),
+    comparisonFocus = useRef<{ id: string; floor: number; time: number } | null>(null),
     toastTimer = useRef<any>(null),
     frame = useRef(0);
   const current = bundle?.views[key] || bundle?.views.baseline;
@@ -356,6 +358,9 @@ export default function App() {
 
   const savedMatches = sameLayout(native, saved);
   const comparing = mode === "compare" && !dirty;
+  const comparison = bundle?.run.comparison;
+  const comparedParameter = comparing && comparison ? comparisonParameter(bundle.native, comparison.policy) : undefined;
+  const comparedRow = comparing && comparison ? comparison.candidates.find((row) => row.candidate_id === candidate) : undefined;
   const comparable = !!(
     current &&
     candidateView &&
@@ -408,7 +413,7 @@ export default function App() {
       try { const recovered = JSON.parse(localStorage.getItem(`archflow.studio.draft.v1:${id}`) || "null"); setDraftRecovery(recovered?.scene?.version === "crowdturb-building-1" ? recovered : null); } catch { setDraftStorageError("无法读取浏览器布局草稿，请使用已保存版本。"); }
       setMode(destination);
       setKey(b.views[viewKey] ? viewKey : "baseline");
-      setCandidate(b.run.views.find((k) => k !== "baseline") || "");
+      setCandidate(b.run.views.find((k) => k !== "baseline") || b.run.comparison?.candidates?.[0]?.candidate_id || "");
       setDraft(null);
       setDraftBase(null); setDraftFrom("");
       setUndo([]);
@@ -432,12 +437,11 @@ export default function App() {
       setTime(Math.min(20, b.views.baseline.stats.horizon));
       setProjects(false);
       setSelected("stair");
-      setHeat(destination === "analysis");
+      setHeat(destination === "analysis" || destination === "compare");
       if (destination === "analysis" && navigationPreview) {
         setFloor(0); setDimension("2d"); setRightOpen(innerWidth > 900);
       }
-      const taskId =
-        job?.run_id || new URLSearchParams(location.search).get("task");
+      const taskId = completedTask ? null : new URLSearchParams(location.search).get("task");
       history.replaceState(
         null,
         "",
@@ -891,36 +895,63 @@ export default function App() {
     if (pendingFields.some(([value, actual]) => !String(value).trim() || Number(value) !== actual)) {
       notify("属性面板有尚未应用的输入，请先应用或恢复当前值，再设置计算。"); openRight(); return;
     }
-    if (!runSuspended) setRunSettings({ selected: "stair_width", maxRuns: "1", limits: Object.fromEntries(Object.entries(defaultLimits).map(([k, v]) => [k, String(v)])) });
     setRunSuspended(false); setRunError(""); setRunPhase(""); setRunUncertain(false);
     setRunSetup({ scene: structuredClone(native), before: current?.native || draftBase || native,
       savedRevision: savedMatches ? saved.meta.revision : null });
   }
-  async function run(optimization: any) {
+  function prepareComparison(fromHotspot = false, retry?: any) {
+    if (!bundle || dirty || busy) return;
+    const scene = bundle.native;
+    const focus = fromHotspot && key === "baseline" ? activeHotspot : null;
+    const objectId = !focus && key === "baseline" && ["exit", "facility", "passage"].includes(object?.kind) ? selected : "";
+    const parameter = retry ? comparedParameter : runParameters(scene, { manualExit: true }).find((p) => p.objectId === objectId);
+    const target = retry ? comparisonTarget(retry, parameter) : "";
+    const limits = retry ? comparison.policy.limits : defaultLimits;
+    setRunSettings({ objectId: parameter?.objectId || objectId, selected: parameter?.id || "", targets: [String(target ?? "")], scan: false, maxRuns: "1",
+      limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, String(v)])) });
+    setRunSuspended(false); setRunError(""); setRunPhase(""); setRunUncertain(false);
+    setRunSetup({ scene, sourceRun: bundle.run.baseline_run_id || bundle.run.run_id, savedRevision: bundle.run.scene_revision,
+      confirmedRevision: bundle.run.confirmed_scene_revision, retry: !!retry,
+      focus, viewFloor: focus?.floor ?? floor, viewTime: focus?.start_time_s ?? time });
+  }
+  function showComparisonObject(id: string) {
+    const item = objectsFor(bundle.native).find((o) => o.id === id);
+    if (!item) return;
+    setRunSetup(null);
+    switchKey("baseline");
+    setMode("building"); setSelected(id); setFloor(item.floor === 1 ? 1 : 0);
+    setEditorFocus((n) => n + 1); openRight();
+  }
+  async function run(optimization: any, revision?: number) {
     if (!runSetup || busy) return;
     setBusy("run");
-    setRunError(""); setRunUncertain(false); setRunPhase("正在保存输入版本…");
+    setRunError(""); setRunUncertain(false);
     const before = native;
     let submitting = false;
     try {
-      let snapshot = sameLayout(runSetup.scene, saved) ? saved : null;
-      if (!snapshot) {
-        snapshot = (await api("/api/workbench/scene/confirmed", { scene: runSetup.scene })).building;
-        if (nativeRef.current !== before) throw new Error("场景已切换，布局版本已保存，请在当前场景重新运行。");
-        setSaved(snapshot);
-        if (dirty) setDraft(snapshot);
+      let endpoint = "/api/workbench/runs", payload: any;
+      if (runSetup.sourceRun) {
+        endpoint += `/${encodeURIComponent(runSetup.sourceRun)}/compare`;
+        payload = revision === undefined ? { optimization } : { candidate_revision: revision };
+      } else {
+        setRunPhase("正在保存输入版本…");
+        let snapshot = sameLayout(runSetup.scene, saved) ? saved : null;
+        if (!snapshot) {
+          snapshot = (await api("/api/workbench/scene/confirmed", { scene: runSetup.scene })).building;
+          if (nativeRef.current !== before) throw new Error("场景已切换，布局版本已保存，请在当前场景重新运行。");
+          setSaved(snapshot);
+          if (dirty) setDraft(snapshot);
+        }
+        setRunSetup((s) => s && ({ ...s, savedRevision: snapshot.meta.revision }));
+        setRunPhase("正在检查几何、人群与楼层通路…");
+        const validated = await api("/api/workbench/scene/validate", { scene: snapshot });
+        payload = { scene: validated.scene, baseline_only: true };
       }
-      setRunSetup((s) => s && ({ ...s, savedRevision: snapshot.meta.revision }));
-      setRunPhase("正在检查几何、人群与楼层通路…");
-      const validated = await api("/api/workbench/scene/validate", {
-        scene: snapshot,
-      });
       setRunPhase("正在创建计算任务…");
       submitting = true;
-      const result = await api("/api/workbench/runs", {
-        scene: validated.scene,
-        optimization,
-      });
+      const result = await api(endpoint, payload);
+      comparisonFocus.current = runSetup.sourceRun
+        ? { id: result.run.run_id, floor: runSetup.viewFloor, time: runSetup.viewTime } : null;
       setJob(result.run);
       setRunSetup(null); setRunPhase(""); setTaskVisible(true); setTaskExpanded(true);
       setConnectionError(""); setOpeningError("");
@@ -932,8 +963,9 @@ export default function App() {
       );
       watchTask(result.run.run_id);
     } catch (e: any) {
-      setRunError(submitting ? e.message + "。未能确认任务是否创建，请先查看计算记录，再决定是否重新提交。" : e.message);
-      setRunUncertain(submitting); setRunPhase("");
+      const uncertain = submitting && !e.status;
+      setRunError(uncertain ? e.message + "。未能确认任务是否创建，请先查看计算记录，再决定是否重新提交。" : e.message);
+      setRunUncertain(uncertain); setRunPhase("");
       setBusy("");
     }
   }
@@ -950,8 +982,14 @@ export default function App() {
         setJob(d.run);
         if (d.run.status === "succeeded") {
           try { setRuns((await api("/api/workbench/runs")).runs); } catch { /* Result loading remains available. */ }
-          const opened = await openRun(d.run.run_id, "baseline", true);
+          const destination = d.run.baseline_run_id ? "compare" : d.run.baseline_only ? "analysis" : "playback";
+          const opened = await openRun(d.run.run_id, "baseline", true, destination);
           if (watch !== taskWatchSeq.current) return;
+          const context = comparisonFocus.current;
+          if (opened && context?.id === d.run.run_id) {
+            setFloor(context.floor); setTime(context.time); setRightOpen(true);
+            comparisonFocus.current = null;
+          }
           if (!opened) setOpeningError("请使用“查看回放”等入口重试读取结果。");
           else notify("真实计算已完成，已打开对应结果。");
           setBusy("");
@@ -1043,7 +1081,8 @@ export default function App() {
       }
       setDraftRecovery(null);
     }
-    if (next === "compare" || mode === "compare") setHeat(false);
+    if (next === "compare") setHeat(!!bundle?.run.comparison);
+    else if (mode === "compare") setHeat(next === "analysis");
     if (navigationPreview && next === "scenario") openRight();
     setMode(next);
     if (next === "building") setPlaying(false);
@@ -1974,32 +2013,28 @@ export default function App() {
                           返回建筑属性
                         </button>
                       </div>
+                    ) : comparing && !bundle.run.comparison ? (
+                      <div className="no-results">
+                        <h3>当前方案已完成运行</h3>
+                        <button className="outlined full" onClick={() => prepareComparison()} disabled={!!busy}>基于本次结果新建对比</button>
+                        <button className="text-action" onClick={() => switchMode("analysis")}>先查看拥堵位置</button>
+                      </div>
                     ) : comparing ? (
                       <>
-                        <div className="candidate-select">
-                          <label htmlFor="candidate-select">修改方案</label>
-                          <select
-                            id="candidate-select"
-                            value={candidate}
-                            onChange={(e) => {
-                              setCandidate(e.target.value);
-                              setHeat(false);
-                            }}
-                          >
-                            {(bundle.run.comparison?.candidates || []).map(
-                              (c) => (
-                                <option
-                                  key={c.candidate_id}
-                                  value={c.candidate_id}
-                                >
-                                  {c.candidate_id} ·{" "}
-                                  {statusLabels[c.status] || c.status}
-                                </option>
-                              ),
-                            )}
-                          </select>
+                        <div className="property-section">
+                          <h3>对比条件</h3>
+                          <p className="property-note">{bundle.native.meta.name} · V{bundle.run.scene_revision} · {bundle.views.baseline.stats.initial} 人 · 观察 {number(bundle.views.baseline.stats.horizon)} s</p>
+                          {bundle.run.baseline_run_id && <button className="text-action" disabled={!!busy} onClick={() => openRun(bundle.run.baseline_run_id, "baseline", false, "analysis")}>查看原方案运行记录</button>}
+                          <button className="text-action" disabled={!!busy} onClick={() => prepareComparison()}>基于原方案再建对比</button>
                         </div>
-                        {(() => { const row = bundle.run.comparison?.candidates.find((c) => c.candidate_id === candidate); return row?.reasons?.length ? <div className="comparison-reason"><b>{candidate} · {statusLabels[row.status] || row.status}</b>{row.reasons.map((reason, i) => <p key={i}>{reason}</p>)}<button onClick={() => setProblemsOpen(true)}>查看原因与下一步</button></div> : null; })()}
+                        <CandidateOverview comparison={comparison} parameter={comparedParameter} selected={candidate} disabled={!!busy}
+                          onSelect={setCandidate} onRetry={(row) => prepareComparison(false, row)} />
+                        {comparedParameter && comparedRow && comparisonTarget(comparedRow, comparedParameter) != null &&
+                          <p className="property-note" data-testid="compared-change">{comparedParameter.label} · {number(comparedParameter.value)} → {number(comparisonTarget(comparedRow, comparedParameter))} {comparedParameter.unit}</p>}
+                        {candidateView && comparedRow?.candidate_revision && <div className="property-section comparison-changes">
+                          <h3>布局 V{comparedRow.candidate_revision} 的改动</h3>
+                          {sceneChanges(bundle.native, candidateView.native).map((change, i) => <p key={i}>{change.label}<span>{change.before} → {change.after} {change.unit}</span></p>)}
+                        </div>}
                         {candidateView && comparable ? (
                           <>
                             <div className="comparison-summary">
@@ -2018,6 +2053,18 @@ export default function App() {
                               <p>各项指标分别比较，不用单个总分概括。</p>
                             </div>
                             <div className="delta-list">
+                              <div>
+                                <span>已离场</span>
+                                <small>{bundle.views.baseline.stats.initial - bundle.views.baseline.stats.remaining} → {candidateView.stats.initial - candidateView.stats.remaining} 人</small>
+                              </div>
+                              <div>
+                                <span>最终剩余</span>
+                                <small>{bundle.views.baseline.stats.remaining} → {candidateView.stats.remaining} 人</small>
+                              </div>
+                              <div>
+                                <span>累计拥堵量</span>
+                                <small>{number(bundle.views.baseline.analysis.metrics.congestion_area_time.value)} → {number(candidateView.analysis.metrics.congestion_area_time.value)} m²·s</small>
+                              </div>
                               {[
                                 ["全部离场", "complete"],
                                 ["90% 离场", "t90"],
@@ -2048,14 +2095,6 @@ export default function App() {
                                   </div>
                                 );
                               })}
-                              <div>
-                                <span>最终剩余</span>
-                                <small>
-                                  {bundle.views.baseline.stats.remaining} →{" "}
-                                  {candidateView.stats.remaining} 人
-                                </small>
-                                <b>均有记录</b>
-                              </div>
                             </div>
                             <div className="tradeoff">
                               <Info size={15} />
@@ -2086,7 +2125,7 @@ export default function App() {
                         )}
                       </>
                     ) : mode === "analysis" ? (
-                      <AnalysisPanel key={`${bundle.run.run_id}:${key}`} view={current} time={time} heat={heat} selected={activeHotspot} onHeat={loadHeat} onLocate={locateHotspot} onClear={() => setHotspot(null)} onTime={(value) => { setTime(value); setPlaying(false); }} views={bundle.run.views} viewKey={key} onView={switchKey} onCompare={() => switchMode("compare")} />
+                      <AnalysisPanel key={`${bundle.run.run_id}:${key}`} view={current} time={time} heat={heat} selected={activeHotspot} onHeat={loadHeat} onLocate={locateHotspot} onClear={() => setHotspot(null)} onTime={(value) => { setTime(value); setPlaying(false); }} views={bundle.run.views} viewKey={key} onView={switchKey} onCompare={() => switchMode("compare")} onNewComparison={prepareComparison} busy={!!busy} />
                     ) : (
                       <>
                         <div className="primary-metric">
@@ -2172,10 +2211,11 @@ export default function App() {
                           </select>
                           <button
                             className="text-action"
-                            onClick={() => switchMode("compare")}
+                            onClick={() => bundle.run.comparison ? switchMode("compare") : prepareComparison()}
+                            disabled={!!busy}
                           >
                             <GitCompareArrows size={14} />
-                            进入方案比较
+                            {bundle.run.comparison ? "进入方案比较" : "基于本次结果新建对比"}
                             <ArrowUpRight size={12} />
                           </button>
                         </div>
@@ -2230,7 +2270,7 @@ export default function App() {
       )}
       {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} onProblems={() => setProblemsOpen(true)} />}
       {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
-      {runSetup && !runSuspended && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} settings={runSettings} onSettings={setRunSettings} onProblems={() => setProblemsOpen(true)} onPeople={() => problemAction("scenario")} />}
+      {runSetup && !runSuspended && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} settings={runSettings} onSettings={setRunSettings} onProblems={() => setProblemsOpen(true)} onPeople={() => problemAction("scenario")} onObject={showComparisonObject} />}
       {problemsOpen && native && <ProblemsPanel reference={lastPassedScene} onRepair={applyRepair} scene={native} check={sceneCheck} issues={problemItems} checking={sceneCheck.state === "pending" || !!busy} onCheck={checkNow} onClose={() => setProblemsOpen(false)} onLocate={fixProblem} onAction={problemAction} />}
       {importScreen}
       {emptyLayoutDialog}

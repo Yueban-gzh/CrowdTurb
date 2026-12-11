@@ -18,6 +18,8 @@ E 提供双层场景、评估运行和回放加载接口。C 提供轨迹与实�
 
 ## 创建与读取评估
 
+Studio 从「运行当前方案」提交 `{scene, baseline_only: true}`。对比使用 `POST /api/workbench/runs/{run_id}/compare` 和 `{optimization}`，可指定单个 `target_value`。任务详情包含来源归档编号 `baseline_run_id`。过程、请求字段和旧调用的兼容规则见 [双层接入草案](../contracts/building-restoration.md#优化请求)。
+
 `POST /api/workbench/runs` 只接收 `{"scene": ...}`，场景必须是 `version: "crowdturb-building-1"` 的双层布局。接口返回 202 与已保存的 `run_id`，详情状态为 `queued`、`running`、`succeeded` 或 `failed`。失败记录含 `error.code` 与 `error.message`。服务重启时，遗留的评估标记为中断失败。
 
 双层异步评估固定生成基准和一个楼梯宽度候选，不接收单层 `parameter`。候选采样取自场景的楼梯宽度范围，几何与预算检查仍由 A/D 执行。实际 ONNX 每次最多求解一个预算内合法候选，其他候选保留未评价状态；比较结果可能持平或保留基准，不能把 Mock 推荐作为优化证据。

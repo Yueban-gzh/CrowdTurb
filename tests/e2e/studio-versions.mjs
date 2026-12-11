@@ -27,7 +27,7 @@ async function edit(width) {
 async function compare() {
   await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: "比较", exact: true }).click();
-  await page.getByLabel("修改方案", { exact: true }).selectOption("S0002");
+  await page.locator('[data-candidate-result="S0002"] .candidate-card-details').click();
   await page.getByRole("button", { name: "选择修改方案 B", exact: true }).waitFor();
 }
 try {
@@ -65,10 +65,10 @@ try {
   await page.getByRole("button", { name: "关闭窗口", exact: true }).click();
 
   await open(); await compare();
-  await page.getByLabel("修改方案", { exact: true }).selectOption("S0001");
+  await page.locator('[data-candidate-result="S0001"] .candidate-card-details').click();
   assert.match(await version.innerText(), /尚无结果/);
   assert.equal(await page.locator(".decision-panel").count(), 0);
-  await page.getByLabel("修改方案", { exact: true }).selectOption("S0002");
+  await page.locator('[data-candidate-result="S0002"] .candidate-card-details').click();
   await page.getByRole("button", { name: "保留原方案 A", exact: true }).click();
   await page.getByLabel("方案选择理由", { exact: true }).fill("优先考虑全部人员离场时间。");
   const exporting = page.waitForEvent("download");

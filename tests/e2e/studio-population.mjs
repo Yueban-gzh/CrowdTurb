@@ -102,13 +102,9 @@ try {
   assert.deepEqual(trace.frames[0].agents, localExpected);
   assert.equal(trace.source, "stddn"); assert.equal(trace.frames[0].agents.length, 4);
   const saved = await get(`/api/workbench/runs/${run.run_id}`);
-  assert.ok(saved.run.comparison.candidates.some((c) => c.metrics));
-  for (const row of saved.run.comparison.candidates.filter((c) => c.metrics)) {
-    const candidate = await get(`/api/workbench/runs/${run.run_id}/views/${row.candidate_id}/trajectory`);
-    assert.deepEqual(candidate.frames[0].agents, trace.frames[0].agents);
-    assert.equal(candidate.initial_state_hash, trace.initial_state_hash);
-  }
+  assert.deepEqual(saved.run.views, ["baseline"]);
+  assert.equal(saved.run.comparison, null);
   assert.deepEqual(errors, []);
-  console.log("PASS: real partial-overlap placement, matching 2D/3D starts, warning display, toggle/connection freshness, responsive UI, ONNX run and unchanged candidate initial states", run.run_id);
+  console.log("PASS: real partial-overlap placement, matching 2D/3D starts, warning display, toggle/connection freshness, responsive UI and ONNX baseline run", run.run_id);
 } catch (error) { await page.screenshot({ path: "output/studio-population-failure.png", fullPage: true }).catch(() => {}); throw error; }
 finally { await browser.close(); }
