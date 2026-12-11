@@ -50,5 +50,5 @@
 
 ## 验证口径
 
-- 双层工作台：`python tools/start_workbench.py --onnx-model data/models/eth-hotel-joint.onnx --port 8770`，创建带优化参数的运行（出口/通道/设施/楼梯），在浏览器核对用户可见流程。
+- 双层工作台：`python tools/start_legacy_workbench.py --onnx-model data/models/eth-hotel-joint.onnx --port 8770`，创建带优化参数的运行（出口/通道/设施/楼梯），在浏览器核对用户可见流程。
 - 场景预览：静态服务器打开 `apps/web/scene-preview.html`，加载 `scene-config/scenes/floorplan_review_demo.json`：应看到 W1、O1 琥珀高亮（needs_review），W2、F1 无高亮；“叠加原图”后底图墙线与场景几何对齐。

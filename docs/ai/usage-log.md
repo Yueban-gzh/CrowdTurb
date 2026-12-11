@@ -516,3 +516,8 @@
 - 输入：PR #21、`origin/main` 和现有 `feat/E-workbench-integration`。
 - 输出：在 E 分支合并 `main` 与 PR #21，保留原始提交，并在根 README 补充新版 Studio、IFC 依赖和原持续人流入口的说明。
 - 核查：9 项契约测试、51 项系统测试、67 项 Studio 单测和生产构建通过。仓库检查报告工作区一份原有参考文档缺失。远程推送和 IFC 真实几何验收待确认。
+
+## 2026-12-11 · E 分支切换默认工作台
+
+- 将 `tools/start_workbench.py` 指向 Studio，将原启动器及其 CI 准备步骤迁到显式的旧版命令，并补充 SQLite 记录复制说明。
+- 核查：Studio 首页和 API、复制库中的归档读取、原工作台首页和回放页面均返回 HTTP 200；Studio 生产构建通过。真实 IFC 几何验收仍待 A/C/E 联调。

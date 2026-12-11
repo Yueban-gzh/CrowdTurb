@@ -9,7 +9,7 @@
 从仓库根目录启动，推荐复制已有记录到独立评审库：
 
 ```powershell
-python tools/start_studio.py --seed-db data/D-review.sqlite3
+python tools/start_workbench.py --seed-db data/D-review.sqlite3
 ```
 
 默认网页为 <http://127.0.0.1:8873/>，独立 API 为 8775，数据库为 `data/studio-review.sqlite3`。提供 `--seed-db` 时，首次使用 SQLite 在线备份复制源记录；目标库已存在时不会覆盖它。也可不提供源数据库，直接执行 `python tools/start_studio.py --db data/my-studio.sqlite3`：新库没有运行时打开未计算的建筑布局，可从双层模板开始编辑、保存和运行，不需要先完成一次仿真。

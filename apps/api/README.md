@@ -9,7 +9,7 @@
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-stddn.txt
-.\.venv\Scripts\python.exe tools/start_workbench.py --onnx-model "<本地 ONNX 路径>"
+.\.venv\Scripts\python.exe tools/start_legacy_workbench.py --onnx-model "<本地 ONNX 路径>"
 ```
 
 也可以直接启动 API：

@@ -46,7 +46,7 @@ B 的 `scene` 产物在场景包内包含 `building`。`floors` 每项的 `row` 
 
 ```powershell
 python -m pip install -r requirements-stddn.txt
-python tools/start_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-model "<本地路径>/eth-hotel-joint.onnx"
+python tools/start_legacy_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-model "<本地路径>/eth-hotel-joint.onnx"
 ```
 
 打开 [着陆页](http://127.0.0.1:8773/)，点「进入工作台」到 `/workbench`；确认顶栏显示 `STDDN / ONNX`，点击「评估当前布局」。运行详情和轨迹会记录 `source: stddn` 及模型 SHA-256，权重从本地读取。ONNX 运行失败时会记录失败状态和错误信息。
@@ -57,7 +57,7 @@ python tools/start_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-m
 
 ```powershell
 python -m pip install -r requirements-stddn.txt
-python tools/start_workbench.py --port 8774 --onnx-model "<本地 ONNX 权重路径>"
+python tools/start_legacy_workbench.py --port 8774 --onnx-model "<本地 ONNX 权重路径>"
 ```
 
 在布局编辑页按楼层保存 PNG/JPG，识别墙线，送入编辑器标定并校正后，确认保存双层场景。可调参数来源于 A 的声明，评估时从基准和预算内候选逐项运行。进度、超预算和失败状态随任务保存。一个已评估且可比较的候选可以应用为新版本；该操作保留原运行快照。真实权重、原图、测试库和运行记录保存在本地。

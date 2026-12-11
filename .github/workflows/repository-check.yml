@@ -55,7 +55,7 @@ jobs:
       - name: Install application dependencies
         run: python -m pip install -r requirements-workbench.txt
       - name: Prepare local integrated modules and viewer
-        run: python tools/start_workbench.py --prepare-only >> "$GITHUB_ENV"
+        run: python tools/start_legacy_workbench.py --prepare-only >> "$GITHUB_ENV"
       - name: Run task and artifact integration tests
         run: python -m unittest discover -s tests/system -v
       - name: Install the Chromium test runner

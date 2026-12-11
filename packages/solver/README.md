@@ -33,7 +33,7 @@ python -m unittest discover -s tests/solver -v
 
 ```powershell
 $env:CROWDTURB_RUN_TIMEOUT_S = '1800'
-python tools/start_workbench.py --onnx-model data/models/eth-hotel-joint.onnx
+python tools/start_legacy_workbench.py --onnx-model data/models/eth-hotel-joint.onnx
 ```
 
 调整工作空间预算前应确认机器资源。当前不自动减少人数、不缩短观察时段、不修改采样间隔/指标/比较规则。达到资源预算的任务没有完整结果，不伪装成正常疏散记录；输入仍保留，目前需要从头重算，不支持断点续算。完成整个观察期且有残留人员则属于有效结果，保留其人数和轨迹。默认导出完整场的API可因存储估算拒绝过大请求，已有轨迹、分析和前端热力仍可查看。

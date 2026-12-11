@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const team = process.env.CROWDTURB_TEAM_FIXTURES;
 const viewer = process.env.CROWDTURB_VIEWER_ROOT;
-assert.ok(team && viewer, "Run tools/start_workbench.py --prepare-only and set its environment variables.");
+assert.ok(team && viewer, "Run tools/start_legacy_workbench.py --prepare-only and set its environment variables.");
 
 const directory = await mkdtemp(join(tmpdir(), "crowdturb-browser-"));
 const realModel = process.env.CROWDTURB_ONNX_MODEL;

@@ -14,9 +14,20 @@
 4. 从 [首周任务](docs/backlog.md) 认领任务，按 [协作约定](CONTRIBUTING.md) 提交 PR。
 5. 按下方命令启动双层工作台，并运行检查。
 
-## 启动 ArchFlow Studio
+## 启动默认工作台 ArchFlow Studio
 
-新版 Studio 支持编辑双层布局、导入建筑草稿、运行仿真和比较归档方案。首次启动先在 `apps/web/studio` 执行 `npm ci`，再从仓库根目录用下文配置好 STDDN 依赖的 Python 执行 `tools/start_studio.py`。打开 `http://127.0.0.1:8873/`。IFC 预览需要额外安装 `requirements-ifc.txt`；已有场景和运行记录可以按 Studio 启动说明复制到独立数据库。[Studio 启动说明](apps/web/studio/README.md)
+Studio 支持编辑双层布局、导入建筑草稿、运行仿真和比较归档方案。从仓库根目录执行：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-stddn.txt
+npm --prefix apps/web/studio ci
+.\.venv\Scripts\python.exe tools/start_workbench.py
+```
+
+打开 `http://127.0.0.1:8873/`。模型默认从 `data/models/eth-hotel-joint.onnx` 加载，也可用 `--onnx-model` 指定。IFC 预览需要额外安装 `requirements-ifc.txt`。
+
+首次创建 Studio 数据库时，可加 `--seed-db data/workbench.sqlite3` 复制原工作台中的场景和运行记录。已有 Studio 数据库时，可同时指定新目标，例如 `--db data/studio-from-legacy.sqlite3`，以保留当前 Studio 记录。[Studio 启动说明](apps/web/studio/README.md)
 
 持续人流使用下方的原工作台入口。
 
@@ -27,9 +38,7 @@
 当前只用 Python 标准库 HTTP 服务、SQLite 和原生 HTML / CSS / JavaScript，避免在 BOOT-08 技术评审前锁定产品框架。完整边界见 [W1 系统底座 ADR](docs/decisions/0002-w1-system-bootstrap.md)。
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-stddn.txt
-.\.venv\Scripts\python.exe tools/start_workbench.py
+.\.venv\Scripts\python.exe tools/start_legacy_workbench.py
 ```
 
 打开 `http://127.0.0.1:8770` 进入着陆页，必须点「进入工作台」后再进入城市首页；直接访问 `/workbench` 会自动返回着陆页。进入过的同标签页内，刷新或 `?run=` / `?live=` 深链仍可继续使用。默认数据库为 `data/workbench.sqlite3`。启动器默认读取 `data/models/eth-hotel-joint.onnx`；没有权重时必须用 `--onnx-model "<本地 ONNX 路径>"` 指定，否则拒绝启动。模型权重不入库。

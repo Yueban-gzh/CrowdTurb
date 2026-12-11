@@ -34,12 +34,12 @@ main.js        3D / 2D 渲染、指标面板、时间轴、实时帧
 lib/           Three.js r169 与 OrbitControls（本地 vendored）
 ```
 
-工作台启动时由 `tools/start_workbench.py` 准备 `/viewer/`，并注入运行/实时加载逻辑；不再提供独立单层数据集。坐标映射与 [契约](../../contracts/README.md) 一致：计算平面 x/y，单位米，数组 `[iy][ix]`，Three.js 使用 `(x, height, -y)`。
+工作台启动时由 `tools/start_legacy_workbench.py` 准备 `/viewer/`，并注入运行/实时加载逻辑；不再提供独立单层数据集。坐标映射与 [契约](../../contracts/README.md) 一致：计算平面 x/y，单位米，数组 `[iy][ix]`，Three.js 使用 `(x, height, -y)`。
 
 运行回放需要先启动工作台：
 
 ```powershell
-.\.venv\Scripts\python.exe tools/start_workbench.py --onnx-model "<本地 ONNX 路径>"
+.\.venv\Scripts\python.exe tools/start_legacy_workbench.py --onnx-model "<本地 ONNX 路径>"
 ```
 
 打开 `http://127.0.0.1:8770/`，评估或开始实时仿真后即可在「人流与热点」查看 3D / 2D。回放器不读取模型权重，只消费运行产物。
