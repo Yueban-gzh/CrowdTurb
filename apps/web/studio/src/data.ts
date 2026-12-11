@@ -48,13 +48,19 @@ export async function loadRun(runId: string): Promise<Bundle> {
       const proposal = result.run.comparison?.candidates?.find(
         (c) => c.candidate_id === key,
       );
+      const native = proposal?.candidate_revision
+        ? await api(`/api/workbench/runs/${encodeURIComponent(runId)}/views/${encodeURIComponent(key)}/layout`)
+        : candidateScene(result.scene, proposal);
+      if (proposal?.candidate_revision && native.meta.revision !== view.trajectory.scene_revision) {
+        throw new Error("保存布局版本与该方案轨迹不一致。");
+      }
       return [
         key,
         {
           ...view,
           key,
           stats: timing(view.trajectory),
-          native: candidateScene(result.scene, proposal),
+          native,
         },
       ];
     }),

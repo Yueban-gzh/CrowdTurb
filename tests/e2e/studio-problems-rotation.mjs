@@ -54,14 +54,14 @@ try {
   await page.getByRole("button", { name: "重做修改", exact: true }).click(); await wait(async () => (await scene()).floors[0].geometry.facilities.length === 0, "redo delete");
   await page.getByRole("button", { name: "撤销修改", exact: true }).click(); await page.locator(".tree-items button").filter({ hasText: "服务台 1" }).first().click();
   await field("中心 X（m）", 24); await field("中心 Y（m）", 12.8); await wait(async () => /需要修正/.test(await page.getByTestId("layout-check").innerText()), "real blocked stair");
-  await page.getByRole("button", { name: "运行仿真", exact: true }).click(); await setup.getByLabel("候选最多执行数量").fill("3"); await setup.getByLabel("本次修改额度").fill("2.5");
+  await page.getByRole("button", { name: "运行仿真", exact: true }).click();
   await setup.getByRole("button", { name: "查看当前输入的问题", exact: true }).click();
   await wait(async () => /楼梯平台被占用/.test(await issues.innerText()), "friendly actual issue"); assert.match(await issues.innerText(), /不会|草稿|保留/);
   await page.screenshot({ path: "output/studio-problems-stair.png", fullPage: true });
   await issues.getByRole("button", { name: "定位：连接楼梯", exact: true }).click(); assert.match(await page.getByTestId("editor-properties").innerText(), /连接楼梯/);
   await page.getByRole("button", { name: "撤销修改", exact: true }).click(); await page.getByRole("button", { name: "撤销修改", exact: true }).click();
   await wait(async () => /检查通过/.test(await page.getByTestId("layout-check").innerText()), "repair and recheck");
-  await page.getByRole("button", { name: "运行仿真", exact: true }).click(); assert.equal(await setup.getByLabel("候选最多执行数量").inputValue(), "3"); assert.equal(await setup.getByLabel("本次修改额度").inputValue(), "2.5");
+  await page.getByRole("button", { name: "运行仿真", exact: true }).click(); assert.equal(await setup.getByLabel("本次比较参数").count(), 0);
   await setup.getByRole("button", { name: "关闭计算设置", exact: true }).click();
   // Delayed old error must not overwrite a newer real validation result.
   let oldCheckHeld = false, releaseOldCheck;

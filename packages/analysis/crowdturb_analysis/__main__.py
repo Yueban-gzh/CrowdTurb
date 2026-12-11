@@ -10,6 +10,7 @@ from .candidates import generate_candidates
 from .sampling import auto_candidates
 from .comparison import compare_candidates
 from .demo import build_demo
+from .stationary import stationary_tail
 from scene_io import load_scene
 
 
@@ -36,6 +37,10 @@ def main():
     metrics.add_argument("--field-out", required=True)
     metrics.add_argument("--density-method", choices=["cell", "gaussian_visible"], default="cell")
     metrics.add_argument("--bandwidth-m", type=float)
+    stationary = commands.add_parser("stationary-tail", help="Summarize unchanged positions in the final trajectory frames")
+    stationary.add_argument("trajectory")
+    stationary.add_argument("--min-duration-s", type=float, required=True)
+    stationary.add_argument("--out", required=True)
     search = commands.add_parser("candidates")
     search.add_argument("scene")
     search.add_argument("samples")
@@ -71,6 +76,12 @@ def main():
             write(args.out, result)
             write(args.field_out, field)
             print(f"PASS: {len(field['frames'])} frames; source={result['source']}; output={args.out}")
+        elif args.command == "stationary-tail":
+            if Path(args.out).resolve() == Path(args.trajectory).resolve():
+                raise ValueError("Diagnostic output cannot overwrite trajectory")
+            result = stationary_tail(read(args.trajectory), args.min_duration_s)
+            write(args.out, result)
+            print(f"PASS: {result['stationary']} of {result['remaining']} remaining people; source={result['source']}; output={args.out}")
         elif args.command == "candidates":
             if Path(args.out).resolve() in {Path(args.scene).resolve(), Path(args.samples).resolve()}:
                 raise ValueError("Candidate output cannot overwrite scene or samples")

@@ -1,0 +1,29 @@
+.ifc-toolbar { display: flex; align-items: end; gap: 12px 20px; flex-wrap: wrap; margin-top: 16px; }
+.ifc-toolbar label, .ifc-object-select { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+.ifc-toolbar select, .ifc-object-select select { max-width: 100%; color: #24364b; }
+.ifc-toolbar select, .ifc-object-select select { border: 1px solid #cbd6e3; border-radius: 6px; padding: 7px; background: white; }
+.ifc-file { border: 1px solid #cad9e8; border-radius: 8px; padding: 9px 12px; background: #f4f8fc; }
+.ifc-filename { overflow-wrap: anywhere; }
+.ifc-levels { padding-top: 12px; border-top: 1px solid #dce5ef; }
+.ifc-legend, .ifc-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; }
+.ifc-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+.ifc-wall { fill: #38506c; background: #38506c; }
+.ifc-door { fill: #179480; background: #179480; fill-opacity: .65; }
+.ifc-stair { fill: #c88b34; background: #c88b34; fill-opacity: .68; }
+.ifc-storeys { display: grid; gap: 12px; }
+.ifc-storeys.is-paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ifc-storey { min-width: 0; padding: 12px; border: 1px solid #d5e0ea; border-radius: 9px; background: #fff; }
+.ifc-storey header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.ifc-storey h3 { margin: 0; overflow-wrap: anywhere; font-size: 17px; }
+.ifc-storey header p { margin: 2px 0 8px; }
+.ifc-counts { color: #526984; }
+.ifc-plan, .ifc-empty-plan { display: block; width: 100%; height: clamp(230px, 42vh, 460px); background: #f4f7fa; border: 1px solid #dce5ef; border-radius: 5px; }
+.ifc-plan path { cursor: pointer; }
+.ifc-plan .is-selected { stroke: #226de7; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.ifc-empty-plan { display: grid; place-items: center; color: #59697e; }
+.ifc-object-select { margin-top: 10px; }
+.ifc-notes p { margin: 5px 0; }
+.ifc-draft-controls { margin-block: 12px; }
+.ifc-draft-controls input { max-width: min(100%, 360px); }
+.navigation-import.ifc-preview .new-building-actions { position: static; }
+@media (max-width: 720px) { .ifc-storeys.is-paired { grid-template-columns: minmax(0, 1fr); } }

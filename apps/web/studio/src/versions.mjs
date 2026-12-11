@@ -23,12 +23,14 @@ export function sceneChanges(before, after) {
   const changed = (label, a, b, unit = "") => {
     if (JSON.stringify(a) !== JSON.stringify(b)) rows.push({ label, before: show(a), after: show(b), unit });
   };
+  changed("场馆名称", before.meta?.name, after.meta?.name);
   for (const [key, label] of [["width_m", "楼梯设计宽度"], ["x_m", "楼梯横坐标"], ["lower_y_m", "楼梯一层端点"], ["upper_y_m", "楼梯二层端点"]])
     changed(label, before.stair[key], after.stair[key], "m");
   after.floors.forEach((floor, fi) => {
     const old = before.floors[fi], prefix = `L${fi + 1} · `;
     changed(prefix + "初始人数", old.crowd.zones.reduce((n, z) => n + z.count, 0), floor.crowd.zones.reduce((n, z) => n + z.count, 0), "人");
     changed(prefix + "观察时长", old.params.T, floor.params.T, "s");
+    if (JSON.stringify(old.meta?.floorplan) !== JSON.stringify(floor.meta?.floorplan)) rows.push({ label: prefix + "底图、比例或对齐", before: old.meta?.floorplan?.file_name || "无底图", after: floor.meta?.floorplan?.file_name || "已移除", unit: "" });
     changed(prefix + "楼层尺寸", old.geometry.size, floor.geometry.size, "m");
     for (const [a, b, kind] of [[old.exits, floor.exits, "出口"], [old.geometry.passages, floor.geometry.passages, "通道"], [old.geometry.facilities, floor.geometry.facilities, "设施"]]) {
       const previous = a || [], next = b || [];

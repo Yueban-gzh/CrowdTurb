@@ -15,6 +15,7 @@
 - [后续阶段：计算、分析、编辑、导入与多楼层](05-product-expansion-roadmap.md)：保留热力图与热点分析，安排完整编辑、图片/文件导入和多楼层扩展，附本轮官方产品资料核查。
 - [编辑器、二维三维衔接与建筑导入评审](06-editing-workflow-and-building-import-review.md)：按用户要求暂缓后续实现，核查六个产品的实际编辑/导入说明，评估当前入口和编辑器，提出同一工作台内二维三维协作的建议；尚待本轮讨论确认。
 - [人群设置与八个相关产品/框架对照评审](08-crowd-zone-and-validation-prevention-review.md)：核对 Pathfinder、PTV Viswalk、MassMotion、LEGION、JuPedSim、Vadere、SUMO、Menge 的公开资料，说明我们的实际人数分配、分布区/持续入场/行为/统计区区别、设施冲突与公平比较，给出近期、中期和后期建议；明确访问失败和仅概览证据的范围。
+- [建筑导入与工作区导航调研](09-building-import-and-navigation.md) 对照九款产品的官方资料，提出项目入口、四个工作区与大画布导入流程。
 
 第一版可点击流程草图位于 `apps/web/flow-preview/`，启动后可在本机 8872 端口体验。它读取已有真实记录，不会把演示操作当成新的仿真或正式方案保存。
 

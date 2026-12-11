@@ -27,9 +27,12 @@ def initial_building(team_root: Path) -> dict:
     return default_building(floor)
 
 
-def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None) -> dict:
+def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None,
+                baseline_only=False, saved_baseline=None, candidate=None) -> dict:
     from packages.solver.resources import runtime_budget_s
-    return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization},
+    return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization,
+                                            "baseline_only": baseline_only, "saved_baseline": saved_baseline,
+                                            "candidate": candidate},
                                  [str(model_path.resolve())], timeout=runtime_budget_s(), on_progress=on_progress)
 
 
@@ -123,11 +126,11 @@ def load_layout(raw):
     return layout, raster
 
 
-def build_preview(team_root: Path, scene: dict, simulate, optimization=None, *, on_progress=None) -> dict:
+def build_preview(team_root: Path, scene: dict, simulate, optimization=None, **options) -> dict:
     set_team_paths(team_root)
     if scene.get("version") != BUILDING_VERSION:
         raise ValueError("工作台只支持双层场景。")
-    return build_building_preview(scene, load_layout, simulate, optimization, on_progress=on_progress)
+    return build_building_preview(scene, load_layout, simulate, optimization, **options)
 
 
 if __name__ == "__main__":
@@ -155,8 +158,13 @@ if __name__ == "__main__":
                     with Path(sys.argv[3]).open("a", encoding="utf-8") as stream:
                         stream.write(json.dumps(progress, ensure_ascii=False, allow_nan=False) + "\n")
 
-            preview = build_preview(team_root, scene, TrajectorySolver(StddnModel(Path(sys.argv[2]))),
-                                    request.get("optimization"), on_progress=reporter)
+            model = StddnModel(Path(sys.argv[2]))
+            saved_baseline = request.get("saved_baseline")
+            if saved_baseline and saved_baseline["trajectory"]["model_sha256"] != model.model_sha256:
+                raise ValueError("计算模型与原结果不同，请用当前模型重新运行原方案。")
+            preview = build_preview(team_root, scene, TrajectorySolver(model), request.get("optimization"),
+                                    on_progress=reporter, baseline_only=request.get("baseline_only", False),
+                                    saved_baseline=saved_baseline, candidate=request.get("candidate"))
         print(json.dumps(preview, ensure_ascii=False, allow_nan=False))
     except ResourceBudgetExceeded as error:
         print(str(error))

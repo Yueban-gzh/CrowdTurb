@@ -26,6 +26,7 @@
 .plan-heading label { white-space: nowrap; }
 .plan-scroll { flex: 1; min-height: 230px; overflow: auto; }
 .floor-plan { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+.plan-exit-boundary { stroke: var(--accent); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .plan-shape { cursor: move; stroke: #788693; stroke-width: .08; fill: #d5dce3; outline: none; }
 .plan-shape.wall { stroke-width: .20; stroke: #687381; stroke-linecap: round; }
 .plan-shape.obstacle { fill: #9ba6b1; }
@@ -37,6 +38,7 @@
 .plan-stair { fill: #d0ddea; stroke: #7793b4; stroke-width: .1; cursor: pointer; }
 .floor-plan .selected, .plan-shape.selected rect, .plan-shape:focus-visible { stroke: #315cdd; stroke-width: .2; filter: drop-shadow(0 0 .06px #315cdd); }
 .plan-gesture { fill: #315cdd12; stroke: #315cdd; stroke-width: .12; stroke-dasharray: .25 .15; pointer-events: none; }
+.wall-start { fill: #315cdd; pointer-events: none; }
 .plan-axis { font-size: .65px; fill: #678097; pointer-events: none; }
 .plan-legend { display: flex; flex-wrap: wrap; padding: 8px 18px; gap: 7px 18px; font-size: 10px; color: #70849a; background: #f8fafd; }
 .editor-preview { height: 260px; min-height: 180px; position: relative; flex-shrink: 0; border-top: 1px solid var(--line); }
@@ -92,6 +94,31 @@
 .editor-footnote { border-top: 1px solid #e1e7ee; }
 .editor-three { position: relative; min-width: 0; min-height: 180px; }
 .editor-three-caption { position: absolute; top: 12px; left: 12px; z-index: 4; color: #66829b; font-size: 10px; pointer-events: none; }
+.workspace-center.editing-workspace { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.editing-workspace .viewport-heading { height: auto; min-height: 44px; padding: 7px 14px; }
+.editing-workspace .viewport-heading .section-eyebrow { display: none; }
+.editing-workspace .viewport-heading h1 { margin: 0; font-size: 15px; }
+.editing-workspace .version-bar { min-height: 36px; padding: 5px 14px; }
+.editing-workspace .version-bar > div > span { display: none; }
+.viewports.editing-viewports { flex: 1 0 auto; overflow: visible; }
+.editing-viewports .unified-editor { flex: 1; }
+.editing-viewports .unified-canvases { flex: 1 0 auto; min-height: clamp(380px, 62dvh, 980px); }
+.editing-viewports .unified-canvases .plan-editor { height: auto; }
+.editing-viewports .unified-canvases .plan-editor > svg { height: 0; }
+.editor-reference-details { padding: 8px 14px; background: #f4f7fa; color: #405a7b; }
+.editor-reference-details summary { cursor: pointer; font-size: 12px; }
+.plan-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.plan-nav button { min-height: 25px; font-size: 11px; }
+.floor-plan.is-panning { cursor: grab; }
+.floor-plan.is-panning:active { cursor: grabbing; }
+.main-layout:has(.is-canvas-focus) > :is(.object-panel, .properties) { display: none; }
+.editing-workspace:has(.is-canvas-focus) > :is(.viewport-heading, .version-bar) { display: none; }
+.is-canvas-focus .unified-canvases { min-height: clamp(440px, 73dvh, 1080px); }
+@media (max-width: 800px) {
+  .editing-viewports .unified-canvases { min-height: max(360px, 56dvh); }
+  .editing-viewports .unified-canvases.split { flex: 1 0 auto; min-height: 620px; }
+  .editing-viewports .unified-canvases.split .plan-editor { height: 300px; }
+}
 .unified-properties { padding: 0 18px 18px; }
 .unified-properties .property-object { padding: 15px 0; }
 .editor-property-help { font-size: 10px; line-height: 1.9; color: #72879d; margin: 12px 0; }
