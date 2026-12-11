@@ -14,7 +14,13 @@
 4. 从 [首周任务](docs/backlog.md) 认领任务，按 [协作约定](CONTRIBUTING.md) 提交 PR。
 5. 按下方命令启动双层工作台，并运行检查。
 
-## 启动双层工作台
+## 启动 ArchFlow Studio
+
+新版 Studio 支持编辑双层布局、导入建筑草稿、运行仿真和比较归档方案。首次启动先在 `apps/web/studio` 执行 `npm ci`，再从仓库根目录用下文配置好 STDDN 依赖的 Python 执行 `tools/start_studio.py`。打开 `http://127.0.0.1:8873/`。IFC 预览需要额外安装 `requirements-ifc.txt`；已有场景和运行记录可以按 Studio 启动说明复制到独立数据库。[Studio 启动说明](apps/web/studio/README.md)
+
+持续人流使用下方的原工作台入口。
+
+## 启动原双层工作台
 
 启动直接使用当前 checkout 的 A/B/D 模块，不下载其他分支快照。ONNX 接入、参数选择与产物 API 见 [工作台联调接口](docs/workbench-interfaces.md)。
 
