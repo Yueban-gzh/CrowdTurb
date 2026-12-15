@@ -250,6 +250,80 @@ body {
   font-family: var(--mono);
 }
 
+/* 功能① 按对象查结果：点击 2D 俯视图上的出口 / 楼梯 / 热点后显示统计卡片 */
+.object-info {
+  flex: none;
+  width: min(720px, 100%);
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.object-info-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.object-info-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  flex: none;
+}
+
+.object-info-badge {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.object-info-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.object-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--panel);
+}
+
+.object-chip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.object-jump {
+  align-self: flex-start;
+  padding: 3px 10px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.object-jump:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+
 .view-toolbar {
   display: flex;
   gap: 4px;

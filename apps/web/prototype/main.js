@@ -1022,6 +1022,11 @@ function updateParticles(particles, scene, density, velocity, dMax, dt) {
 // 2D 俯视图（数据坐标：x → 右，y → 上；canvas y 轴向下，需翻转）
 // ---------------------------------------------------------------------------
 
+// 功能①：2D 俯视图当前选中对象（出口 / 楼梯带 / 热点）。
+// 用模块级变量而不是函数参数传递：draw2d 的参数签名是 E 联调适配的补丁锚点，
+// 不能在尾部追加参数，否则工作台注入参考路线时会因锚点失配而启动失败。
+let selectedObject = null;
+
 function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analysis, timeS, agents, sceneSrcGrid) {
   const ctx = canvas.getContext('2d');
   const { nx, ny, dx, dy, origin } = scene.grid;
@@ -1218,6 +1223,49 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
     }
   }
 
+  // 功能①：选中对象高亮（琥珀色，区别于热点红框与出口绿格）
+  const selected = selectedObject;
+  if (selected) {
+    const SEL = '217, 154, 50'; // 琥珀（--amber）
+    if (selected.kind === 'exit') {
+      const sx = nx / srcGrid.nx;
+      const sy = ny / srcGrid.ny;
+      for (const [ex, ey] of selected.cells) {
+        const tx = Math.min(nx - 1, Math.floor(ex * sx));
+        const ty = Math.min(ny - 1, Math.floor(ey * sy));
+        ctx.fillStyle = `rgba(${SEL}, 0.45)`;
+        ctx.fillRect(ox + tx * cs, oy + (ny - 1 - ty) * cs, cs, cs);
+      }
+    } else if (selected.kind === 'stair' && scene.building?.stair) {
+      const stair = scene.building.stair;
+      const sx0 = ox + (stair.left_m / dx) * cs;
+      const sx1 = ox + (stair.right_m / dx) * cs;
+      const sy0 = oy + (ny - (stair.row + stair.rows)) * cs;
+      const sy1 = oy + (ny - stair.row) * cs;
+      ctx.save();
+      ctx.fillStyle = `rgba(${SEL}, 0.30)`;
+      ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+      ctx.strokeStyle = `rgba(${SEL}, 0.95)`;
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(sx0 + 1, sy0 + 1, sx1 - sx0 - 2, sy1 - sy0 - 2);
+      ctx.restore();
+    } else if (selected.kind === 'hotspot') {
+      const h = selected.hotspot;
+      // 热点坐标在 analysis 原始网格上，与现有热点叠加用同一换算（显示网格 / 原始网格）
+      const srcNx = analysis?.gridNx || nx;
+      const ratio = nx / srcNx;
+      const cellW = 4 * ratio; // 与 draw2d 热点聚合口径一致
+      const px = ox + h.ix * ratio * cs;
+      const py = oy + (ny - 1 - (h.iy * ratio + cellW - 1)) * cs;
+      const w = cellW * cs;
+      ctx.fillStyle = `rgba(${SEL}, 0.22)`;
+      ctx.fillRect(px, py, w, w);
+      ctx.strokeStyle = `rgba(${SEL}, 0.95)`;
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(px + 1, py + 1, w - 2, w - 2);
+    }
+  }
+
   // 悬停高亮
   if (hover) {
     ctx.fillStyle = paperView ? 'rgba(180, 86, 46, 0.08)' : 'rgba(255, 255, 255, 0.1)';
@@ -1325,6 +1373,102 @@ function directionSelfCheck(scene, playback) {
 // 分析面板 UI 状态：时间序列折线图在这里登记，
 // 播放时按当前 t 重绘“当前值标记”（D 的 previous_sample 口径）
 const analysisUi = { sparklines: [] };
+
+// ---------------------------------------------------------------------------
+// 功能① 按对象查结果（B 展示口径）
+// 点击 2D 俯视图上的出口 / 楼梯带 / 热点，弹出对应统计卡片。
+// 口径声明：B 端数字直接由 C 轨迹 exit_events / 逐帧位置统计，仅用于回放核对；
+// 正式统计口径由 D 的 analysis 输出为准，两处数字不应互相替代。
+// ---------------------------------------------------------------------------
+
+const OBJECT_SEG_SECONDS = 10; // 出口统计的分段宽度（秒）
+
+// 出口分段通过人数：把该出口的 exit_events 按固定秒数分桶
+function exitSegmentStats(playback, exitId, segS = OBJECT_SEG_SECONDS) {
+  if (playback.kind !== 'trajectory' || !Array.isArray(playback.exitEvents)) return null;
+  const times = playback.frames.map((f) => f.timeS);
+  const tMax = Math.max(...times);
+  const events = playback.exitEvents.filter((e) => e.exitId === exitId);
+  const segments = [];
+  // 桶对齐到 segS 的整数倍，最后一桶收尾到数据上界
+  for (let t0 = 0; t0 < tMax + EPS; t0 += segS) {
+    const t1 = Math.min(t0 + segS, tMax);
+    let count = 0;
+    for (const e of events) {
+      if (e.timeS >= t0 && (e.timeS < t1 || t1 >= tMax)) count++;
+    }
+    segments.push({ t0, t1, count });
+    if (t1 >= tMax) break;
+  }
+  return { total: events.length, segments };
+}
+
+// 跨层人数：由 C 轨迹逐帧位置统计。每人记录出现过的楼层集合与首末楼层，
+// 出现过 ≥2 个楼层即视为跨层；方向按首末楼层比较（一致则为往返）。
+function crossFloorStats(scene, playback) {
+  const floors = scene.building?.floors || [];
+  if (playback.kind !== 'trajectory' || floors.length < 2) return null;
+  const { dx, dy, origin } = scene.grid;
+  const floorOf = (y) => {
+    const iy = Math.floor((y - origin[1]) / dy);
+    for (let fi = 0; fi < floors.length; fi++) {
+      const f = floors[fi];
+      if (iy >= f.row && iy < f.row + f.rows) return fi;
+    }
+    return -1;
+  };
+  const seen = new Map(); // id -> { first, last, floors:Set }
+  for (const frame of playback.frames) {
+    for (const a of frame.agents || []) {
+      const fi = floorOf(a.y);
+      if (fi < 0) continue;
+      const rec = seen.get(a.id);
+      if (!rec) seen.set(a.id, { first: fi, last: fi, floors: new Set([fi]) });
+      else { rec.last = fi; rec.floors.add(fi); }
+    }
+  }
+  let up = 0, down = 0, round = 0, total = 0;
+  for (const rec of seen.values()) {
+    if (rec.floors.size < 2) continue;
+    total += 1;
+    if (rec.last > rec.first) up += 1;
+    else if (rec.last < rec.first) down += 1;
+    else round += 1;
+  }
+  return { total, up, down, round };
+}
+
+// 命中测试：原始网格坐标 → 选中对象（出口优先，其次楼梯带，最后热点）。
+// 热点区域按 draw2d 的 HOTSPOT_CELLS=4 聚合口径换算到原始网格。
+function pickObjectAt(scene, analysis, srcIx, srcIy) {
+  for (const exit of scene.exits) {
+    if (exit.cells.some(([ix, iy]) => ix === srcIx && iy === srcIy)) {
+      return { kind: 'exit', exitId: exit.exitId, cells: exit.cells };
+    }
+  }
+  const stair = scene.building?.stair;
+  if (stair) {
+    const { dx } = scene.grid;
+    const ix0 = Math.floor(stair.left_m / dx);
+    const ix1 = Math.ceil(stair.right_m / dx);
+    if (srcIy >= stair.row && srcIy < stair.row + stair.rows && srcIx >= ix0 && srcIx < ix1) {
+      return { kind: 'stair' };
+    }
+  }
+  if (analysis?.available && analysis.hotspots.length > 0) {
+    const ratio = scene.grid.nx / (analysis.gridNx || scene.grid.nx);
+    const cellW = 4 * ratio;
+    for (const h of analysis.hotspots) {
+      const hx0 = h.ix * ratio;
+      const hy0 = h.iy * ratio;
+      if (srcIx >= hx0 && srcIx < hx0 + cellW && srcIy >= hy0 && srcIy < hy0 + cellW) {
+        return { kind: 'hotspot', hotspot: h };
+      }
+    }
+  }
+  return null;
+}
+
 
 function renderAnalysisPanel(scene, analysis) {
   const body = document.getElementById('analysis-body');
@@ -2012,6 +2156,104 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   canvas2d.addEventListener('mouseleave', () => {
     hover = null;
   });
+
+  // --- 功能①：按对象查结果（点击出口 / 楼梯带 / 热点显示统计卡片） ---
+  const objectInfoEl = document.getElementById('object-info');
+  // 选中状态存模块级 selectedObject（draw2d 高亮用），见 draw2d 上方说明
+
+  canvas2d.addEventListener('click', (evt) => {
+    const cell = cellFromMouse(canvas2d, scene2d, evt);
+    if (!cell) {
+      selectedObject = null;
+      renderObjectInfo();
+      return;
+    }
+    // 显示网格 → 原始网格（2D 视图可能按 stride 降采样）
+    const sx = scene.grid.nx / scene2d.grid.nx;
+    const sy = scene.grid.ny / scene2d.grid.ny;
+    const srcIx = Math.min(scene.grid.nx - 1, Math.floor(cell.ix * sx));
+    const srcIy = Math.min(scene.grid.ny - 1, Math.floor(cell.iy * sy));
+    selectedObject = pickObjectAt(scene, analysis, srcIx, srcIy);
+    renderObjectInfo();
+  });
+
+  // 统计卡片：标题 + 数据条 + 口径标注；热点额外提供“跳到起始时刻”
+  function renderObjectInfo() {
+    if (!objectInfoEl) return;
+    const selected = selectedObject;
+    if (!selected) {
+      objectInfoEl.classList.add('hidden');
+      objectInfoEl.replaceChildren();
+      return;
+    }
+    objectInfoEl.classList.remove('hidden');
+    objectInfoEl.replaceChildren();
+
+    const title = document.createElement('h3');
+    title.className = 'object-info-title';
+    const dot = document.createElement('span');
+    dot.className = 'object-info-dot';
+    title.appendChild(dot);
+    const chips = document.createElement('div');
+    chips.className = 'object-info-chips';
+    const badge = document.createElement('span');
+    badge.className = 'object-info-badge';
+    const addChip = (label, value) => {
+      const chip = document.createElement('span');
+      chip.className = 'object-chip';
+      chip.innerHTML = `${escapeHtml(label)} <strong>${escapeHtml(value)}</strong>`;
+      chips.appendChild(chip);
+    };
+
+    if (selected.kind === 'exit') {
+      title.appendChild(document.createTextNode(`出口 ${selected.exitId} · 分段通过人数`));
+      const stats = exitSegmentStats(playback, selected.exitId);
+      if (!stats) {
+        chips.innerHTML = '<span class="object-chip">当前数据为格子场，不含逐人离场事件，无法统计</span>';
+      } else {
+        for (const seg of stats.segments) {
+          addChip(`${seg.t0}–${seg.t1} s`, `${seg.count} 人`);
+        }
+        addChip('合计', `${stats.total} 人`);
+      }
+      badge.textContent = '口径：B 由 C 轨迹 exit_events 统计，正式口径以 D 输出为准';
+    } else if (selected.kind === 'stair') {
+      title.appendChild(document.createTextNode('楼梯 · 跨层人数'));
+      const stats = crossFloorStats(scene, playback);
+      if (!stats) {
+        chips.innerHTML = '<span class="object-chip">当前数据无逐人轨迹或非双层场景，无法统计</span>';
+      } else {
+        addChip('跨层人数', `${stats.total} 人`);
+        addChip('上行（L1→L2）', `${stats.up} 人`);
+        addChip('下行（L2→L1）', `${stats.down} 人`);
+        if (stats.round > 0) addChip('往返', `${stats.round} 人`);
+      }
+      badge.textContent = '口径：B 由 C 轨迹逐帧楼层位置统计，正式口径以 D 输出为准';
+    } else {
+      const h = selected.hotspot;
+      title.appendChild(document.createTextNode(`热点 @ (${h.ix}, ${h.iy}) · 拥堵时段`));
+      addChip('起始时刻', `${formatNum(h.startS)} s`);
+      addChip('结束', `${formatNum(h.endS)} s`);
+      addChip('持续', `${formatNum(h.durationS)} s`);
+      addChip('峰值密度', `${formatNum(h.peakDensity)} ${h.unit === 'person/m2' ? '人/m²' : h.unit || ''}`);
+      badge.textContent = `口径：D analysis 热点片段（${sourceLabel(analysis.source)}）`;
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.className = 'object-jump';
+      jump.textContent = `跳到起始时刻 ${formatNum(h.startS)} s`;
+      jump.addEventListener('click', () => {
+        tau = h.startS;
+        playing = false;
+        btnPlay.textContent = '播放';
+        slider.value = String(Math.round(((tau - tMin) / span) * 1000));
+        lastClock = performance.now();
+      });
+      objectInfoEl.append(title, chips, badge, jump);
+      return;
+    }
+    objectInfoEl.append(title, chips, badge);
+  }
+
 
   // --- 3D / 2D 视图切换 ---
   let activeView = '3d';
