@@ -1116,11 +1116,15 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   }
 
   // 单元（canvas 行号 = ny-1-iy，保证 y 向上）
-  for (let iy = 0; iy < ny; iy++) {
+  // 数组行号与场景栅格一致：density[iy][ix]、walkable[iy][ix] 的 iy 都是 y 向上计数
+  // （origin + iy*dy）。画布翻转与数组行号只能有一次，所以这里只翻一次。
+  // 画布行翻转在行号保持“与数组一致”时只应在下文的单元循环里发生一次（见 2D 俯视图）。
+  // 这里给每个格子一个 y 向上计数的行号，供 density[row][ix] / walkable[row][ix] 使用。
+  for (let row = 0; row < ny; row++) {
     for (let ix = 0; ix < nx; ix++) {
       const px = ox + ix * cs;
-      const py = oy + (ny - 1 - iy) * cs;
-      if (exitCellsShown.has(`${ix},${iy}`)) {
+      const py = oy + (ny - 1 - row) * cs;
+      if (exitCellsShown.has(`${ix},${row}`)) {
         if (!paperView) {
           ctx.save();
           ctx.shadowColor = `rgba(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]}, 0.8)`;
@@ -1129,9 +1133,9 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
         ctx.fillStyle = `rgb(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]})`;
         ctx.fillRect(px, py, cs, cs);
         if (!paperView) ctx.restore();
-      } else if (scene.walkable[iy][ix]) {
+      } else if (scene.walkable[row][ix]) {
         if (paperView) {
-          const t = dMax > 0 ? Math.sqrt(Math.min(1, Math.max(0, density[iy][ix] / dMax))) : 0;
+          const t = dMax > 0 ? Math.sqrt(Math.min(1, Math.max(0, density[row][ix] / dMax))) : 0;
           const low = [247, 240, 226];
           const high = [189, 91, 48];
           const mid = [217, 154, 50];
@@ -1149,7 +1153,7 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
           }
           ctx.fillStyle = `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
         } else {
-          const [r, g, b] = densityColor(density[iy][ix], dMax);
+          const [r, g, b] = densityColor(density[row][ix], dMax);
           ctx.fillStyle = `rgb(${r * 255 | 0}, ${g * 255 | 0}, ${b * 255 | 0})`;
         }
         ctx.fillRect(px, py, cs, cs);
@@ -1174,9 +1178,10 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   ctx.fillStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.lineWidth = 1.4;
   for (let iy = 0; iy < ny; iy++) {
+    const row = ny - 1 - iy;
     for (let ix = 0; ix < nx; ix++) {
-      if (!scene.walkable[iy][ix]) continue;
-      const [vx, vy] = velocity[iy][ix];
+      if (!scene.walkable[row][ix]) continue;
+      const [vx, vy] = velocity[row][ix];
       const mag = Math.hypot(vx, vy);
       if (mag < 0.02) continue;
       const cx = ox + (ix + 0.5) * cs;
@@ -1268,6 +1273,8 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
     const { dx, dy, origin } = scene.grid;
     const r = Math.max(2, cs * 0.28);
     for (const a of agents) {
+      // 人员位置落在单元中心口径：单元 (ix, iy) 的中心是 origin + ((ix+0.5)*dx, (iy+0.5)*dy)，
+      // 画布上与单元循环保持同一次翻转（行 = ny-1-iy）。
       const px = ox + ((a.x - origin[0]) / dx) * cs;
       const py = oy + ny * cs - ((a.y - origin[1]) / dy) * cs;
       if (px < ox - cs || px > ox + nx * cs + cs || py < oy - cs || py > oy + ny * cs + cs) continue;
