@@ -1785,7 +1785,12 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const cmpParam = params.get('cmp');
   if (cmpParam && !params.get('live')) {
-    await runCompare(params, cmpParam);
+    // 功能②：cmp=overview 先看方案差异总览，点击方案再进双画面对比
+    if (cmpParam === 'overview') {
+      await runCompareOverview(params);
+    } else {
+      await runCompare(params, cmpParam);
+    }
     return;
   }
   const liveId = params.get('live');
@@ -2782,6 +2787,8 @@ function cmpDrawAnnotations(canvas, scene, items, sideIndex) {
         ? `${item.id} ${value(item) ?? '—'}${item.unit}`
         : `${item.id} ${item.text || item.note || ''}`;
     }
+    // 同步楼层裁剪视图下，其他楼层的标注会算出画布外坐标，直接跳过
+    if (py < -24 || py > H + 24 || px < -24 || px > W + 24) continue;
     // 标签底牌
     const tw = ctx.measureText(label).width;
     const bx = Math.min(Math.max(px - tw / 2 - 6, 4), W - tw - 16);
@@ -2828,6 +2835,193 @@ function cmpRenderGeometry(target, items, note) {
     section.append(line);
   }
   target.append(section);
+}
+
+// ---------------------------------------------------------------------------
+// 功能② 多方案比较增强
+// 1) 方案差异总览（?run=<id>&cmp=overview）：先列出本次运行所有可比候选的
+//    关键指标与相对基准差异，点击进入双画面对比；指标读运行记录里的
+//    comparison 报告（D 汇总），B 只做展示。
+// 2) 双画面对比：两侧同步楼层 / 时间 / 色标（时间与色标原有逻辑已统一，
+//    楼层由工具条选择，两侧同时裁剪到同一层）。
+// 3) 切换候选保持同一位置：切换候选或返回总览时把当前时间与楼层写进 URL，
+//    页面载入后恢复到同一时间点与楼层。
+// ---------------------------------------------------------------------------
+
+const CANDIDATE_STATUS_LABELS = {
+  improved: '优于基准',
+  worsened: '劣于基准',
+  unchanged: '与基准相同',
+  pending: '未评价',
+  failed: '求解失败',
+  skipped: '已跳过',
+};
+
+// 总览/切换候选共用的地址拼装：保留时间 t 与楼层 floor，实现“同一位置”
+function cmpPairHref(runId, idA, idB, extra = {}) {
+  const q = new URLSearchParams({ run: runId, cmp: `${idA},${idB}` });
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
+  }
+  return `${location.pathname}?${q.toString()}`;
+}
+
+// 按楼层裁剪显示数据：只影响 B 的显示范围，不改动任何数据本体。
+// 行带取 building.floors[fi] 的 [row, row+rows)，y 原点平移到该层底部，
+// 出口单元键与热点行号同步换算到裁剪后网格。非多层场景返回 null。
+function cropFloorView(scene, analysis, field, fi) {
+  const floors = scene.building?.floors || [];
+  const floor = floors[fi];
+  if (!floor) return null;
+  const { nx, dx, dy, origin } = scene.grid;
+  const row = floor.row;
+  const rows = floor.rows;
+  const grid = { nx, ny: rows, dx, dy, origin: [origin[0], origin[1] + row * dy] };
+  // 楼梯带与该层相交才保留，行号平移；否则该层没有楼梯区域
+  const stair0 = scene.building?.stair;
+  const stair = stair0 && stair0.row + stair0.rows > row && stair0.row < row + rows
+    ? { ...stair0, row: stair0.row - row }
+    : undefined;
+  // 出口单元键换算到裁剪后网格（draw2d 的出口高亮按 ix,iy 键匹配）
+  const exits = new Set();
+  for (const exit of scene.exits) {
+    for (const [ix, iy] of exit.cells) {
+      if (iy >= row && iy < row + rows) exits.add(`${ix},${iy - row}`);
+    }
+  }
+  // 热点行号换算（热点坐标在 analysis 原始网格上，与显示网格同尺寸时 ratio=1）
+  const ratio = scene.grid.nx / (analysis?.gridNx || scene.grid.nx);
+  const hotspots = analysis?.available
+    ? analysis.hotspots
+      .map((h) => ({ ...h, iy: (h.iy * ratio - row) / ratio }))
+      .filter((h) => h.iy >= 0 && h.iy * ratio < rows)
+    : [];
+  return {
+    scene: {
+      ...scene,
+      grid,
+      walkable: scene.walkable.slice(row, row + rows),
+      building: { ...(scene.building || {}), stair },
+    },
+    field: {
+      ...field,
+      frames: field.frames.map((f) => ({
+        timeS: f.timeS,
+        density: f.density.slice(row, row + rows),
+        velocity: f.velocity.slice(row, row + rows),
+      })),
+    },
+    analysis: analysis ? { ...analysis, hotspots } : analysis,
+    exits,
+  };
+}
+
+// 方案差异总览（对比页第一屏）
+async function runCompareOverview(params) {
+  document.body.classList.add('cmp-mode', 'cmp-overview');
+  const pane = document.getElementById('cmp-pane');
+  const mockBanner = document.querySelector('.mock-banner');
+  const runId = params.get('run');
+  if (pane) pane.classList.remove('hidden');
+  if (!runId) {
+    await cmpRenderError(pane, mockBanner, null, '无法打开方案差异总览',
+      '地址缺少运行编号：/viewer/index.html?run=<运行编号>&cmp=overview');
+    return;
+  }
+  if (mockBanner) mockBanner.textContent = 'STDDN · 方案差异总览 · 点击方案进入双画面对比';
+
+  let run = null;
+  let fetchNote = '';
+  try {
+    const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
+    if (resp.ok) run = (await resp.json()).run;
+    else fetchNote = `HTTP ${resp.status}`;
+  } catch {
+    fetchNote = '网络请求失败';
+  }
+
+  const report = run?.comparison;
+  const candidates = (report?.candidates || [])
+    .filter((c) => !run?.views || run.views.includes(c.candidate_id));
+  if (!report || candidates.length === 0) {
+    await cmpRenderError(pane, mockBanner, runId, '没有可对比的方案',
+      fetchNote ? `读取运行记录失败（${fetchNote}）。` : '本次运行没有已求解的候选方案，或运行编号不存在。');
+    return;
+  }
+  if (!pane) return;
+
+  pane.replaceChildren();
+  const section = document.createElement('section');
+  section.className = 'cmp-overview';
+  const h2 = document.createElement('h2');
+  h2.textContent = `方案差异总览 · 运行 ${runId}`;
+  const note = document.createElement('p');
+  note.className = 'cmp-dim';
+  note.textContent = '指标来自 D 的 analysis 汇总（运行记录 comparison 报告），相对基准的变化按同一时刻口径对照；B 只做展示与跳转。';
+  section.append(h2, note);
+
+  // 表格：方案 / 状态 / 关键指标（值 + 相对基准变化）
+  const metricIds = ['exited_people', 'remaining_at_end', 'congestion_area_time']
+    .filter((id) => report.baseline_metrics?.[id] || candidates.some((c) => c.metrics?.[id]));
+  const baseline = report.baseline_metrics || {};
+  const table = document.createElement('table');
+  table.className = 'cmp-overview-table';
+  const head = document.createElement('tr');
+  for (const label of ['方案', '状态', ...metricIds.map((id) => CMP_METRIC_LABELS[id] || id), '']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    head.append(th);
+  }
+  table.append(head);
+
+  const fmtValue = (m) => (m && Number.isFinite(m.value) ? formatNum(m.value) : '—');
+  const deltaCell = (metric) => {
+    const td = document.createElement('td');
+    const base = baseline[metric?.id]?.value;
+    td.append(document.createTextNode(fmtValue(metric)));
+    if (typeof base === 'number' && metric && Number.isFinite(metric.value)) {
+      const delta = metric.value - base;
+      if (Math.abs(delta) > 1e-9) {
+        const sign = delta > 0 ? '+' : '';
+        // 方向好坏由指标含义决定：离场人数增加是改善，其余增加是恶化
+        const good = metric.id === 'exited_people' ? delta > 0 : delta < 0;
+        const span = document.createElement('span');
+        span.className = good ? 'delta-good' : 'delta-bad';
+        span.textContent = ` (${sign}${formatNum(delta)})`;
+        td.append(span);
+      }
+    }
+    return td;
+  };
+
+  const addRow = (id, statusLabel, metrics, isBaseline) => {
+    const tr = document.createElement('tr');
+    if (isBaseline) tr.className = 'cmp-overview-baseline';
+    const name = document.createElement('td');
+    name.textContent = isBaseline ? `${id}（基准）` : id;
+    const status = document.createElement('td');
+    status.textContent = statusLabel;
+    tr.append(name, status);
+    for (const metricId of metricIds) {
+      tr.append(deltaCell({ id: metricId, ...(metrics?.[metricId] || {}) }));
+    }
+    const action = document.createElement('td');
+    const link = document.createElement('a');
+    link.className = 'cmp-overview-link';
+    link.href = cmpPairHref(runId, 'baseline', id);
+    link.textContent = '双画面对比 →';
+    action.append(link);
+    tr.append(action);
+    table.append(tr);
+  };
+
+  addRow('baseline', '基准', baseline, true);
+  for (const candidate of candidates) {
+    if (candidate.candidate_id === 'baseline') continue;
+    addRow(candidate.candidate_id, CANDIDATE_STATUS_LABELS[candidate.status] || candidate.status || '—', candidate.metrics, false);
+  }
+  section.append(table);
+  pane.append(section);
 }
 
 async function runCompare(params, cmpParam) {
@@ -2927,7 +3121,9 @@ async function runCompare(params, cmpParam) {
   const timeLabel = document.getElementById('time-label');
   let playing = true;
   let speed = 1;
-  let tau = tMin;
+  // 功能②：从 URL 恢复“同一位置”——时间 t（秒）与楼层 floor
+  const tInit = Number(params.get('t'));
+  let tau = Number.isFinite(tInit) ? Math.min(tMax, Math.max(tMin, tInit)) : tMin;
   let lastClock = performance.now();
   btnPlay.addEventListener('click', () => {
     playing = !playing;
@@ -2951,13 +3147,14 @@ async function runCompare(params, cmpParam) {
   // 读取失败不阻塞对比（只少标注，不影响画面与指标）。
   let geomItems = [];
   let geomNote = '';
+  let runRecord = null; // 功能②：候选切换下拉需要本次运行的视图清单
   try {
     const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
     if (resp.ok) {
-      const data = await resp.json();
-      const saved = data.scene;
+      runRecord = await resp.json();
+      const saved = runRecord.scene;
       if (saved && Array.isArray(saved.floors)) {
-        const candidates = data.run?.comparison?.candidates || [];
+        const candidates = runRecord.run?.comparison?.candidates || [];
         const changesFor = (id) => candidates.find((c) => c.candidate_id === id)?.changes || [];
         const effective = sides.map((side) => cmpApplyChanges(saved, changesFor(side.id)));
         geomItems = cmpGeometryDiff(effective[0], effective[1]);
@@ -2973,13 +3170,104 @@ async function runCompare(params, cmpParam) {
   cmpRenderGeometry(document.getElementById('cmp-delta'), geomItems, geomNote);
   const chart = document.getElementById('cmp-chart');
 
+  // --- 功能②：同步楼层 / 候选切换工具条（插在双画面上方） ---
+  // 色标（dMax 全局统一）与时间（单一 tau 驱动两侧）本就同步；楼层在此选择。
+  const runViews = runRecord?.run?.views || [];
+  const syncBar = document.createElement('div');
+  syncBar.className = 'cmp-sync-bar';
+  const gridEl = pane.querySelector('.cmp-grid');
+  if (gridEl) pane.insertBefore(syncBar, gridEl);
+
+  const hasFloors = sides.every((s) => (s.scene.building?.floors?.length || 0) >= 2);
+  const floorParam = params.get('floor');
+  let floorSel = (floorParam === '0' || floorParam === '1') && hasFloors ? Number(floorParam) : 'all';
+  const floorCache = new Map(); // key: `${sideIndex}:${floorSel}` → 裁剪视图
+  const floorLabels = ['一层 L1', '二层 L2'];
+
+  function viewFor(side, index) {
+    if (floorSel === 'all') {
+      return { scene: side.scene, field: side.field, analysis: side.analysis, exits: exitSets[index] };
+    }
+    const key = `${index}:${floorSel}`;
+    let view = floorCache.get(key);
+    if (!view) {
+      view = cropFloorView(side.scene, side.analysis, side.field, floorSel)
+        || { scene: side.scene, field: side.field, analysis: side.analysis, exits: exitSets[index] };
+      floorCache.set(key, view);
+    }
+    return view;
+  }
+
+  function gotoPair(idA, idB) {
+    // 切换候选保持同一位置：把当前时间与楼层写进 URL，新页面载入后恢复
+    const next = new URLSearchParams({ run: runId, cmp: `${idA},${idB}` });
+    next.set('t', tau.toFixed(2));
+    if (floorSel !== 'all') next.set('floor', String(floorSel));
+    const field = params.get('field');
+    if (field) next.set('field', field);
+    location.href = `${location.pathname}?${next.toString()}`;
+  }
+
+  if (hasFloors) {
+    const label = document.createElement('span');
+    label.textContent = '同步楼层：';
+    syncBar.append(label);
+    const options = [['all', '全部（含楼梯）'], ['0', floorLabels[0]], ['1', floorLabels[1]]];
+    for (const [value, text] of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cmp-sync-btn' + (floorSel === (value === 'all' ? 'all' : Number(value)) ? ' active' : '');
+      btn.textContent = text;
+      btn.addEventListener('click', () => {
+        floorSel = value === 'all' ? 'all' : Number(value);
+        syncBar.querySelectorAll('.cmp-sync-btn').forEach((el) => el.classList.remove('active'));
+        btn.classList.add('active');
+      });
+      syncBar.append(btn);
+    }
+  }
+
+  if (runViews.length > 0) {
+    // 候选切换：任一侧换成其他方案时，时间与楼层不变（经 URL 恢复）
+    for (const [slot, current] of [[0, ids[0]], [1, ids[1]]]) {
+      const select = document.createElement('select');
+      select.className = 'cmp-select';
+      select.setAttribute('aria-label', slot === 0 ? '左侧方案' : '右侧方案');
+      for (const viewId of runViews) {
+        const option = document.createElement('option');
+        option.value = viewId;
+        option.textContent = viewId;
+        if (viewId === current) option.selected = true;
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        const other = ids[1 - slot];
+        const chosen = select.value;
+        if (chosen === other) {
+          // 两侧相同没有可比性：直接交换两侧（cmp=B,A）
+          gotoPair(ids[1], ids[0]);
+          return;
+        }
+        if (slot === 0) gotoPair(chosen, other);
+        else gotoPair(other, chosen);
+      });
+      syncBar.append(select);
+    }
+    const overviewLink = document.createElement('a');
+    overviewLink.className = 'cmp-sync-overview-link';
+    overviewLink.href = `${location.pathname}?run=${encodeURIComponent(runId)}&cmp=overview`;
+    overviewLink.textContent = '← 方案差异总览';
+    syncBar.append(overviewLink);
+  }
+
   function drawAt(time) {
     sides.forEach((side, index) => {
-      const sampled = sampleNearest(side.field.frames, time) || side.field.frames[0];
+      const view = viewFor(side, index);
+      const sampled = sampleNearest(view.field.frames, time) || view.field.frames[0];
       const people = sampleNearest(side.playback.frames, time) || side.playback.frames[0];
-      draw2d(canvasEls[index], side.scene, sampled.density, sampled.velocity, dMax, null,
-        exitSets[index], side.analysis, sampled.timeS, people?.agents ?? null, side.scene.grid);
-      cmpDrawAnnotations(canvasEls[index], side.scene, geomItems, index);
+      draw2d(canvasEls[index], view.scene, sampled.density, sampled.velocity, dMax, null,
+        view.exits, view.analysis, sampled.timeS, people?.agents ?? null, view.scene.grid);
+      cmpDrawAnnotations(canvasEls[index], view.scene, geomItems, index);
     });
     if (chart) cmpDrawChart(chart, sides, time, tMin, tMax, palette);
     if (timeLabel) timeLabel.textContent = `t = ${time.toFixed(2)} s`;
