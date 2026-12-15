@@ -29,6 +29,8 @@ npm --prefix apps/web/studio ci
 
 首次创建 Studio 数据库时，可加 `--seed-db data/workbench.sqlite3` 复制原工作台中的场景和运行记录。已有 Studio 数据库时，可同时指定新目标，例如 `--db data/studio-from-legacy.sqlite3`，以保留当前 Studio 记录。[Studio 启动说明](apps/web/studio/README.md)
 
+从「项目与运行记录」打开一次成功的计算，在「数据与版本」点击「导出运行归档」，可下载当时的双层布局、网格、轨迹、离场事件、分析和复现信息。支持从原库离线批量导出，也支持直接验证 Building 910 专项 ZIP 和生成独立回放库。详见[运行归档说明](contracts/run-archive.md)。
+
 持续人流使用下方的原工作台入口。
 
 ## 启动原双层工作台

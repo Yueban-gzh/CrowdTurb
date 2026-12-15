@@ -209,6 +209,17 @@ def preview_initial_population(scene, load_layout):
         "count": len(agents), "floors": floors}}
 
 
+def building_identity(layout, floor_rasters):
+    """Identity shared by new solves, baseline reuse and offline verification."""
+    from packages.solver.population import PLACEMENT_VERSION
+    mask_hash = _hash(layout["walkable"])
+    stair = layout["building"]["stair"]
+    digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
+                    "initial_placement": PLACEMENT_VERSION,
+                    "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}})
+    return mask_hash, digest
+
+
 def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None,
                            baseline_only=False, saved_baseline=None, candidate=None):
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
@@ -235,17 +246,9 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     threshold = params.get("jam_density", 1.5)
     basis = "楼层和楼梯的格子密度，阈值取自一楼场景参数"
 
-    def identity(layout, floor_rasters):
-        from packages.solver.population import PLACEMENT_VERSION
-        mask_hash = _hash(layout["walkable"])
-        stair = layout["building"]["stair"]
-        digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash, "initial_placement": PLACEMENT_VERSION,
-                       "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}})
-        return mask_hash, digest
-
     def artifacts(raw, floor_rasters, layout, result_id):
         check_building_agents(agents, raw, floor_rasters, layout)
-        mask_hash, input_hash = identity(layout, floor_rasters)
+        mask_hash, input_hash = building_identity(layout, floor_rasters)
         grid = layout["grid"]
         revision = raw["meta"]["revision"]
         cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
@@ -296,7 +299,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
     else:
         trajectory = saved_baseline["trajectory"]
-        if (trajectory["input_hash"] != identity(baseline, rasters)[1]
+        if (trajectory["input_hash"] != building_identity(baseline, rasters)[1]
                 or trajectory["scene_revision"] != scene["meta"]["revision"]
                 or trajectory["frames"][-1]["time_s"] != params["T"]):
             raise ValueError("原结果与保存的布局或观察时长不一致，请重新运行原方案。")
@@ -313,7 +316,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         plans = [{"candidate_id": "V0001", "scene": candidate, "candidate_revision": options["candidate_revision"],
                   "changes": [], "costs": {}, "status": "pending", "reasons": []}]
     report("candidates")
-    seen = {identity(baseline, rasters)[1]}
+    seen = {building_identity(baseline, rasters)[1]}
     for plan in plans:
         if plan["status"] != "pending":
             continue
@@ -328,7 +331,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             if candidate is not None and candidate_layout["grid"] != baseline["grid"]:
                 raise ValueError("所选版本改变了计算网格。请选择楼层尺寸、分辨率和楼层映射一致的版本。")
             check_building_agents(agents, raw, candidate_rasters, candidate_layout)
-            digest = identity(candidate_layout, candidate_rasters)[1]
+            digest = building_identity(candidate_layout, candidate_rasters)[1]
             if digest in seen:
                 plan.update(status="duplicate", reasons=["与基准或已有候选使用相同计算输入。"])
                 continue
@@ -353,5 +356,8 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     report("complete")
     applied = {row["candidate_id"]: editable_scenes[row["candidate_id"]]
                for row in comparison["candidates"] if row.get("metrics") is not None}
+    # Retain a computed but incomparable layout for inspection without making it applicable.
+    for key in editable_scenes.keys() - applied.keys():
+        views[key]["layout"] = editable_scenes[key]
     return {"scene": scene, "views": views, "editable_scenes": applied,
             "comparison": comparison, "problems": problems}

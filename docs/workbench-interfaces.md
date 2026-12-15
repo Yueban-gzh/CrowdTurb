@@ -16,6 +16,10 @@ E 提供双层场景、评估运行和回放加载接口。C 提供轨迹与实�
 2. `GET /api/workbench/runs/{run}/views/{view}` 返回版本为 `1.0.0` 的清单，含运行编号、方案键、来源和可用产物地址。运行未完成时返回 409，方案不存在时返回 404。
 3. 从 `artifacts` 读取 `scene`、`trajectory` 和 `analysis`。依次用于双层几何与出口、逐人回放和 D 指标；显示热力由 B 从轨迹聚合，避免传输整张密度场。双层运行不提供单层参考路线 `route`。B 可复用 [ES 模块加载器](../apps/web/workbench-api.js) 的 `loadWorkbenchView(run, view)`。
 
+## 下载已有运行
+
+`GET /api/workbench/runs/{run_id}/archive` 只读返回已成功的 STDDN 运行 ZIP。先读 `manifest.json` 中的 `views`、`notes` 和运行编号，再按方案键读取对应的原生布局、组合网格、轨迹和分析。旧候选缺失原生布局时必须检查 `native_scene`。布局草稿不能替代历史场景。文件结构、错误码、只读批量导出与离线校验见[运行归档](../contracts/run-archive.md)。
+
 ## 创建与读取评估
 
 Studio 从「运行当前方案」提交 `{scene, baseline_only: true}`。对比使用 `POST /api/workbench/runs/{run_id}/compare` 和 `{optimization}`，可指定单个 `target_value`。任务详情包含来源归档编号 `baseline_run_id`。过程、请求字段和旧调用的兼容规则见 [双层接入草案](../contracts/building-restoration.md#优化请求)。

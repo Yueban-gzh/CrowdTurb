@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import shutil
 import sys
+from tempfile import SpooledTemporaryFile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -96,6 +98,17 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                     return
                 if not path.startswith("/api/"):
                     raise ApiError(404, "not_found", "请求的页面或接口不存在。")
+                parts = path.strip("/").split("/")
+                if (method == "GET" and len(parts) == 5 and parts[:3] == ["api", "workbench", "runs"]
+                        and parts[4] == "archive"):
+                    # Finish validation and compression before sending any successful response.
+                    with SpooledTemporaryFile(max_size=4 * 1024 * 1024) as archive:
+                        name = service.export_preview(unquote(parts[3]), archive)
+                        size = archive.seek(0, 2)
+                        archive.seek(0)
+                        self._headers(HTTPStatus.OK, size, "application/zip", attachment=name)
+                        shutil.copyfileobj(archive, self.wfile, length=128 * 1024)
+                    return
                 if method == "POST" and path == "/api/workbench/ifc/preview":
                     try:
                         original = self._read_body(MAX_IFC_BYTES, "IFC 文件须不超过 32 MiB。")
@@ -333,12 +346,19 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             self._send_bytes(status, content, "application/json; charset=utf-8", encoding=encoding)
 
         def _send_bytes(self, status: int, content: bytes, content_type: str, *, policy=None, encoding=None) -> None:
+            self._headers(status, len(content), content_type, policy=policy, encoding=encoding)
+            if content:
+                self.wfile.write(content)
+
+        def _headers(self, status, size, content_type, *, policy=None, encoding=None, attachment=None):
             self.send_response(int(status))
             self.send_header("Content-Type", content_type)
+            if attachment:
+                self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
             if encoding is not None:
                 self.send_header("Content-Encoding", encoding)
                 self.send_header("Vary", "Accept-Encoding")
-            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Content-Length", str(size))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "SAMEORIGIN" if policy else "DENY")
@@ -351,8 +371,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             self.send_header("Connection", "close")
             self.close_connection = True
             self.end_headers()
-            if content:
-                self.wfile.write(content)
 
         def log_message(self, format: str, *args) -> None:
             print(f"{self.address_string()} - {format % args}")

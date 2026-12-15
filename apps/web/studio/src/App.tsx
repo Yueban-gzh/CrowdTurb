@@ -42,6 +42,8 @@ import {
   X,
 } from "lucide-react";
 import { api, loadRun, Bundle } from "./data";
+import { archiveRunId, downloadBlob } from "./download.mjs";
+import RunArchive from "./RunArchive";
 import SceneView, { Pose } from "./SceneView";
 import ScenarioSettings from "./ScenarioSettings";
 import VersionBar from "./VersionBar";
@@ -89,16 +91,9 @@ const format = (value: number | null) =>
   value == null ? "未完成" : value.toFixed(2);
 const number = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 function download(name: string, value: any) {
-  const a = document.createElement("a"),
-    url = URL.createObjectURL(
-      new Blob([JSON.stringify(value, null, 2)], {
-        type: "application/json;charset=utf-8",
-      }),
-    );
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(name, new Blob([JSON.stringify(value, null, 2)], {
+    type: "application/json;charset=utf-8",
+  }));
 }
 function initialCount(floor: any) {
   return (floor.crowd?.zones || []).reduce((n, z) => n + z.count, 0);
@@ -1204,6 +1199,8 @@ export default function App() {
     if (navigationPreview) { setPlaying(false); setHomeOpen(true); }
     else setProjects(true);
   }
+  const archiveId = !loading && archiveRunId(bundle?.run, dirty);
+  const archive = archiveId && <RunArchive key={archiveId} runId={archiveId} disabled={!!busy} />;
 
   return (
     <div
@@ -1527,7 +1524,7 @@ export default function App() {
               数据与版本
               <ArrowUpRight size={13} />
             </button>
-            <span>合成商场研究场景</span>
+            <span>{dirty ? "当前布局草稿" : "双层仿真研究场景"}</span>
           </div>
         </aside>
         <main className={"workspace-center" + (editing ? " editing-workspace" : "")}>
@@ -2314,7 +2311,7 @@ export default function App() {
             {projects ? (
               <>
                 <p className="modal-description">
-                  布局版本保存建筑与人群配置；计算记录保留当时的输入、回放与分析，两者分别打开。
+                  导出场景仅保存当前建筑与人群配置。打开一条已完成的计算记录后，可导出该次运行的归档。
                 </p>
                 <div className="project-modal-actions">
                   <button className="outlined" disabled={!!busy} onClick={() => openLayoutEditor(true)}>从双层模板新建</button>
@@ -2343,6 +2340,7 @@ export default function App() {
                     恢复保存场景
                   </button>
                 </div>
+                {archive}
                 <VersionHistory runs={runs} currentRevision={savedMatches ? saved.meta.revision : null} currentRun={bundle?.run.run_id} disabled={!!busy} onOpenVersion={openVersion} onOpenRun={openRun} />
                 <p className="property-note">
                   这里列出真实运行与保存的场景，尚未提供通用多项目管理。
@@ -2357,7 +2355,7 @@ export default function App() {
                   <dt>运行编号</dt>
                   <dd>{bundle.run.run_id}</dd>
                   <dt>来源</dt>
-                  <dd>真实 STDDN 仿真 · 合成商场</dd>
+                  <dd>STDDN 仿真 · {bundle.run.scene_name || "双层场景"}</dd>
                   <dt>当前产物</dt>
                   <dd>{key}</dd>
                   <dt>初始人员</dt>
@@ -2367,6 +2365,7 @@ export default function App() {
                   <dt>模型摘要</dt>
                   <dd>{current.trajectory.model_sha256}</dd>
                 </dl>
+                {archive}
                 <div className="source-explanation">
                   <h3>画面怎样对应数据</h3>
                   <p>

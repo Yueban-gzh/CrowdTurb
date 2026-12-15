@@ -1,0 +1,179 @@
+{
+  "format": "crowdturb-run-archive-1",
+  "run": {
+    "run_id": "preview-af764cafd6e84eb095e39ea8020b3f6c",
+    "created_at": "2026-12-15T09:28:10.070Z",
+    "updated_at": "2026-12-15T09:28:11.267Z",
+    "source": "stddn",
+    "status": "succeeded",
+    "scene_id": "workbench-building",
+    "scene_name": "E 双层归档回归",
+    "scene_revision": 1,
+    "confirmed_scene_revision": 1,
+    "baseline_run_id": "preview-24df636df0794d31a7db48d560b2468d",
+    "candidate_revision": 2,
+    "input_hash": "46e30337bf890536710de20b1f06e1abf3db22f6862ac01e9bb4a5e5e3fc2d82",
+    "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+    "optimization": null,
+    "problems": []
+  },
+  "execution": {
+    "run_id": "preview-af764cafd6e84eb095e39ea8020b3f6c",
+    "started_at": "2026-12-15T09:28:10.080Z",
+    "git_commit": "8686efd4b68c489079f353c7dbe8db32a87dbaff",
+    "source_sha256": "72635d9facbabbf74be298a07b38988f9c239140136af4db1c8872c6d19f9845",
+    "python": "3.12.14",
+    "packages": {
+      "numpy": "1.26.4",
+      "onnxruntime": "1.20.1",
+      "jsonschema": "4.25.1"
+    },
+    "system": "Windows",
+    "release": "11",
+    "architecture": "AMD64",
+    "logical_cpus": 24,
+    "resources": {
+      "wall_timeout_s": 600.0,
+      "pair_workspace_mib": 256.0,
+      "analysis_workspace_mib": 512.0,
+      "max_agent_records": 1000000.0,
+      "max_result_frames": 250000.0
+    },
+    "worker_elapsed_s": 1.078
+  },
+  "baseline_execution": {
+    "run_id": "preview-24df636df0794d31a7db48d560b2468d",
+    "started_at": "2026-12-15T09:28:08.266Z",
+    "git_commit": "8686efd4b68c489079f353c7dbe8db32a87dbaff",
+    "source_sha256": "72635d9facbabbf74be298a07b38988f9c239140136af4db1c8872c6d19f9845",
+    "python": "3.12.14",
+    "packages": {
+      "numpy": "1.26.4",
+      "onnxruntime": "1.20.1",
+      "jsonschema": "4.25.1"
+    },
+    "system": "Windows",
+    "release": "11",
+    "architecture": "AMD64",
+    "logical_cpus": 24,
+    "resources": {
+      "wall_timeout_s": 600.0,
+      "pair_workspace_mib": 256.0,
+      "analysis_workspace_mib": 512.0,
+      "max_agent_records": 1000000.0,
+      "max_result_frames": 250000.0
+    },
+    "worker_elapsed_s": 0.797
+  },
+  "views": {
+    "baseline": {
+      "initial_people": 4,
+      "exited_people": 2,
+      "remaining_at_end": 2,
+      "frame_count": 21,
+      "time_range_s": [
+        0.0,
+        8.0
+      ],
+      "native_scene": true,
+      "scene_revision": 1,
+      "input_hash": "46e30337bf890536710de20b1f06e1abf3db22f6862ac01e9bb4a5e5e3fc2d82",
+      "initial_state_hash": "ba27ac16ecb0e7fdfe8b186a84808a60849fdf306f6c45c7cc885b4f8634f1d7",
+      "behavior_hash": "6ce58d009f9a376a41075a5e257898af9968859aaf40acbf986eb21197203210",
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "simulation_settings": {
+        "dt_s": 0.08,
+        "seed": 0,
+        "integrator": "stddn-euler-1",
+        "planner_version": "grid-four-neighbor-2-lane",
+        "collision_version": "local-separation-2"
+      },
+      "grid": {
+        "nx": 80,
+        "ny": 135,
+        "dx": 0.6,
+        "dy": 0.6,
+        "origin": [
+          0,
+          0
+        ]
+      },
+      "trajectory_version": "0.2.0",
+      "analysis_version": "0.3.0"
+    },
+    "V0001": {
+      "initial_people": 4,
+      "exited_people": 2,
+      "remaining_at_end": 2,
+      "frame_count": 21,
+      "time_range_s": [
+        0.0,
+        8.0
+      ],
+      "native_scene": true,
+      "scene_revision": 2,
+      "input_hash": "c0462c3a7027c11d6150ff4ef9995cf2e8e10bf26c389eed83c50058278729fd",
+      "initial_state_hash": "ba27ac16ecb0e7fdfe8b186a84808a60849fdf306f6c45c7cc885b4f8634f1d7",
+      "behavior_hash": "6ce58d009f9a376a41075a5e257898af9968859aaf40acbf986eb21197203210",
+      "model_sha256": "b3e5faa7e0e8846da3b05f905f4a42da653d9d4e03014cacea12aa29418b5272",
+      "simulation_settings": {
+        "dt_s": 0.08,
+        "seed": 0,
+        "integrator": "stddn-euler-1",
+        "planner_version": "grid-four-neighbor-2-lane",
+        "collision_version": "local-separation-2"
+      },
+      "grid": {
+        "nx": 80,
+        "ny": 135,
+        "dx": 0.6,
+        "dy": 0.6,
+        "origin": [
+          0,
+          0
+        ]
+      },
+      "trajectory_version": "0.2.0",
+      "analysis_version": "0.3.0"
+    }
+  },
+  "notes": [],
+  "files": {
+    "views/baseline/scene.json": {
+      "sha256": "b6effd26a4cddabe2e3e9aef9e56329c75fa736ab3b998dce51fffeb77a3b407",
+      "bytes": 8425
+    },
+    "views/baseline/grid-scene.json": {
+      "sha256": "a5c4c2b4b60aff55cf0022371d3bb922b18535bc927d4de530f1f2fa50c2a4e7",
+      "bytes": 107717
+    },
+    "views/baseline/trajectory.json": {
+      "sha256": "64bc71f394638bf25ae8c54f1abfe95e08409e4f48d512cef3adf40a675804b7",
+      "bytes": 69693
+    },
+    "views/baseline/analysis.json": {
+      "sha256": "47a1203d230e7a2653d0eff2fd79db7fd635665239e126b182196edca2621f93",
+      "bytes": 11742
+    },
+    "views/V0001/scene.json": {
+      "sha256": "adda0da9eececd0e5e5660c964894c69f1db7c7a2cab1949925fed7848c866e6",
+      "bytes": 8425
+    },
+    "views/V0001/grid-scene.json": {
+      "sha256": "6aa8401653a8106b59e2594b07754b1d89a75e4b03208aa74ae658c5f2339e55",
+      "bytes": 107730
+    },
+    "views/V0001/trajectory.json": {
+      "sha256": "ff5bc5fe50b74766fbf7490d8c1d78e786a111d5384b0c3caf71550769013594",
+      "bytes": 69703
+    },
+    "views/V0001/analysis.json": {
+      "sha256": "c162772a6507ee55a2b79e40466f487919f949346bb3df30cbdad8b4a7b141f7",
+      "bytes": 11736
+    },
+    "comparison.json": {
+      "sha256": "79e73d6668a47b1e3fd4a1faad137a9a2ed451f50b17f1c5d5f0febb302519d1",
+      "bytes": 1676
+    }
+  }
+}

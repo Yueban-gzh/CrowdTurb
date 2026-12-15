@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
+from time import monotonic
 
 from jsonschema import Draft7Validator
 
 from .building_workbench import BUILDING_VERSION
 from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_orthogonal_lines
 from .ifc_preview import IfcPreviewError, preview_ifc
+from .run_archive import ArchiveError, filename, write_archive
+from .run_context import execution_context
 from .store import Store
 from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
 from packages.solver.resources import ResourceBudgetExceeded, execution_resources
@@ -258,11 +262,12 @@ class AppService:
                     raise ApiError(422, "different_run_conditions", "所选版本的人群设置或运行参数与原方案不同。请从原布局复制并仅修改建筑。")
         elif not isinstance(optimization, dict) or not isinstance(optimization.get("parameter"), dict):
             raise ApiError(400, "comparison_parameter_required", "请选择要调整的构件参数。")
-        return self.create_preview(artifacts["scene"], optimization, source=record,
+        origin = artifacts.get("baseline_execution") if record.get("baseline_run_id") else artifacts.get("execution")
+        return self.create_preview(artifacts["scene"], optimization, source=record, baseline_execution=origin,
                                    saved_baseline=artifacts["views"]["baseline"], candidate=candidate)
 
     def create_preview(self, scene: dict, optimization=None, *, baseline_only=False, source=None,
-                       saved_baseline=None, candidate=None) -> dict:
+                       saved_baseline=None, candidate=None, baseline_execution=None) -> dict:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if self.model_path is None:
@@ -305,19 +310,23 @@ class AppService:
             if confirmed and all(confirmed[key] == scene.get(key) for key in ("floors", "stair")):
                 record["confirmed_scene_revision"] = revision
                 record["floorplan_images"] = [item["image"] for item in confirmed.get("floorplan_sources", [])]
-        self.store.save_run(record, {"scene": scene, "views": {}})
-        self.executor.submit(self._run_preview, record, scene, saved_baseline, candidate)
+        try:
+            self.store.save_run(record, {"scene": scene, "views": {}})
+        except sqlite3.Error as exc:
+            raise ApiError(503, "run_storage_unavailable", "无法保存运行输入，任务未提交。请检查数据库和磁盘空间。") from exc
+        self.executor.submit(self._run_preview, record, scene, saved_baseline, candidate, baseline_execution)
         return record
 
-    def _run_preview(self, queued: dict, scene: dict, saved_baseline=None, candidate=None) -> None:
+    def _run_preview(self, queued: dict, scene: dict, saved_baseline=None, candidate=None, baseline_execution=None) -> None:
         record = {**queued, "status": "running", "updated_at": utc_now(), "progress": {"stage": "preparing"}}
-        self.store.update_run(record)
 
         def save_progress(progress):
             record.update(progress=progress, updated_at=utc_now())
             self.store.update_run(record)
 
         try:
+            self.store.update_run(record)
+            context = execution_context(record["run_id"], record["updated_at"], self.team_fixtures)
             options = {}
             if queued.get("baseline_only"):
                 options["baseline_only"] = True
@@ -325,8 +334,10 @@ class AppService:
                 options["saved_baseline"] = saved_baseline
             if candidate is not None:
                 options["candidate"] = candidate
+            started = monotonic()
             preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"),
                                   on_progress=save_progress, **options)
+            context["worker_elapsed_s"] = round(monotonic() - started, 6)
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
                 **record,
@@ -346,7 +357,13 @@ class AppService:
             }
             self.store.update_run(completed, {
                 "scene": preview["scene"], "views": preview["views"], "editable_scenes": preview["editable_scenes"],
+                "execution": context, "baseline_execution": baseline_execution,
             })
+        except sqlite3.Error:
+            try:
+                self._fail_preview(record, "run_storage_unavailable", "无法保存运行状态或结果，请检查数据库和磁盘空间。")
+            except sqlite3.Error:
+                LOGGER.exception("Could not persist failure of run %s", record["run_id"])
         except ResourceBudgetExceeded as error:
             self._fail_preview(record, "resource_budget_exceeded", str(error))
         except ValueError as error:
@@ -380,6 +397,21 @@ class AppService:
         summary = {"status": "succeeded", "error": None, **record}
         summary.setdefault("baseline_stair_width_m", artifacts["scene"].get("stair", {}).get("width_m"))
         return summary, artifacts
+
+    def export_preview(self, run_id, target):
+        try:
+            record, artifacts = self.get_preview(run_id)
+            if record["status"] != "succeeded" or record.get("source") != "stddn":
+                raise ApiError(409, "archive_unavailable", "只能导出已完成的 STDDN 运行。")
+            name = filename(run_id)
+            write_archive(target, run_id, record, artifacts)
+            return name
+        except ArchiveError as exc:
+            raise ApiError(422, "invalid_archive", str(exc)) from exc
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
+            raise ApiError(422, "invalid_archive", "归档记录损坏，无法导出。") from exc
+        except (sqlite3.Error, OSError) as exc:
+            raise ApiError(503, "archive_io_error", "暂时无法读取或打包运行记录，请检查磁盘空间后重试。") from exc
 
     def _recover_interrupted_runs(self) -> None:
         for record in self.store.list_runs():

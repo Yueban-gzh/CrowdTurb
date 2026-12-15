@@ -1,6 +1,8 @@
 # 契约测试样例
 
-此目录保留 STDDN 轨迹、聚合场、分析、比较及输入预检的合成样例，用于自动检查，不是产品运行结果。轨迹/分析样例为 `source: mock`；输入预览独立标识且不含模型结果，不代表模型精度、优化效果或安全结论。
+本目录用合成场景检查契约。`*.mock.json` 使用手工构造或派生的样例，输入预览独立标识。运行归档清单来自本地 ONNX 联调。所有样例都不能作为模型精度、优化效果或安全结论的依据。
+
+- [run-archive.manifest.json](run-archive.manifest.json) 来自[4 人双层联调](../docs/evidence/2026-12-15-E-issue22.md)，只保留成功运行的清单。完整 ZIP 保存在本机，格式见[运行归档说明](../contracts/run-archive.md)。
 
 - [initial-population.preview.json](initial-population.preview.json)：两层本地坐标的起点预览契约样例，手工构造；不是仿真或实测轨迹。
 

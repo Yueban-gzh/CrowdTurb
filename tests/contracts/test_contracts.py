@@ -15,6 +15,24 @@ from crowdturb_analysis.core import analyze, check_schema, validate_trajectory
 
 
 class ContractTests(unittest.TestCase):
+    def test_run_archive_requires_the_baseline_and_rejects_ambiguous_sources(self):
+        schema = load_json(ROOT / "contracts/run-archive.schema.json")
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+        sample = load_json(ROOT / "examples/run-archive.manifest.json")
+        validator.validate(sample)
+        legacy = dict(sample, execution=None, baseline_execution=None)
+        validator.validate(legacy)
+        for section, key, value in (("run", "source", "mock"), ("run", "status", "running"),
+                                    ("views", "baseline", None), ("format", None, "unsupported")):
+            changed = copy.deepcopy(sample)
+            if key:
+                changed[section][key] = value
+            else:
+                changed[section] = value
+            with self.assertRaises(ValidationError):
+                validator.validate(changed)
+
     def test_initial_population_preview_has_local_floor_coordinates_and_valid_counts(self):
         schema = load_json(ROOT / "contracts/initial-population.schema.json")
         Draft202012Validator.check_schema(schema)

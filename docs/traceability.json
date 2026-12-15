@@ -34,6 +34,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
         "docs/evidence/2026-12-10-D-execution-resources.md",
         "docs/evidence/2026-12-10-building-910-stall.md"
@@ -47,6 +48,8 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
+        "docs/evidence/2026-12-15-E-pr23-review.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-28-b-visualization-verification.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
@@ -69,6 +72,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-25-D-analysis-passage.md",
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
         "docs/evidence/2026-11-27-DE-integration.md",
@@ -93,6 +97,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-25-D-analysis-passage.md",
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
         "docs/evidence/2026-11-27-DE-integration.md",
@@ -124,6 +129,8 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
+        "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
         "docs/evidence/2026-12-02-restoration.md",
@@ -162,6 +169,8 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
+        "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-12-09-D-repeat-experiments.md",
         "docs/evidence/2026-12-09-D-main-compat.md",
         "docs/evidence/2026-12-09-D-flow-and-sensitivity.md",
@@ -185,6 +194,8 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-15-E-building-910.md",
+        "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-12-02-restoration.md",
         "docs/evidence/2026-12-09-D-candidate-integration.md",
@@ -229,6 +240,7 @@
       ],
       "status": "planned",
       "evidence": [
+        "docs/evidence/2026-12-15-E-pr23-review.md",
         "docs/evidence/2026-12-09-D-studio-workspace.md",
         "docs/evidence/2026-12-09-D-studio-materials.md",
         "docs/evidence/2026-12-10-D-studio-versions.md",

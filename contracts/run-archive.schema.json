@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CrowdTurb single-run ZIP manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "run", "execution", "baseline_execution", "views", "notes", "files"],
+  "properties": {
+    "format": {"const": "crowdturb-run-archive-1"},
+    "run": {
+      "type": "object", "required": ["run_id", "source"],
+      "properties": {
+        "run_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"},
+        "source": {"const": "stddn"}, "status": {"const": "succeeded"},
+        "baseline_run_id": {"type": "string", "minLength": 1},
+        "candidate_revision": {"type": "integer", "minimum": 1},
+        "reconstruction": {"$ref": "#/$defs/reconstruction"}
+      }
+    },
+    "execution": {"$ref": "#/$defs/execution"},
+    "baseline_execution": {"$ref": "#/$defs/execution"},
+    "views": {
+      "type": "object", "required": ["baseline"],
+      "propertyNames": {"pattern": "^[A-Za-z0-9_-]{1,80}$"},
+      "properties": {"baseline": {"properties": {"native_scene": {"const": true}}}},
+      "patternProperties": {"^.+$": {"$ref": "#/$defs/view"}}
+    },
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "files": {
+      "type": "object",
+      "required": ["views/baseline/scene.json", "views/baseline/grid-scene.json", "views/baseline/trajectory.json", "views/baseline/analysis.json"],
+      "propertyNames": {"pattern": "^(comparison|views/[A-Za-z0-9_-]+/(scene|grid-scene|trajectory|analysis))\\.json$"},
+      "additionalProperties": {
+        "type": "object", "required": ["sha256", "bytes"],
+        "properties": {"sha256": {"$ref": "#/$defs/hash"}, "bytes": {"type": "integer", "minimum": 1}}
+      }
+    }
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "reconstruction": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source", "package_sha256", "source_runs", "rebuilt"],
+      "properties": {
+        "source": {"const": "building-910-issue-22-json"},
+        "package_sha256": {"$ref": "#/$defs/hash"},
+        "source_runs": {
+          "type": "object", "required": ["baseline", "V0001"], "additionalProperties": false,
+          "properties": {
+            "baseline": {"type": "string", "pattern": "^preview-[a-f0-9]{32}$"},
+            "V0001": {"type": "string", "pattern": "^preview-[a-f0-9]{32}$"}
+          }
+        },
+        "rebuilt": {"const": ["grid-scene", "analysis", "comparison"]}
+      }
+    },
+    "count": {"type": "integer", "minimum": 0},
+    "execution": {
+      "type": ["object", "null"],
+      "required": ["run_id", "started_at", "git_commit", "source_sha256", "python", "packages", "system", "architecture", "resources", "worker_elapsed_s"],
+      "properties": {
+        "run_id": {"type": "string", "minLength": 1},
+        "git_commit": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"},
+        "source_sha256": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+        "worker_elapsed_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["native_scene", "scene_revision", "input_hash", "initial_state_hash", "behavior_hash", "model_sha256",
+                   "simulation_settings", "grid", "initial_people", "exited_people", "remaining_at_end",
+                   "frame_count", "time_range_s", "trajectory_version", "analysis_version"],
+      "properties": {
+        "native_scene": {"type": "boolean"}, "scene_revision": {"type": "integer", "minimum": 1},
+        "input_hash": {"$ref": "#/$defs/hash"}, "initial_state_hash": {"$ref": "#/$defs/hash"},
+        "behavior_hash": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+        "model_sha256": {"$ref": "#/$defs/hash"},
+        "initial_people": {"$ref": "#/$defs/count"}, "exited_people": {"$ref": "#/$defs/count"},
+        "remaining_at_end": {"$ref": "#/$defs/count"}, "frame_count": {"type": "integer", "minimum": 1},
+        "simulation_settings": {"type": "object", "required": ["dt_s", "seed", "integrator", "planner_version", "collision_version"]},
+        "grid": {"type": "object", "required": ["dx", "dy", "nx", "ny", "origin"]},
+        "time_range_s": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0}},
+        "trajectory_version": {"const": "0.2.0"}, "analysis_version": {"const": "0.3.0"}
+      }
+    }
+  }
+}

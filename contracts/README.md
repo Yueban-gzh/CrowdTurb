@@ -4,6 +4,8 @@
 
 ## 轨迹、聚合场与分析
 
+- [运行归档](run-archive.md) 与[清单 Schema](run-archive.schema.json) 定义 `crowdturb-run-archive-1`，供 Issue #22 逐方案复核双层场景、网格、轨迹、分析和运行环境。格式待相关成员评审。
+
 - [双层恢复接入草案](building-restoration.md)：Issue #12，完整双层 JSON、参数/预算请求、D 比较与按需聚合场，待相关成员评审。
 - [初始人员预览](initial-population.schema.json)：`crowdturb-initial-population-1`，校验成功响应中的可选初始点预览；各层本地米制坐标、生成版本、模型间距及有效栅格面积，语义见双层接入草案。
 

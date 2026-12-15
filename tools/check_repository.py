@@ -104,6 +104,9 @@ def main() -> int:
     check_schema(derived, "derived-field")
     check_schema(analysis, "analysis")
     from jsonschema import Draft202012Validator
+    archive_schema = load_json(ROOT / "contracts/run-archive.schema.json")
+    Draft202012Validator.check_schema(archive_schema)
+    Draft202012Validator(archive_schema).validate(load_json(ROOT / "examples/run-archive.manifest.json"))
     preview = load_json(ROOT / "examples/initial-population.preview.json")
     Draft202012Validator(load_json(ROOT / "contracts/initial-population.schema.json")).validate(preview)
     require([floor["floor_index"] for floor in preview["floors"]] == [0, 1], "Preview floor indices must be ordered")
@@ -114,7 +117,7 @@ def main() -> int:
     expected_demo = build_demo(load_scene(SCENE_LIB.parent / "scenes/passage_optimization_example.json"))
     require(comparison == expected_demo["comparison"], "Mock comparison is stale")
 
-    print("PASS: trajectory, derived-field, analysis and comparison contracts")
+    print("PASS: trajectory, derived-field, analysis, comparison, initial population and archive contracts")
     print("PASS: mock aggregation and comparison regenerated; no simulator called")
     print(f"PASS: {check_document_links()} local document links")
     print(f"PASS: {check_traceability()} requirement trace entries (not product acceptance)")
