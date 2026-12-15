@@ -431,6 +431,34 @@ body.cmp-overview .controls-bar {
   color: var(--amber);
 }
 
+/* 功能③ 性能计时面板 */
+.perf-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.perf-grid > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px dashed var(--border-soft);
+  padding-bottom: 4px;
+}
+
+.perf-grid span {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.perf-grid strong {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
 
 .view-toolbar {
   display: flex;

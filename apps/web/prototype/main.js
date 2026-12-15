@@ -26,6 +26,64 @@ import { timingComparison } from './trajectory-timing.js';
 
 const EPS = 1e-9;
 
+// ---------------------------------------------------------------------------
+// 功能③ 大结果稳定播放：显示性能计时（先测量，再决定分片加载方案）
+// 只测量 B 显示层成本：首屏加载（取数 / 适配 / 首帧）、拖动时间轴响应、
+// 连续播放每帧成本。口径与任何统计指标无关，不作为实验证据使用。
+// ---------------------------------------------------------------------------
+
+const PERF = {
+  t0: performance.now(),   // 模块加载起点（近似页面打开时刻）
+  fetchMs: null,           // 运行产物取数耗时
+  adaptMs: null,           // 适配层归一化耗时
+  firstFrameMs: null,      // 首帧绘制完成耗时
+  drag: [],                // 拖动时间轴 → 画面更新的延迟样本
+  frames: [],              // 每帧绘制耗时样本（最近 180 帧）
+};
+const PERF_SAMPLE_CAP = 180;
+const PERF_AVG_WINDOW = 60;
+
+function perfRecordFrame(ms) {
+  PERF.frames.push(ms);
+  if (PERF.frames.length > PERF_SAMPLE_CAP) PERF.frames.shift();
+}
+
+function perfAverage(samples, lastN = PERF_AVG_WINDOW) {
+  if (samples.length === 0) return null;
+  const tail = samples.slice(-lastN);
+  return tail.reduce((a, b) => a + b, 0) / tail.length;
+}
+
+function perfMax(samples) {
+  return samples.length ? Math.max(...samples) : null;
+}
+
+// 性能面板：每秒刷新一次（由播放循环节流调用）
+function renderPerfPanel() {
+  const body = document.getElementById('perf-body');
+  if (!body) return;
+  const frameAvg = perfAverage(PERF.frames);
+  const dragAvg = perfAverage(PERF.drag, 20);
+  const fmt = (v) => (v == null ? '—' : v >= 100 ? v.toFixed(0) : v.toFixed(1));
+  const rows = [
+    ['首屏取数', PERF.fetchMs == null ? '—' : `${fmt(PERF.fetchMs)} ms`],
+    ['适配层', PERF.adaptMs == null ? '—' : `${fmt(PERF.adaptMs)} ms`],
+    ['首帧完成', PERF.firstFrameMs == null ? '—' : `${fmt(PERF.firstFrameMs)} ms`],
+    ['拖动响应', dragAvg == null ? '拖动时间轴后显示' : `均值 ${fmt(dragAvg)} ms · 峰值 ${fmt(perfMax(PERF.drag))} ms`],
+    ['连续播放', frameAvg == null ? '—' : `${fmt(frameAvg)} ms/帧 ≈ ${fmt(1000 / Math.max(frameAvg, 0.1))} FPS`],
+    ['帧规模', `${(PERF.frameCount ?? 0) || '—'} 帧`],
+  ];
+  body.replaceChildren(...rows.map(([label, value]) => {
+    const div = document.createElement('div');
+    const dt = document.createElement('span');
+    dt.textContent = label;
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    div.append(dt, strong);
+    return div;
+  }));
+}
+
 // 稳健色标上限：取“有人的格子”密度的 85 分位数。
 // 人群密度分布高度偏态，用最大值会撑满色标；85 分位让常见高密度区落在红段，
 // 少数极端格仍显示为更亮的警示色。只看非零单元，避免大片空地稀释。
@@ -1797,6 +1855,7 @@ async function main() {
   const live = liveId ? await requestLiveWorkbench(liveId) : null;
   const fieldRequested = params.get('field') === '1';
   let fieldFallback = false;
+  const perfLoadStart = performance.now(); // 功能③：首屏取数计时
   const view = live
     ? {
       scene: live.layout,
@@ -1812,6 +1871,7 @@ async function main() {
         fieldFallback = true;
         return loadWorkbenchView(params.get('run'), params.get('view') || 'baseline', {includeField: false});
       });
+  PERF.fetchMs = live ? 0 : performance.now() - perfLoadStart;
   const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
   if (live) {
     document.documentElement.classList.add('live-view');
@@ -1838,6 +1898,7 @@ async function main() {
   }
 
   // --- 适配层：原始数据 → 内部表示 ---
+  const perfAdaptStart = performance.now(); // 功能③：适配层计时
   const scene = rawScene.building
     ? {...adaptSceneBundle(rawScene), building: rawScene.building}
     : adaptSceneBundle(rawScene);
@@ -1860,6 +1921,8 @@ async function main() {
 
   // 热力图数据：实时帧按格子聚合；运行产物直接使用 D 的聚合场。
   const fieldForHeat = live || !field ? trajectoryToField(playback, scene) : adaptDerivedField(field);
+  PERF.adaptMs = performance.now() - perfAdaptStart; // 功能③：适配层计时（含轨迹→场聚合）
+  PERF.frameCount = playback.frames.length;
 
   const { fatal, warnings, info } = validate(scene, playback, analysis);
   statusEl.innerHTML = '';
@@ -2151,6 +2214,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     playing = false;
     btnPlay.textContent = '播放';
     lastClock = performance.now();
+    PERF.dragPendingAt = performance.now(); // 功能③：拖动响应起点
   });
   speedSel.addEventListener('change', () => {
     speed = Number(speedSel.value);
@@ -2307,6 +2371,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   function tick(now) {
     const dt = Math.min((now - lastClock) / 1000, 0.1);
     lastClock = now;
+    const perfFrameStart = performance.now(); // 功能③：每帧绘制成本计时起点
 
     if (playing) {
       tau += dt * speed;
@@ -2369,6 +2434,18 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     }
 
     renderer.render(sceneRoot, camera);
+    // 功能③：记录每帧绘制成本 / 首帧完成时刻 / 拖动响应延迟
+    if (PERF.firstFrameMs == null) PERF.firstFrameMs = performance.now() - PERF.t0;
+    perfRecordFrame(performance.now() - perfFrameStart);
+    if (PERF.dragPendingAt != null) {
+      PERF.drag.push(performance.now() - PERF.dragPendingAt);
+      if (PERF.drag.length > 60) PERF.drag.shift();
+      PERF.dragPendingAt = null;
+    }
+    if (!tick.perfPanelLast || now - tick.perfPanelLast > 1000) {
+      tick.perfPanelLast = now;
+      renderPerfPanel();
+    }
     // 页面在后台/被遮挡时 rAF 会暂停；用 setTimeout 兜底，保证播放不中断
     // （切回前台后 rAF 恢复，setTimeout 分支自动退出）
     if (document.visibilityState === 'hidden' || window.__forceTimers) {
