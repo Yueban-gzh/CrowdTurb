@@ -58,6 +58,7 @@
       <div id="view-2d-pane" class="view-2d-pane hidden" role="tabpanel">
         <canvas id="view-2d" width="1200" height="900"></canvas>
         <p id="cell-info" class="hint cell-info-bar">将鼠标移到俯视图上查看单元数据。</p>
+        <div id="object-info" class="object-info hidden"></div>
       </div>
 
       <div id="cmp-pane" class="cmp-pane hidden" role="tabpanel" aria-label="两方案对比">
@@ -149,6 +150,21 @@
         <div id="analysis-body" class="analysis-body">
           <p class="hint">正在加载分析结果…</p>
         </div>
+      </div>
+
+      <div class="panel" id="perf-panel">
+        <div class="panel-head-row">
+          <h2>性能计时</h2>
+          <span class="status-badge" title="B 显示层性能测量，用于决定大结果分片加载方案">测量中</span>
+        </div>
+        <div id="perf-body" class="perf-grid">
+          <div><span>首屏取数</span><strong>—</strong></div>
+          <div><span>适配层</span><strong>—</strong></div>
+          <div><span>首帧完成</span><strong>—</strong></div>
+          <div><span>拖动响应</span><strong>—</strong></div>
+          <div><span>连续播放</span><strong>—</strong></div>
+        </div>
+        <p class="hint">只测量 B 显示层成本（取数 / 适配 / 首帧 / 拖动响应 / 每帧绘制），与统计口径无关；用于决定大结果分片加载方案。</p>
       </div>
 
       <section class="panel stage-meta" aria-label="运行信息">

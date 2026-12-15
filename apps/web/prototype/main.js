@@ -26,6 +26,64 @@ import { timingComparison } from './trajectory-timing.js';
 
 const EPS = 1e-9;
 
+// ---------------------------------------------------------------------------
+// 功能③ 大结果稳定播放：显示性能计时（先测量，再决定分片加载方案）
+// 只测量 B 显示层成本：首屏加载（取数 / 适配 / 首帧）、拖动时间轴响应、
+// 连续播放每帧成本。口径与任何统计指标无关，不作为实验证据使用。
+// ---------------------------------------------------------------------------
+
+const PERF = {
+  t0: performance.now(),   // 模块加载起点（近似页面打开时刻）
+  fetchMs: null,           // 运行产物取数耗时
+  adaptMs: null,           // 适配层归一化耗时
+  firstFrameMs: null,      // 首帧绘制完成耗时
+  drag: [],                // 拖动时间轴 → 画面更新的延迟样本
+  frames: [],              // 每帧绘制耗时样本（最近 180 帧）
+};
+const PERF_SAMPLE_CAP = 180;
+const PERF_AVG_WINDOW = 60;
+
+function perfRecordFrame(ms) {
+  PERF.frames.push(ms);
+  if (PERF.frames.length > PERF_SAMPLE_CAP) PERF.frames.shift();
+}
+
+function perfAverage(samples, lastN = PERF_AVG_WINDOW) {
+  if (samples.length === 0) return null;
+  const tail = samples.slice(-lastN);
+  return tail.reduce((a, b) => a + b, 0) / tail.length;
+}
+
+function perfMax(samples) {
+  return samples.length ? Math.max(...samples) : null;
+}
+
+// 性能面板：每秒刷新一次（由播放循环节流调用）
+function renderPerfPanel() {
+  const body = document.getElementById('perf-body');
+  if (!body) return;
+  const frameAvg = perfAverage(PERF.frames);
+  const dragAvg = perfAverage(PERF.drag, 20);
+  const fmt = (v) => (v == null ? '—' : v >= 100 ? v.toFixed(0) : v.toFixed(1));
+  const rows = [
+    ['首屏取数', PERF.fetchMs == null ? '—' : `${fmt(PERF.fetchMs)} ms`],
+    ['适配层', PERF.adaptMs == null ? '—' : `${fmt(PERF.adaptMs)} ms`],
+    ['首帧完成', PERF.firstFrameMs == null ? '—' : `${fmt(PERF.firstFrameMs)} ms`],
+    ['拖动响应', dragAvg == null ? '拖动时间轴后显示' : `均值 ${fmt(dragAvg)} ms · 峰值 ${fmt(perfMax(PERF.drag))} ms`],
+    ['平均绘制耗时', frameAvg == null ? '—' : `${fmt(frameAvg)} ms/帧`],
+    ['帧规模', `${(PERF.frameCount ?? 0) || '—'} 帧`],
+  ];
+  body.replaceChildren(...rows.map(([label, value]) => {
+    const div = document.createElement('div');
+    const dt = document.createElement('span');
+    dt.textContent = label;
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    div.append(dt, strong);
+    return div;
+  }));
+}
+
 // 稳健色标上限：取“有人的格子”密度的 85 分位数。
 // 人群密度分布高度偏态，用最大值会撑满色标；85 分位让常见高密度区落在红段，
 // 少数极端格仍显示为更亮的警示色。只看非零单元，避免大片空地稀释。
@@ -206,13 +264,9 @@ function lerpVelocity(a, b, t) {
   ]));
 }
 
-// 单帧采样（不插值）：直接返回预计算的帧对象，零分配。
-// 播放时用 nearest 帧即可——帧间隔本来就密（0.5 s），插值的视觉收益
-// 远小于每帧分配数千个数组对象带来的 GC 压力（这是之前卡死的主因）。
+// 使用不晚于游标的最近保存帧，包括末帧。
 function sampleNearest(frames, timeS) {
-  let k = 0;
-  while (k < frames.length - 2 && timeS > frames[k + 1].timeS) k++;
-  return frames[k];
+  return frames.findLast((frame) => frame.timeS <= timeS) ?? frames[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -1022,6 +1076,32 @@ function updateParticles(particles, scene, density, velocity, dMax, dt) {
 // 2D 俯视图（数据坐标：x → 右，y → 上；canvas y 轴向下，需翻转）
 // ---------------------------------------------------------------------------
 
+// 功能①：2D 俯视图当前选中对象（出口 / 楼梯带 / 热点）。
+// 用模块级变量而不是函数参数传递：draw2d 的参数签名是 E 联调适配的补丁锚点，
+// 不能在尾部追加参数，否则工作台注入参考路线时会因锚点失配而启动失败。
+let selectedObject = null;
+
+// Source rows belong to the full simulation grid. Keep them in that coordinate
+// system until rendering, including when the displayed grid is cropped or coarser.
+function projectGrid(source, display) {
+  const x = (ix) => (source.origin[0] + ix * source.dx - display.origin[0]) / display.dx;
+  const y = (iy) => (source.origin[1] + iy * source.dy - display.origin[1]) / display.dy;
+  const exitKey = (ix, iy) => `${Math.floor(x(ix + 0.5))},${Math.floor(y(iy + 0.5))}`;
+  const stairBox = (stair) => stair && ({
+    left: (stair.left_m - display.origin[0]) / display.dx,
+    right: (stair.right_m - display.origin[0]) / display.dx,
+    bottom: y(stair.row), top: y(stair.row + stair.rows),
+  });
+  const hotspotBox = (h) => ({
+    left: x(h.ix), right: x(h.ix + 1), bottom: y(h.iy), top: y(h.iy + 1),
+  });
+  return { exitKey, stairBox, hotspotBox };
+}
+
+function activeHotspot(h, timeS) {
+  return h.startS <= timeS && timeS <= h.endS;
+}
+
 function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analysis, timeS, agents, sceneSrcGrid) {
   const ctx = canvas.getContext('2d');
   const { nx, ny, dx, dy, origin } = scene.grid;
@@ -1040,24 +1120,23 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   // exitCells 用原始网格坐标，而 2D 可能是降采样后的网格，必须换算，
   // 否则只有坐标碰巧重合的格子会变绿（真实 bug：人从没标绿的出口离开）。
   const srcGrid = sceneSrcGrid || scene.grid;
+  const projection = projectGrid(srcGrid, scene.grid);
   const exitCellsShown = new Set();
-  {
-    const sx = nx / srcGrid.nx;
-    const sy = ny / srcGrid.ny;
-    for (const key of exitCells) {
-      const [ex, ey] = key.split(',').map(Number);
-      const tx = Math.min(nx - 1, Math.floor(ex * sx));
-      const ty = Math.min(ny - 1, Math.floor(ey * sy));
-      exitCellsShown.add(`${tx},${ty}`);
-    }
+  for (const key of exitCells) {
+    const [ex, ey] = key.split(',').map(Number);
+    exitCellsShown.add(projection.exitKey(ex, ey));
   }
 
   // 单元（canvas 行号 = ny-1-iy，保证 y 向上）
-  for (let iy = 0; iy < ny; iy++) {
+  // 数组行号与场景栅格一致：density[iy][ix]、walkable[iy][ix] 的 iy 都是 y 向上计数
+  // （origin + iy*dy）。画布翻转与数组行号只能有一次，所以这里只翻一次。
+  // 画布行翻转在行号保持“与数组一致”时只应在下文的单元循环里发生一次（见 2D 俯视图）。
+  // 这里给每个格子一个 y 向上计数的行号，供 density[row][ix] / walkable[row][ix] 使用。
+  for (let row = 0; row < ny; row++) {
     for (let ix = 0; ix < nx; ix++) {
       const px = ox + ix * cs;
-      const py = oy + (ny - 1 - iy) * cs;
-      if (exitCellsShown.has(`${ix},${iy}`)) {
+      const py = oy + (ny - 1 - row) * cs;
+      if (exitCellsShown.has(`${ix},${row}`)) {
         if (!paperView) {
           ctx.save();
           ctx.shadowColor = `rgba(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]}, 0.8)`;
@@ -1066,9 +1145,9 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
         ctx.fillStyle = `rgb(${EXIT_COLOR[0]}, ${EXIT_COLOR[1]}, ${EXIT_COLOR[2]})`;
         ctx.fillRect(px, py, cs, cs);
         if (!paperView) ctx.restore();
-      } else if (scene.walkable[iy][ix]) {
+      } else if (scene.walkable[row][ix]) {
         if (paperView) {
-          const t = dMax > 0 ? Math.sqrt(Math.min(1, Math.max(0, density[iy][ix] / dMax))) : 0;
+          const t = dMax > 0 ? Math.sqrt(Math.min(1, Math.max(0, density[row][ix] / dMax))) : 0;
           const low = [247, 240, 226];
           const high = [189, 91, 48];
           const mid = [217, 154, 50];
@@ -1086,7 +1165,7 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
           }
           ctx.fillStyle = `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
         } else {
-          const [r, g, b] = densityColor(density[iy][ix], dMax);
+          const [r, g, b] = densityColor(density[row][ix], dMax);
           ctx.fillStyle = `rgb(${r * 255 | 0}, ${g * 255 | 0}, ${b * 255 | 0})`;
         }
         ctx.fillRect(px, py, cs, cs);
@@ -1110,14 +1189,14 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   ctx.strokeStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.fillStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.lineWidth = 1.4;
-  for (let iy = 0; iy < ny; iy++) {
+  for (let row = 0; row < ny; row++) {
     for (let ix = 0; ix < nx; ix++) {
-      if (!scene.walkable[iy][ix]) continue;
-      const [vx, vy] = velocity[iy][ix];
+      if (!scene.walkable[row][ix]) continue;
+      const [vx, vy] = velocity[row][ix];
       const mag = Math.hypot(vx, vy);
       if (mag < 0.02) continue;
       const cx = ox + (ix + 0.5) * cs;
-      const cy = oy + (ny - 0.5 - iy) * cs;
+      const cy = oy + (ny - 0.5 - row) * cs;
       const len = Math.min(cs * 0.42, mag * 60);
       const ux = (vx / mag) * len;
       const uy = -(vy / mag) * len; // canvas y 翻转
@@ -1139,11 +1218,12 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   }
 
   const stair = scene.building?.stair;
+  const band = projection.stairBox(stair);
   if (paperView && stair) {
-    const sx0 = ox + (stair.left_m / dx) * cs;
-    const sx1 = ox + (stair.right_m / dx) * cs;
-    const sy0 = oy + (ny - (stair.row + stair.rows)) * cs;
-    const sy1 = oy + (ny - stair.row) * cs;
+    const sx0 = ox + band.left * cs;
+    const sx1 = ox + band.right * cs;
+    const sy0 = oy + (ny - band.top) * cs;
+    const sy1 = oy + (ny - band.bottom) * cs;
     ctx.save();
     ctx.fillStyle = 'rgba(217, 154, 50, 0.14)';
     ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
@@ -1182,21 +1262,19 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   // 重要：热点的 ix/iy 是 D 按原始网格给出的，而 2D 视图可能显示降采样后的网格，
   // 必须按同一比例换算，否则会画到画布外面（曾出现红框跑到场馆外）。
   if (analysis?.available && analysis.hotspots.length > 0 && Number.isFinite(timeS)) {
-    const HOTSPOT_CELLS = 4;                       // 演示数据的聚合格：4 个原栅格
-    const srcNx = analysis.gridNx || nx;           // 热点坐标所在的原始网格宽
-    const ratio = nx / srcNx;                      // 原始网格 → 当前显示网格
-    const cellW = Math.max(HOTSPOT_CELLS * ratio, 1);
     for (const h of analysis.hotspots) {
-      if (timeS < h.startS || timeS > h.endS) continue;
-      const px = ox + h.ix * ratio * cs;
-      const py = oy + (ny - 1 - (h.iy * ratio + cellW - 1)) * cs;
-      const w = cellW * cs;
+      if (!activeHotspot(h, timeS)) continue;
+      const box = projection.hotspotBox(h);
+      const px = ox + box.left * cs;
+      const py = oy + (ny - box.top) * cs;
+      const w = (box.right - box.left) * cs;
+      const height = (box.top - box.bottom) * cs;
       // 热点只描边 + 极淡填充：避免密集时把个体点和热力色完全盖住
       ctx.fillStyle = paperView ? 'rgba(180, 86, 46, 0.08)' : 'rgba(255, 72, 61, 0.10)';
-      ctx.fillRect(px, py, w, w);
+      ctx.fillRect(px, py, w, height);
       ctx.strokeStyle = paperView ? 'rgba(180, 86, 46, 0.55)' : 'rgba(255, 72, 61, 0.85)';
       ctx.lineWidth = Math.max(1, cs * 0.14);
-      ctx.strokeRect(px, py, w, w);
+      ctx.strokeRect(px, py, w, height);
     }
   }
 
@@ -1205,6 +1283,8 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
     const { dx, dy, origin } = scene.grid;
     const r = Math.max(2, cs * 0.28);
     for (const a of agents) {
+      // 人员位置落在单元中心口径：单元 (ix, iy) 的中心是 origin + ((ix+0.5)*dx, (iy+0.5)*dy)，
+      // 画布上与单元循环保持同一次翻转（行 = ny-1-iy）。
       const px = ox + ((a.x - origin[0]) / dx) * cs;
       const py = oy + ny * cs - ((a.y - origin[1]) / dy) * cs;
       if (px < ox - cs || px > ox + nx * cs + cs || py < oy - cs || py > oy + ny * cs + cs) continue;
@@ -1215,6 +1295,42 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
       ctx.strokeStyle = paperView ? 'rgba(251, 247, 237, 0.95)' : 'rgba(20, 26, 36, 0.9)';
       ctx.lineWidth = Math.max(1, r * 0.35);
       ctx.stroke();
+    }
+  }
+
+  // 功能①：选中对象高亮（琥珀色，区别于热点红框与出口绿格）
+  const selected = selectedObject;
+  if (selected) {
+    const SEL = '217, 154, 50'; // 琥珀（--amber）
+    if (selected.kind === 'exit') {
+      for (const [ex, ey] of selected.cells) {
+        const [tx, ty] = projection.exitKey(ex, ey).split(',').map(Number);
+        ctx.fillStyle = `rgba(${SEL}, 0.45)`;
+        ctx.fillRect(ox + tx * cs, oy + (ny - 1 - ty) * cs, cs, cs);
+      }
+    } else if (selected.kind === 'stair' && band) {
+      const sx0 = ox + band.left * cs;
+      const sx1 = ox + band.right * cs;
+      const sy0 = oy + (ny - band.top) * cs;
+      const sy1 = oy + (ny - band.bottom) * cs;
+      ctx.save();
+      ctx.fillStyle = `rgba(${SEL}, 0.30)`;
+      ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+      ctx.strokeStyle = `rgba(${SEL}, 0.95)`;
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(sx0 + 1, sy0 + 1, sx1 - sx0 - 2, sy1 - sy0 - 2);
+      ctx.restore();
+    } else if (selected.kind === 'hotspot' && activeHotspot(selected.hotspot, timeS)) {
+      const box = projection.hotspotBox(selected.hotspot);
+      const px = ox + box.left * cs;
+      const py = oy + (ny - box.top) * cs;
+      const w = (box.right - box.left) * cs;
+      const height = (box.top - box.bottom) * cs;
+      ctx.fillStyle = `rgba(${SEL}, 0.22)`;
+      ctx.fillRect(px, py, w, height);
+      ctx.strokeStyle = `rgba(${SEL}, 0.95)`;
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(px, py, w, height);
     }
   }
 
@@ -1241,7 +1357,7 @@ function cellFromMouse(canvas, scene, evt) {
   const ix = Math.floor((mx - ox) / cs);
   const iy = ny - 1 - Math.floor((my - oy) / cs);
   if (ix < 0 || ix >= nx || iy < 0 || iy >= ny) return null;
-  return { ix, iy };
+  return { ix, iy, x: (mx - ox) / cs, y: ny - (my - oy) / cs };
 }
 
 // ---------------------------------------------------------------------------
@@ -1325,6 +1441,93 @@ function directionSelfCheck(scene, playback) {
 // 分析面板 UI 状态：时间序列折线图在这里登记，
 // 播放时按当前 t 重绘“当前值标记”（D 的 previous_sample 口径）
 const analysisUi = { sparklines: [] };
+
+// ---------------------------------------------------------------------------
+// 功能① 按对象查结果（B 展示口径）
+// 点击 2D 俯视图上的出口 / 楼梯带 / 热点，弹出对应统计卡片。
+// 口径声明：B 端数字直接由 C 轨迹 exit_events / 逐帧位置统计，仅用于回放核对；
+// 正式统计口径由 D 的 analysis 输出为准，两处数字不应互相替代。
+// ---------------------------------------------------------------------------
+
+const OBJECT_SEG_SECONDS = 10; // 出口统计的分段宽度（秒）
+
+// 出口分段通过人数：把该出口的 exit_events 按固定秒数分桶
+function exitSegmentStats(playback, exitId, segS = OBJECT_SEG_SECONDS) {
+  if (playback.kind !== 'trajectory' || !Array.isArray(playback.exitEvents)) return null;
+  const times = playback.frames.map((f) => f.timeS);
+  const tMax = Math.max(...times);
+  const events = playback.exitEvents.filter((e) => e.exitId === exitId);
+  const segments = [];
+  // 桶对齐到 segS 的整数倍，最后一桶收尾到数据上界
+  for (let t0 = 0; t0 < tMax + EPS; t0 += segS) {
+    const t1 = Math.min(t0 + segS, tMax);
+    let count = 0;
+    for (const e of events) {
+      if (e.timeS >= t0 && (e.timeS < t1 || t1 >= tMax)) count++;
+    }
+    segments.push({ t0, t1, count });
+    if (t1 >= tMax) break;
+  }
+  return { total: events.length, segments };
+}
+
+// 跨层人数：由 C 轨迹逐帧位置统计。每人记录出现过的楼层集合与首末楼层，
+// 出现过 ≥2 个楼层即视为跨层；方向按首末楼层比较（一致则为往返）。
+function crossFloorStats(scene, playback) {
+  const floors = scene.building?.floors || [];
+  if (playback.kind !== 'trajectory' || floors.length < 2) return null;
+  const { dx, dy, origin } = scene.grid;
+  const floorOf = (y) => {
+    const iy = Math.floor((y - origin[1]) / dy);
+    for (let fi = 0; fi < floors.length; fi++) {
+      const f = floors[fi];
+      if (iy >= f.row && iy < f.row + f.rows) return fi;
+    }
+    return -1;
+  };
+  const seen = new Map(); // id -> { first, last, floors:Set }
+  for (const frame of playback.frames) {
+    for (const a of frame.agents || []) {
+      const fi = floorOf(a.y);
+      if (fi < 0) continue;
+      const rec = seen.get(a.id);
+      if (!rec) seen.set(a.id, { first: fi, last: fi, floors: new Set([fi]) });
+      else { rec.last = fi; rec.floors.add(fi); }
+    }
+  }
+  let up = 0, down = 0, round = 0, total = 0;
+  for (const rec of seen.values()) {
+    if (rec.floors.size < 2) continue;
+    total += 1;
+    if (rec.last > rec.first) up += 1;
+    else if (rec.last < rec.first) down += 1;
+    else round += 1;
+  }
+  return { total, up, down, round };
+}
+
+// 出口的整个显示格都可点击。楼梯和单格热点按显示范围精确命中。
+function pickObjectAt(scene, display, analysis, cell, timeS) {
+  const projection = projectGrid(scene.grid, display);
+  const key = `${cell.ix},${cell.iy}`;
+  for (const exit of scene.exits) {
+    if (exit.cells.some(([ix, iy]) => projection.exitKey(ix, iy) === key)) {
+      return { kind: 'exit', exitId: exit.exitId, cells: exit.cells };
+    }
+  }
+  const hit = box => box && cell.x >= box.left && cell.x < box.right
+    && cell.y > box.bottom && cell.y <= box.top;
+  if (hit(projection.stairBox(scene.building?.stair))) return { kind: 'stair' };
+  if (analysis?.available) {
+    for (const h of analysis.hotspots) {
+      if (activeHotspot(h, timeS) && hit(projection.hotspotBox(h))) {
+        return { kind: 'hotspot', hotspot: h };
+      }
+    }
+  }
+  return null;
+}
+
 
 function renderAnalysisPanel(scene, analysis) {
   const body = document.getElementById('analysis-body');
@@ -1641,13 +1844,19 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const cmpParam = params.get('cmp');
   if (cmpParam && !params.get('live')) {
-    await runCompare(params, cmpParam);
+    // 功能②：cmp=overview 先看方案差异总览，点击方案再进双画面对比
+    if (cmpParam === 'overview') {
+      await runCompareOverview(params);
+    } else {
+      await runCompare(params, cmpParam);
+    }
     return;
   }
   const liveId = params.get('live');
   const live = liveId ? await requestLiveWorkbench(liveId) : null;
   const fieldRequested = params.get('field') === '1';
   let fieldFallback = false;
+  const perfLoadStart = performance.now(); // 功能③：首屏取数计时
   const view = live
     ? {
       scene: live.layout,
@@ -1663,6 +1872,7 @@ async function main() {
         fieldFallback = true;
         return loadWorkbenchView(params.get('run'), params.get('view') || 'baseline', {includeField: false});
       });
+  PERF.fetchMs = live ? 0 : performance.now() - perfLoadStart;
   const {scene: rawScene, trajectory: rawPlayback, analysis: rawAnalysis, field, route} = view;
   if (live) {
     document.documentElement.classList.add('live-view');
@@ -1689,6 +1899,7 @@ async function main() {
   }
 
   // --- 适配层：原始数据 → 内部表示 ---
+  const perfAdaptStart = performance.now(); // 功能③：适配层计时
   const scene = rawScene.building
     ? {...adaptSceneBundle(rawScene), building: rawScene.building}
     : adaptSceneBundle(rawScene);
@@ -1711,6 +1922,8 @@ async function main() {
 
   // 热力图数据：实时帧按格子聚合；运行产物直接使用 D 的聚合场。
   const fieldForHeat = live || !field ? trajectoryToField(playback, scene) : adaptDerivedField(field);
+  PERF.adaptMs = performance.now() - perfAdaptStart; // 功能③：适配层计时（含轨迹→场聚合）
+  PERF.frameCount = playback.frames.length;
 
   const { fatal, warnings, info } = validate(scene, playback, analysis);
   statusEl.innerHTML = '';
@@ -2002,6 +2215,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     playing = false;
     btnPlay.textContent = '播放';
     lastClock = performance.now();
+    PERF.dragPendingAt = performance.now(); // 功能③：拖动响应起点
   });
   speedSel.addEventListener('change', () => {
     speed = Number(speedSel.value);
@@ -2012,6 +2226,99 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   canvas2d.addEventListener('mouseleave', () => {
     hover = null;
   });
+
+  // --- 功能①：按对象查结果（点击出口 / 楼梯带 / 热点显示统计卡片） ---
+  const objectInfoEl = document.getElementById('object-info');
+  // 选中状态存模块级 selectedObject（draw2d 高亮用），见 draw2d 上方说明
+
+  canvas2d.addEventListener('click', (evt) => {
+    const cell = cellFromMouse(canvas2d, scene2d, evt);
+    if (!cell) {
+      selectedObject = null;
+      renderObjectInfo();
+      return;
+    }
+    selectedObject = pickObjectAt(scene, scene2d.grid, analysis, cell, tau);
+    renderObjectInfo();
+  });
+
+  // 统计卡片：标题 + 数据条 + 口径标注；热点额外提供“跳到起始时刻”
+  function renderObjectInfo() {
+    if (!objectInfoEl) return;
+    const selected = selectedObject;
+    if (!selected) {
+      objectInfoEl.classList.add('hidden');
+      objectInfoEl.replaceChildren();
+      return;
+    }
+    objectInfoEl.classList.remove('hidden');
+    objectInfoEl.replaceChildren();
+
+    const title = document.createElement('h3');
+    title.className = 'object-info-title';
+    const dot = document.createElement('span');
+    dot.className = 'object-info-dot';
+    title.appendChild(dot);
+    const chips = document.createElement('div');
+    chips.className = 'object-info-chips';
+    const badge = document.createElement('span');
+    badge.className = 'object-info-badge';
+    const addChip = (label, value) => {
+      const chip = document.createElement('span');
+      chip.className = 'object-chip';
+      chip.innerHTML = `${escapeHtml(label)} <strong>${escapeHtml(value)}</strong>`;
+      chips.appendChild(chip);
+    };
+
+    if (selected.kind === 'exit') {
+      title.appendChild(document.createTextNode(`出口 ${selected.exitId} · 分段通过人数`));
+      const stats = exitSegmentStats(playback, selected.exitId);
+      if (!stats) {
+        chips.innerHTML = '<span class="object-chip">当前数据为格子场，不含逐人离场事件，无法统计</span>';
+      } else {
+        for (const seg of stats.segments) {
+          addChip(`${seg.t0}–${seg.t1} s`, `${seg.count} 人`);
+        }
+        addChip('合计', `${stats.total} 人`);
+      }
+      badge.textContent = '口径：B 由 C 轨迹 exit_events 统计，正式口径以 D 输出为准';
+    } else if (selected.kind === 'stair') {
+      title.appendChild(document.createTextNode('楼梯 · 跨层人数'));
+      const stats = crossFloorStats(scene, playback);
+      if (!stats) {
+        chips.innerHTML = '<span class="object-chip">当前数据无逐人轨迹或非双层场景，无法统计</span>';
+      } else {
+        addChip('跨层人数', `${stats.total} 人`);
+        addChip('上行（L1→L2）', `${stats.up} 人`);
+        addChip('下行（L2→L1）', `${stats.down} 人`);
+        if (stats.round > 0) addChip('往返', `${stats.round} 人`);
+      }
+      badge.textContent = '口径：B 由 C 轨迹逐帧楼层位置统计，正式口径以 D 输出为准';
+    } else {
+      const h = selected.hotspot;
+      title.appendChild(document.createTextNode(`热点 @ (${h.ix}, ${h.iy}) · 拥堵时段`));
+      addChip('起始时刻', `${formatNum(h.startS)} s`);
+      addChip('结束', `${formatNum(h.endS)} s`);
+      addChip('持续', `${formatNum(h.durationS)} s`);
+      addChip('峰值密度', `${formatNum(h.peakDensity)} ${h.unit === 'person/m2' ? '人/m²' : h.unit || ''}`);
+      badge.textContent = `口径：D analysis 热点片段（${sourceLabel(analysis.source)}）`;
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.className = 'object-jump';
+      jump.textContent = `跳到起始时刻 ${formatNum(h.startS)} s`;
+      jump.addEventListener('click', () => {
+        tau = h.startS;
+        playing = false;
+        btnPlay.textContent = '播放';
+        slider.value = String(Math.round(((tau - tMin) / span) * 1000));
+        lastClock = performance.now();
+      });
+      objectInfoEl.append(title, chips, badge, jump);
+      return;
+    }
+    objectInfoEl.append(title, chips, badge);
+  }
+
 
   // --- 3D / 2D 视图切换 ---
   let activeView = '3d';
@@ -2060,6 +2367,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
   function tick(now) {
     const dt = Math.min((now - lastClock) / 1000, 0.1);
     lastClock = now;
+    const perfFrameStart = performance.now(); // 功能③：每帧绘制成本计时起点
 
     if (playing) {
       tau += dt * speed;
@@ -2122,6 +2430,18 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
     }
 
     renderer.render(sceneRoot, camera);
+    // 功能③：记录每帧绘制成本 / 首帧完成时刻 / 拖动响应延迟
+    if (PERF.firstFrameMs == null) PERF.firstFrameMs = performance.now() - PERF.t0;
+    perfRecordFrame(performance.now() - perfFrameStart);
+    if (PERF.dragPendingAt != null) {
+      PERF.drag.push(performance.now() - PERF.dragPendingAt);
+      if (PERF.drag.length > 60) PERF.drag.shift();
+      PERF.dragPendingAt = null;
+    }
+    if (!tick.perfPanelLast || now - tick.perfPanelLast > 1000) {
+      tick.perfPanelLast = now;
+      renderPerfPanel();
+    }
     // 页面在后台/被遮挡时 rAF 会暂停；用 setTimeout 兜底，保证播放不中断
     // （切回前台后 rAF 恢复，setTimeout 分支自动退出）
     if (document.visibilityState === 'hidden' || window.__forceTimers) {
@@ -2501,7 +2821,7 @@ function cmpDrawAnnotations(canvas, scene, items, sideIndex) {
   const cs = Math.min((W - 70) / nx, (H - 70) / ny);
   const ox = (W - cs * nx) / 2 + 25;
   const oy = (H - cs * ny) / 2 + 25;
-  const toPx = (x, y) => [ox + ((x - origin[0]) / dx) * cs, oy + (ny - 1 - (y - origin[1]) / dy) * cs];
+  const toPx = (x, y) => [ox + ((x - origin[0]) / dx) * cs, oy + (ny - (y - origin[1]) / dy) * cs];
   const floors = scene.building?.floors || [];
   const rowOffset = (fi) => (floors[fi]?.row ?? 0) * dy;
   const value = (item) => (Array.isArray(item.values) ? item.values[sideIndex] : null);
@@ -2540,6 +2860,8 @@ function cmpDrawAnnotations(canvas, scene, items, sideIndex) {
         ? `${item.id} ${value(item) ?? '—'}${item.unit}`
         : `${item.id} ${item.text || item.note || ''}`;
     }
+    // 同步楼层裁剪视图下，其他楼层的标注会算出画布外坐标，直接跳过
+    if (py < -24 || py > H + 24 || px < -24 || px > W + 24) continue;
     // 标签底牌
     const tw = ctx.measureText(label).width;
     const bx = Math.min(Math.max(px - tw / 2 - 6, 4), W - tw - 16);
@@ -2566,7 +2888,7 @@ function cmpRenderGeometry(target, items, note) {
   title.className = 'cmp-geom-title';
   title.textContent = items.length
     ? `几何变化 · ${items.length} 处（画布上以琥珀虚线圈标注）`
-    : '几何变化 · 两侧有效几何一致';
+    : note ? '几何变化 · 无法核对' : '几何变化 · 未检测到可标注的参数变化';
   section.append(title);
   if (!items.length && note) {
     const dim = document.createElement('div');
@@ -2582,10 +2904,197 @@ function cmpRenderGeometry(target, items, note) {
     const change = Array.isArray(item.values)
       ? `${fmt(item.values[0])} → ${fmt(item.values[1])} ${item.unit}`
       : (item.text || item.note || '');
-    line.textContent = `${item.floorLabel} · ${kindLabel[item.kind] || item.kind} ${item.name}：${change}`;
+    const kind = kindLabel[item.kind] || item.kind;
+    const name = item.name.startsWith(kind) ? item.name : `${kind} ${item.name}`;
+    line.textContent = `${item.floorLabel} · ${name} · ${change}`;
     section.append(line);
   }
   target.append(section);
+}
+
+// ---------------------------------------------------------------------------
+// 功能② 多方案比较增强
+// 1) 方案差异总览（?run=<id>&cmp=overview）：先列出本次运行所有可比候选的
+//    关键指标与相对基准差异，点击进入双画面对比；指标读运行记录里的
+//    comparison 报告（D 汇总），B 只做展示。
+// 2) 双画面对比：两侧同步楼层 / 时间 / 色标（时间与色标原有逻辑已统一，
+//    楼层由工具条选择，两侧同时裁剪到同一层）。
+// 3) 切换候选保持同一位置：切换候选或返回总览时把当前时间与楼层写进 URL，
+//    页面载入后恢复到同一时间点与楼层。
+// ---------------------------------------------------------------------------
+
+const CANDIDATE_STATUS_LABELS = {
+  improved: '优于基准',
+  worsened: '劣于基准',
+  unchanged: '与基准相同',
+  pending: '未评价',
+  failed: '求解失败',
+  skipped: '已跳过',
+};
+
+// 总览/切换候选共用的地址拼装：保留时间 t 与楼层 floor，实现“同一位置”
+function cmpHref(runId, cmp, extra = {}) {
+  const q = new URLSearchParams({ run: runId, cmp });
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
+  }
+  return `${location.pathname}?${q.toString()}`;
+}
+
+// 按楼层裁剪显示数据：只影响 B 的显示范围，不改动任何数据本体。
+// 行带取 building.floors[fi] 的 [row, row+rows)，y 原点平移到该层底部，
+// 出口、热点与楼层始终保留源行号，绘制时才换算坐标。
+function cropFloorView(scene, analysis, field, fi) {
+  const floors = scene.building?.floors || [];
+  const floor = floors[fi];
+  if (!floor) return null;
+  const { nx, dx, dy, origin } = scene.grid;
+  const row = floor.row;
+  const rows = floor.rows;
+  const grid = { nx, ny: rows, dx, dy, origin: [origin[0], origin[1] + row * dy] };
+  const stair0 = scene.building?.stair;
+  const stair = stair0 && stair0.row + stair0.rows > row && stair0.row < row + rows
+    ? stair0
+    : undefined;
+  const exits = new Set();
+  for (const exit of scene.exits) {
+    for (const [ix, iy] of exit.cells) {
+      if (iy >= row && iy < row + rows) exits.add(`${ix},${iy}`);
+    }
+  }
+  const hotspots = analysis?.available
+    ? analysis.hotspots.filter((h) => h.iy >= row && h.iy < row + rows)
+    : [];
+  return {
+    scene: {
+      ...scene,
+      grid,
+      walkable: scene.walkable.slice(row, row + rows),
+      building: { ...(scene.building || {}), stair },
+    },
+    field: {
+      ...field,
+      frames: field.frames.map((f) => ({
+        timeS: f.timeS,
+        density: f.density.slice(row, row + rows),
+        velocity: f.velocity.slice(row, row + rows),
+      })),
+    },
+    analysis: analysis ? { ...analysis, hotspots } : analysis,
+    exits,
+  };
+}
+
+// 方案差异总览（对比页第一屏）
+async function runCompareOverview(params) {
+  document.body.classList.add('cmp-mode', 'cmp-overview');
+  const pane = document.getElementById('cmp-pane');
+  const mockBanner = document.querySelector('.mock-banner');
+  const runId = params.get('run');
+  if (pane) pane.classList.remove('hidden');
+  if (!runId) {
+    await cmpRenderError(pane, mockBanner, null, '无法打开方案差异总览',
+      '地址缺少运行编号：/viewer/index.html?run=<运行编号>&cmp=overview');
+    return;
+  }
+  if (mockBanner) mockBanner.textContent = 'STDDN · 方案差异总览 · 点击方案进入双画面对比';
+
+  let run = null;
+  let fetchNote = '';
+  try {
+    const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
+    if (resp.ok) run = (await resp.json()).run;
+    else fetchNote = `HTTP ${resp.status}`;
+  } catch {
+    fetchNote = '网络请求失败';
+  }
+
+  const report = run?.comparison;
+  const candidates = (report?.candidates || [])
+    .filter((c) => !run?.views || run.views.includes(c.candidate_id));
+  if (!report || candidates.length === 0) {
+    await cmpRenderError(pane, mockBanner, runId, '没有可对比的方案',
+      fetchNote ? `读取运行记录失败（${fetchNote}）。` : '本次运行没有已求解的候选方案，或运行编号不存在。');
+    return;
+  }
+  if (!pane) return;
+
+  pane.replaceChildren();
+  const section = document.createElement('section');
+  section.className = 'cmp-overview';
+  const h2 = document.createElement('h2');
+  h2.textContent = `方案差异总览 · 运行 ${runId}`;
+  const note = document.createElement('p');
+  note.className = 'cmp-dim';
+  note.textContent = '指标来自 D 的 analysis 汇总（运行记录 comparison 报告），相对基准的变化按同一时刻口径对照；B 只做展示与跳转。';
+  section.append(h2, note);
+
+  // 表格：方案 / 状态 / 关键指标（值 + 相对基准变化）
+  const metricIds = ['exited_people', 'remaining_at_end', 'congestion_area_time']
+    .filter((id) => report.baseline_metrics?.[id] || candidates.some((c) => c.metrics?.[id]));
+  const baseline = report.baseline_metrics || {};
+  const table = document.createElement('table');
+  table.className = 'cmp-overview-table';
+  const head = document.createElement('tr');
+  for (const label of ['方案', '状态', ...metricIds.map((id) => CMP_METRIC_LABELS[id] || id), '']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    head.append(th);
+  }
+  table.append(head);
+
+  const fmtValue = (m) => (m && Number.isFinite(m.value) ? formatNum(m.value) : '—');
+  const deltaCell = (metric) => {
+    const td = document.createElement('td');
+    const base = baseline[metric?.id]?.value;
+    td.append(document.createTextNode(fmtValue(metric)));
+    if (typeof base === 'number' && metric && Number.isFinite(metric.value)) {
+      const delta = metric.value - base;
+      if (Math.abs(delta) > 1e-9) {
+        const sign = delta > 0 ? '+' : '';
+        // 方向好坏由指标含义决定：离场人数增加是改善，其余增加是恶化
+        const good = metric.id === 'exited_people' ? delta > 0 : delta < 0;
+        const span = document.createElement('span');
+        span.className = good ? 'delta-good' : 'delta-bad';
+        span.textContent = ` (${sign}${formatNum(delta)})`;
+        td.append(span);
+      }
+    }
+    return td;
+  };
+
+  const addRow = (id, statusLabel, metrics, isBaseline) => {
+    const tr = document.createElement('tr');
+    if (isBaseline) tr.className = 'cmp-overview-baseline';
+    const name = document.createElement('td');
+    name.textContent = isBaseline ? `${id}（基准）` : id;
+    const status = document.createElement('td');
+    status.textContent = statusLabel;
+    tr.append(name, status);
+    for (const metricId of metricIds) {
+      tr.append(deltaCell({ id: metricId, ...(metrics?.[metricId] || {}) }));
+    }
+    const action = document.createElement('td');
+    if (!isBaseline) {
+      const link = document.createElement('a');
+      link.className = 'cmp-overview-link';
+      link.href = cmpHref(runId, `baseline,${id}`, {
+        t: params.get('t'), floor: params.get('floor'), field: params.get('field'),
+      });
+      link.textContent = '双画面对比 →';
+      action.append(link);
+    }
+    tr.append(action);
+    table.append(tr);
+  };
+
+  addRow('baseline', '基准', baseline, true);
+  for (const candidate of candidates) {
+    if (candidate.candidate_id === 'baseline') continue;
+    addRow(candidate.candidate_id, CANDIDATE_STATUS_LABELS[candidate.status] || candidate.status || '—', candidate.metrics, false);
+  }
+  section.append(table);
+  pane.append(section);
 }
 
 async function runCompare(params, cmpParam) {
@@ -2623,7 +3132,7 @@ async function runCompare(params, cmpParam) {
       return {
         id,
         name: rawScene.meta?.name || rawScene.name || '未命名方案',
-        scene, playback, analysis, field, timing: view.timing,
+        scene, playback, analysis, field, timing: view.timing, revision: view.trajectory.scene_revision,
         exitedSeries: cmpExitedSeries(playback),
       };
     }));
@@ -2683,9 +3192,13 @@ async function runCompare(params, cmpParam) {
   const slider = document.getElementById('timeline');
   const speedSel = document.getElementById('speed');
   const timeLabel = document.getElementById('time-label');
-  let playing = true;
   let speed = 1;
-  let tau = tMin;
+  // 功能②：从 URL 恢复“同一位置”——时间 t（秒）与楼层 floor
+  const tInit = params.has('t') ? Number(params.get('t')) : NaN;
+  let playing = !Number.isFinite(tInit);
+  let tau = Number.isFinite(tInit) ? Math.min(tMax, Math.max(tMin, tInit)) : tMin;
+  btnPlay.textContent = playing ? '暂停' : '播放';
+  slider.value = String(Math.round(((tau - tMin) / span) * 1000));
   let lastClock = performance.now();
   btnPlay.addEventListener('click', () => {
     playing = !playing;
@@ -2709,15 +3222,28 @@ async function runCompare(params, cmpParam) {
   // 读取失败不阻塞对比（只少标注，不影响画面与指标）。
   let geomItems = [];
   let geomNote = '';
+  let runRecord = null; // 功能②：候选切换下拉需要本次运行的视图清单
   try {
     const resp = await fetch(`/api/workbench/runs/${encodeURIComponent(runId)}`);
     if (resp.ok) {
-      const data = await resp.json();
-      const saved = data.scene;
+      runRecord = await resp.json();
+      const saved = runRecord.scene;
       if (saved && Array.isArray(saved.floors)) {
-        const candidates = data.run?.comparison?.candidates || [];
-        const changesFor = (id) => candidates.find((c) => c.candidate_id === id)?.changes || [];
-        const effective = sides.map((side) => cmpApplyChanges(saved, changesFor(side.id)));
+        const candidates = runRecord.run?.comparison?.candidates || [];
+        const effective = await Promise.all(sides.map(async (side) => {
+          if (side.id === 'baseline') return saved;
+          const proposal = candidates.find((c) => c.candidate_id === side.id);
+          if (!proposal) throw new Error('缺少候选记录');
+          if (!proposal.candidate_revision) return cmpApplyChanges(saved, proposal.changes || []);
+          const path = `/api/workbench/runs/${encodeURIComponent(runId)}/views/${encodeURIComponent(side.id)}`;
+          const response = await fetch(`${path}/layout`);
+          if (!response.ok) throw new Error('候选布局不可用');
+          const layout = await response.json();
+          if (layout.meta?.revision !== side.revision || side.revision !== proposal.candidate_revision) {
+            throw new Error('候选布局与轨迹修订不一致');
+          }
+          return layout;
+        }));
         geomItems = cmpGeometryDiff(effective[0], effective[1]);
       } else if (saved) {
         geomNote = '运行快照不是双层楼层场景，未做几何 diff。';
@@ -2731,13 +3257,108 @@ async function runCompare(params, cmpParam) {
   cmpRenderGeometry(document.getElementById('cmp-delta'), geomItems, geomNote);
   const chart = document.getElementById('cmp-chart');
 
+  // --- 功能②：同步楼层 / 候选切换工具条（插在双画面上方） ---
+  // 色标（dMax 全局统一）与时间（单一 tau 驱动两侧）本就同步；楼层在此选择。
+  const runViews = runRecord?.run?.views || [];
+  const syncBar = document.createElement('div');
+  syncBar.className = 'cmp-sync-bar';
+  const gridEl = pane.querySelector('.cmp-grid');
+  if (gridEl) pane.insertBefore(syncBar, gridEl);
+
+  const hasFloors = sides.every((s) => (s.scene.building?.floors?.length || 0) >= 2);
+  const floorParam = params.get('floor');
+  let floorSel = (floorParam === '0' || floorParam === '1') && hasFloors ? Number(floorParam) : 'all';
+  const floorCache = new Map(); // key: `${sideIndex}:${floorSel}` → 裁剪视图
+  const floorLabels = ['一层 L1', '二层 L2'];
+
+  function viewFor(side, index) {
+    if (floorSel === 'all') {
+      return { scene: side.scene, field: side.field, analysis: side.analysis, exits: exitSets[index] };
+    }
+    const key = `${index}:${floorSel}`;
+    let view = floorCache.get(key);
+    if (!view) {
+      view = cropFloorView(side.scene, side.analysis, side.field, floorSel)
+        || { scene: side.scene, field: side.field, analysis: side.analysis, exits: exitSets[index] };
+      floorCache.set(key, view);
+    }
+    return view;
+  }
+
+  function currentLink(cmp) {
+    return cmpHref(runId, cmp, {
+      t: tau.toFixed(2), floor: floorSel === 'all' ? null : floorSel, field: params.get('field'),
+    });
+  }
+
+  function gotoPair(idA, idB) {
+    location.href = currentLink(`${idA},${idB}`);
+  }
+
+  if (hasFloors) {
+    const label = document.createElement('span');
+    label.textContent = '同步楼层：';
+    syncBar.append(label);
+    const options = [['all', '全部（含楼梯）'], ['0', floorLabels[0]], ['1', floorLabels[1]]];
+    for (const [value, text] of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cmp-sync-btn' + (floorSel === (value === 'all' ? 'all' : Number(value)) ? ' active' : '');
+      btn.textContent = text;
+      btn.addEventListener('click', () => {
+        floorSel = value === 'all' ? 'all' : Number(value);
+        syncBar.querySelectorAll('.cmp-sync-btn').forEach((el) => el.classList.remove('active'));
+        btn.classList.add('active');
+      });
+      syncBar.append(btn);
+    }
+  }
+
+  if (runViews.length > 0) {
+    // 候选切换：任一侧换成其他方案时，时间与楼层不变（经 URL 恢复）
+    for (const [slot, current] of [[0, ids[0]], [1, ids[1]]]) {
+      const select = document.createElement('select');
+      select.className = 'cmp-select';
+      select.setAttribute('aria-label', slot === 0 ? '左侧方案' : '右侧方案');
+      for (const viewId of runViews) {
+        const option = document.createElement('option');
+        option.value = viewId;
+        option.textContent = viewId;
+        if (viewId === current) option.selected = true;
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        const other = ids[1 - slot];
+        const chosen = select.value;
+        if (chosen === other) {
+          // 两侧相同没有可比性：直接交换两侧（cmp=B,A）
+          gotoPair(ids[1], ids[0]);
+          return;
+        }
+        if (slot === 0) gotoPair(chosen, other);
+        else gotoPair(other, chosen);
+      });
+      syncBar.append(select);
+    }
+    const overviewLink = document.createElement('a');
+    overviewLink.className = 'cmp-sync-overview-link';
+    const updateOverview = () => { overviewLink.href = currentLink('overview'); };
+    updateOverview();
+    overviewLink.addEventListener('click', updateOverview);
+    overviewLink.addEventListener('contextmenu', updateOverview);
+    overviewLink.addEventListener('auxclick', updateOverview);
+    overviewLink.textContent = '← 方案差异总览';
+    syncBar.append(overviewLink);
+  }
+
   function drawAt(time) {
     sides.forEach((side, index) => {
-      const sampled = sampleNearest(side.field.frames, time) || side.field.frames[0];
+      const view = viewFor(side, index);
+      const sampled = sampleNearest(view.field.frames, time) || view.field.frames[0];
       const people = sampleNearest(side.playback.frames, time) || side.playback.frames[0];
-      draw2d(canvasEls[index], side.scene, sampled.density, sampled.velocity, dMax, null,
-        exitSets[index], side.analysis, sampled.timeS, people?.agents ?? null, side.scene.grid);
-      cmpDrawAnnotations(canvasEls[index], side.scene, geomItems, index);
+      draw2d(canvasEls[index], view.scene, sampled.density, sampled.velocity, dMax, null,
+        view.exits, view.analysis, sampled.timeS, people?.agents ?? null, side.scene.grid);
+      cmpDrawAnnotations(canvasEls[index], view.scene, geomItems, index);
     });
     if (chart) cmpDrawChart(chart, sides, time, tMin, tMax, palette);
     if (timeLabel) timeLabel.textContent = `t = ${time.toFixed(2)} s`;

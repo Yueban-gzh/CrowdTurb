@@ -63,6 +63,12 @@ $env:CROWDTURB_TEAM_FIXTURES = (Get-Location).Path
 
 macOS / Linux 使用 `.venv/bin/python`，并设置 `export CROWDTURB_TEAM_FIXTURES="$PWD"`。真实双层系统和浏览器用例还需 `requirements-stddn.txt` 与 `CROWDTURB_ONNX_MODEL`；未设置时明确跳过真实推理，只执行外壳检查。CI 执行 Windows / Ubuntu 回归及 Chromium 浏览器联调，不包含模型权重或真实模型适用性实验。
 
+如需检查轨迹时间与原工作台的回放、点选和方案对比，使用 Node.js 22 执行以下命令。Building 910 的浏览器实测步骤见 [PR #23 复验记录](docs/evidence/2026-12-15-E-pr23-review.md)。
+
+```powershell
+node --test tests/system/test_trajectory_timing.mjs tests/system/test_pr23_viewer.mjs
+```
+
 ## 目录
 
 ```text
