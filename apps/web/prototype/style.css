@@ -225,10 +225,10 @@ body {
 .view-2d-pane {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  place-items: center;
   padding: 12px;
   gap: 8px;
 }
@@ -236,7 +236,7 @@ body {
 #view-2d {
   display: block;
   max-width: 100%;
-  max-height: calc(100% - 32px);
+  max-height: 100%;
   width: auto;
   height: auto;
   border: 1px solid var(--border-soft);

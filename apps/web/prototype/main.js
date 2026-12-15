@@ -70,7 +70,7 @@ function renderPerfPanel() {
     ['适配层', PERF.adaptMs == null ? '—' : `${fmt(PERF.adaptMs)} ms`],
     ['首帧完成', PERF.firstFrameMs == null ? '—' : `${fmt(PERF.firstFrameMs)} ms`],
     ['拖动响应', dragAvg == null ? '拖动时间轴后显示' : `均值 ${fmt(dragAvg)} ms · 峰值 ${fmt(perfMax(PERF.drag))} ms`],
-    ['连续播放', frameAvg == null ? '—' : `${fmt(frameAvg)} ms/帧 ≈ ${fmt(1000 / Math.max(frameAvg, 0.1))} FPS`],
+    ['平均绘制耗时', frameAvg == null ? '—' : `${fmt(frameAvg)} ms/帧`],
     ['帧规模', `${(PERF.frameCount ?? 0) || '—'} 帧`],
   ];
   body.replaceChildren(...rows.map(([label, value]) => {
@@ -264,13 +264,9 @@ function lerpVelocity(a, b, t) {
   ]));
 }
 
-// 单帧采样（不插值）：直接返回预计算的帧对象，零分配。
-// 播放时用 nearest 帧即可——帧间隔本来就密（0.5 s），插值的视觉收益
-// 远小于每帧分配数千个数组对象带来的 GC 压力（这是之前卡死的主因）。
+// 使用不晚于游标的最近保存帧，包括末帧。
 function sampleNearest(frames, timeS) {
-  let k = 0;
-  while (k < frames.length - 2 && timeS > frames[k + 1].timeS) k++;
-  return frames[k];
+  return frames.findLast((frame) => frame.timeS <= timeS) ?? frames[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -1085,6 +1081,27 @@ function updateParticles(particles, scene, density, velocity, dMax, dt) {
 // 不能在尾部追加参数，否则工作台注入参考路线时会因锚点失配而启动失败。
 let selectedObject = null;
 
+// Source rows belong to the full simulation grid. Keep them in that coordinate
+// system until rendering, including when the displayed grid is cropped or coarser.
+function projectGrid(source, display) {
+  const x = (ix) => (source.origin[0] + ix * source.dx - display.origin[0]) / display.dx;
+  const y = (iy) => (source.origin[1] + iy * source.dy - display.origin[1]) / display.dy;
+  const exitKey = (ix, iy) => `${Math.floor(x(ix + 0.5))},${Math.floor(y(iy + 0.5))}`;
+  const stairBox = (stair) => stair && ({
+    left: (stair.left_m - display.origin[0]) / display.dx,
+    right: (stair.right_m - display.origin[0]) / display.dx,
+    bottom: y(stair.row), top: y(stair.row + stair.rows),
+  });
+  const hotspotBox = (h) => ({
+    left: x(h.ix), right: x(h.ix + 1), bottom: y(h.iy), top: y(h.iy + 1),
+  });
+  return { exitKey, stairBox, hotspotBox };
+}
+
+function activeHotspot(h, timeS) {
+  return h.startS <= timeS && timeS <= h.endS;
+}
+
 function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analysis, timeS, agents, sceneSrcGrid) {
   const ctx = canvas.getContext('2d');
   const { nx, ny, dx, dy, origin } = scene.grid;
@@ -1103,16 +1120,11 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   // exitCells 用原始网格坐标，而 2D 可能是降采样后的网格，必须换算，
   // 否则只有坐标碰巧重合的格子会变绿（真实 bug：人从没标绿的出口离开）。
   const srcGrid = sceneSrcGrid || scene.grid;
+  const projection = projectGrid(srcGrid, scene.grid);
   const exitCellsShown = new Set();
-  {
-    const sx = nx / srcGrid.nx;
-    const sy = ny / srcGrid.ny;
-    for (const key of exitCells) {
-      const [ex, ey] = key.split(',').map(Number);
-      const tx = Math.min(nx - 1, Math.floor(ex * sx));
-      const ty = Math.min(ny - 1, Math.floor(ey * sy));
-      exitCellsShown.add(`${tx},${ty}`);
-    }
+  for (const key of exitCells) {
+    const [ex, ey] = key.split(',').map(Number);
+    exitCellsShown.add(projection.exitKey(ex, ey));
   }
 
   // 单元（canvas 行号 = ny-1-iy，保证 y 向上）
@@ -1177,15 +1189,14 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   ctx.strokeStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.fillStyle = paperView ? 'rgba(90, 74, 48, 0.65)' : 'rgba(239, 230, 212, 0.92)';
   ctx.lineWidth = 1.4;
-  for (let iy = 0; iy < ny; iy++) {
-    const row = ny - 1 - iy;
+  for (let row = 0; row < ny; row++) {
     for (let ix = 0; ix < nx; ix++) {
       if (!scene.walkable[row][ix]) continue;
       const [vx, vy] = velocity[row][ix];
       const mag = Math.hypot(vx, vy);
       if (mag < 0.02) continue;
       const cx = ox + (ix + 0.5) * cs;
-      const cy = oy + (ny - 0.5 - iy) * cs;
+      const cy = oy + (ny - 0.5 - row) * cs;
       const len = Math.min(cs * 0.42, mag * 60);
       const ux = (vx / mag) * len;
       const uy = -(vy / mag) * len; // canvas y 翻转
@@ -1207,11 +1218,12 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   }
 
   const stair = scene.building?.stair;
+  const band = projection.stairBox(stair);
   if (paperView && stair) {
-    const sx0 = ox + (stair.left_m / dx) * cs;
-    const sx1 = ox + (stair.right_m / dx) * cs;
-    const sy0 = oy + (ny - (stair.row + stair.rows)) * cs;
-    const sy1 = oy + (ny - stair.row) * cs;
+    const sx0 = ox + band.left * cs;
+    const sx1 = ox + band.right * cs;
+    const sy0 = oy + (ny - band.top) * cs;
+    const sy1 = oy + (ny - band.bottom) * cs;
     ctx.save();
     ctx.fillStyle = 'rgba(217, 154, 50, 0.14)';
     ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
@@ -1250,21 +1262,19 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   // 重要：热点的 ix/iy 是 D 按原始网格给出的，而 2D 视图可能显示降采样后的网格，
   // 必须按同一比例换算，否则会画到画布外面（曾出现红框跑到场馆外）。
   if (analysis?.available && analysis.hotspots.length > 0 && Number.isFinite(timeS)) {
-    const HOTSPOT_CELLS = 4;                       // 演示数据的聚合格：4 个原栅格
-    const srcNx = analysis.gridNx || nx;           // 热点坐标所在的原始网格宽
-    const ratio = nx / srcNx;                      // 原始网格 → 当前显示网格
-    const cellW = Math.max(HOTSPOT_CELLS * ratio, 1);
     for (const h of analysis.hotspots) {
-      if (timeS < h.startS || timeS > h.endS) continue;
-      const px = ox + h.ix * ratio * cs;
-      const py = oy + (ny - 1 - (h.iy * ratio + cellW - 1)) * cs;
-      const w = cellW * cs;
+      if (!activeHotspot(h, timeS)) continue;
+      const box = projection.hotspotBox(h);
+      const px = ox + box.left * cs;
+      const py = oy + (ny - box.top) * cs;
+      const w = (box.right - box.left) * cs;
+      const height = (box.top - box.bottom) * cs;
       // 热点只描边 + 极淡填充：避免密集时把个体点和热力色完全盖住
       ctx.fillStyle = paperView ? 'rgba(180, 86, 46, 0.08)' : 'rgba(255, 72, 61, 0.10)';
-      ctx.fillRect(px, py, w, w);
+      ctx.fillRect(px, py, w, height);
       ctx.strokeStyle = paperView ? 'rgba(180, 86, 46, 0.55)' : 'rgba(255, 72, 61, 0.85)';
       ctx.lineWidth = Math.max(1, cs * 0.14);
-      ctx.strokeRect(px, py, w, w);
+      ctx.strokeRect(px, py, w, height);
     }
   }
 
@@ -1293,20 +1303,16 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
   if (selected) {
     const SEL = '217, 154, 50'; // 琥珀（--amber）
     if (selected.kind === 'exit') {
-      const sx = nx / srcGrid.nx;
-      const sy = ny / srcGrid.ny;
       for (const [ex, ey] of selected.cells) {
-        const tx = Math.min(nx - 1, Math.floor(ex * sx));
-        const ty = Math.min(ny - 1, Math.floor(ey * sy));
+        const [tx, ty] = projection.exitKey(ex, ey).split(',').map(Number);
         ctx.fillStyle = `rgba(${SEL}, 0.45)`;
         ctx.fillRect(ox + tx * cs, oy + (ny - 1 - ty) * cs, cs, cs);
       }
-    } else if (selected.kind === 'stair' && scene.building?.stair) {
-      const stair = scene.building.stair;
-      const sx0 = ox + (stair.left_m / dx) * cs;
-      const sx1 = ox + (stair.right_m / dx) * cs;
-      const sy0 = oy + (ny - (stair.row + stair.rows)) * cs;
-      const sy1 = oy + (ny - stair.row) * cs;
+    } else if (selected.kind === 'stair' && band) {
+      const sx0 = ox + band.left * cs;
+      const sx1 = ox + band.right * cs;
+      const sy0 = oy + (ny - band.top) * cs;
+      const sy1 = oy + (ny - band.bottom) * cs;
       ctx.save();
       ctx.fillStyle = `rgba(${SEL}, 0.30)`;
       ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
@@ -1314,20 +1320,17 @@ function draw2d(canvas, scene, density, velocity, dMax, hover, exitCells, analys
       ctx.lineWidth = 2.4;
       ctx.strokeRect(sx0 + 1, sy0 + 1, sx1 - sx0 - 2, sy1 - sy0 - 2);
       ctx.restore();
-    } else if (selected.kind === 'hotspot') {
-      const h = selected.hotspot;
-      // 热点坐标在 analysis 原始网格上，与现有热点叠加用同一换算（显示网格 / 原始网格）
-      const srcNx = analysis?.gridNx || nx;
-      const ratio = nx / srcNx;
-      const cellW = 4 * ratio; // 与 draw2d 热点聚合口径一致
-      const px = ox + h.ix * ratio * cs;
-      const py = oy + (ny - 1 - (h.iy * ratio + cellW - 1)) * cs;
-      const w = cellW * cs;
+    } else if (selected.kind === 'hotspot' && activeHotspot(selected.hotspot, timeS)) {
+      const box = projection.hotspotBox(selected.hotspot);
+      const px = ox + box.left * cs;
+      const py = oy + (ny - box.top) * cs;
+      const w = (box.right - box.left) * cs;
+      const height = (box.top - box.bottom) * cs;
       ctx.fillStyle = `rgba(${SEL}, 0.22)`;
-      ctx.fillRect(px, py, w, w);
+      ctx.fillRect(px, py, w, height);
       ctx.strokeStyle = `rgba(${SEL}, 0.95)`;
       ctx.lineWidth = 2.4;
-      ctx.strokeRect(px + 1, py + 1, w - 2, w - 2);
+      ctx.strokeRect(px, py, w, height);
     }
   }
 
@@ -1354,7 +1357,7 @@ function cellFromMouse(canvas, scene, evt) {
   const ix = Math.floor((mx - ox) / cs);
   const iy = ny - 1 - Math.floor((my - oy) / cs);
   if (ix < 0 || ix >= nx || iy < 0 || iy >= ny) return null;
-  return { ix, iy };
+  return { ix, iy, x: (mx - ox) / cs, y: ny - (my - oy) / cs };
 }
 
 // ---------------------------------------------------------------------------
@@ -1503,30 +1506,21 @@ function crossFloorStats(scene, playback) {
   return { total, up, down, round };
 }
 
-// 命中测试：原始网格坐标 → 选中对象（出口优先，其次楼梯带，最后热点）。
-// 热点区域按 draw2d 的 HOTSPOT_CELLS=4 聚合口径换算到原始网格。
-function pickObjectAt(scene, analysis, srcIx, srcIy) {
+// 出口的整个显示格都可点击。楼梯和单格热点按显示范围精确命中。
+function pickObjectAt(scene, display, analysis, cell, timeS) {
+  const projection = projectGrid(scene.grid, display);
+  const key = `${cell.ix},${cell.iy}`;
   for (const exit of scene.exits) {
-    if (exit.cells.some(([ix, iy]) => ix === srcIx && iy === srcIy)) {
+    if (exit.cells.some(([ix, iy]) => projection.exitKey(ix, iy) === key)) {
       return { kind: 'exit', exitId: exit.exitId, cells: exit.cells };
     }
   }
-  const stair = scene.building?.stair;
-  if (stair) {
-    const { dx } = scene.grid;
-    const ix0 = Math.floor(stair.left_m / dx);
-    const ix1 = Math.ceil(stair.right_m / dx);
-    if (srcIy >= stair.row && srcIy < stair.row + stair.rows && srcIx >= ix0 && srcIx < ix1) {
-      return { kind: 'stair' };
-    }
-  }
-  if (analysis?.available && analysis.hotspots.length > 0) {
-    const ratio = scene.grid.nx / (analysis.gridNx || scene.grid.nx);
-    const cellW = 4 * ratio;
+  const hit = box => box && cell.x >= box.left && cell.x < box.right
+    && cell.y > box.bottom && cell.y <= box.top;
+  if (hit(projection.stairBox(scene.building?.stair))) return { kind: 'stair' };
+  if (analysis?.available) {
     for (const h of analysis.hotspots) {
-      const hx0 = h.ix * ratio;
-      const hy0 = h.iy * ratio;
-      if (srcIx >= hx0 && srcIx < hx0 + cellW && srcIy >= hy0 && srcIy < hy0 + cellW) {
+      if (activeHotspot(h, timeS) && hit(projection.hotspotBox(h))) {
         return { kind: 'hotspot', hotspot: h };
       }
     }
@@ -2244,12 +2238,7 @@ function init3d(scene, playback, fieldForHeat, dMax, analysis) {
       renderObjectInfo();
       return;
     }
-    // 显示网格 → 原始网格（2D 视图可能按 stride 降采样）
-    const sx = scene.grid.nx / scene2d.grid.nx;
-    const sy = scene.grid.ny / scene2d.grid.ny;
-    const srcIx = Math.min(scene.grid.nx - 1, Math.floor(cell.ix * sx));
-    const srcIy = Math.min(scene.grid.ny - 1, Math.floor(cell.iy * sy));
-    selectedObject = pickObjectAt(scene, analysis, srcIx, srcIy);
+    selectedObject = pickObjectAt(scene, scene2d.grid, analysis, cell, tau);
     renderObjectInfo();
   });
 
@@ -2832,7 +2821,7 @@ function cmpDrawAnnotations(canvas, scene, items, sideIndex) {
   const cs = Math.min((W - 70) / nx, (H - 70) / ny);
   const ox = (W - cs * nx) / 2 + 25;
   const oy = (H - cs * ny) / 2 + 25;
-  const toPx = (x, y) => [ox + ((x - origin[0]) / dx) * cs, oy + (ny - 1 - (y - origin[1]) / dy) * cs];
+  const toPx = (x, y) => [ox + ((x - origin[0]) / dx) * cs, oy + (ny - (y - origin[1]) / dy) * cs];
   const floors = scene.building?.floors || [];
   const rowOffset = (fi) => (floors[fi]?.row ?? 0) * dy;
   const value = (item) => (Array.isArray(item.values) ? item.values[sideIndex] : null);
@@ -2899,7 +2888,7 @@ function cmpRenderGeometry(target, items, note) {
   title.className = 'cmp-geom-title';
   title.textContent = items.length
     ? `几何变化 · ${items.length} 处（画布上以琥珀虚线圈标注）`
-    : '几何变化 · 两侧有效几何一致';
+    : note ? '几何变化 · 无法核对' : '几何变化 · 未检测到可标注的参数变化';
   section.append(title);
   if (!items.length && note) {
     const dim = document.createElement('div');
@@ -2915,7 +2904,9 @@ function cmpRenderGeometry(target, items, note) {
     const change = Array.isArray(item.values)
       ? `${fmt(item.values[0])} → ${fmt(item.values[1])} ${item.unit}`
       : (item.text || item.note || '');
-    line.textContent = `${item.floorLabel} · ${kindLabel[item.kind] || item.kind} ${item.name}：${change}`;
+    const kind = kindLabel[item.kind] || item.kind;
+    const name = item.name.startsWith(kind) ? item.name : `${kind} ${item.name}`;
+    line.textContent = `${item.floorLabel} · ${name} · ${change}`;
     section.append(line);
   }
   target.append(section);
@@ -2942,8 +2933,8 @@ const CANDIDATE_STATUS_LABELS = {
 };
 
 // 总览/切换候选共用的地址拼装：保留时间 t 与楼层 floor，实现“同一位置”
-function cmpPairHref(runId, idA, idB, extra = {}) {
-  const q = new URLSearchParams({ run: runId, cmp: `${idA},${idB}` });
+function cmpHref(runId, cmp, extra = {}) {
+  const q = new URLSearchParams({ run: runId, cmp });
   for (const [key, value] of Object.entries(extra)) {
     if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
   }
@@ -2952,7 +2943,7 @@ function cmpPairHref(runId, idA, idB, extra = {}) {
 
 // 按楼层裁剪显示数据：只影响 B 的显示范围，不改动任何数据本体。
 // 行带取 building.floors[fi] 的 [row, row+rows)，y 原点平移到该层底部，
-// 出口单元键与热点行号同步换算到裁剪后网格。非多层场景返回 null。
+// 出口、热点与楼层始终保留源行号，绘制时才换算坐标。
 function cropFloorView(scene, analysis, field, fi) {
   const floors = scene.building?.floors || [];
   const floor = floors[fi];
@@ -2961,24 +2952,18 @@ function cropFloorView(scene, analysis, field, fi) {
   const row = floor.row;
   const rows = floor.rows;
   const grid = { nx, ny: rows, dx, dy, origin: [origin[0], origin[1] + row * dy] };
-  // 楼梯带与该层相交才保留，行号平移；否则该层没有楼梯区域
   const stair0 = scene.building?.stair;
   const stair = stair0 && stair0.row + stair0.rows > row && stair0.row < row + rows
-    ? { ...stair0, row: stair0.row - row }
+    ? stair0
     : undefined;
-  // 出口单元键换算到裁剪后网格（draw2d 的出口高亮按 ix,iy 键匹配）
   const exits = new Set();
   for (const exit of scene.exits) {
     for (const [ix, iy] of exit.cells) {
-      if (iy >= row && iy < row + rows) exits.add(`${ix},${iy - row}`);
+      if (iy >= row && iy < row + rows) exits.add(`${ix},${iy}`);
     }
   }
-  // 热点行号换算（热点坐标在 analysis 原始网格上，与显示网格同尺寸时 ratio=1）
-  const ratio = scene.grid.nx / (analysis?.gridNx || scene.grid.nx);
   const hotspots = analysis?.available
-    ? analysis.hotspots
-      .map((h) => ({ ...h, iy: (h.iy * ratio - row) / ratio }))
-      .filter((h) => h.iy >= 0 && h.iy * ratio < rows)
+    ? analysis.hotspots.filter((h) => h.iy >= row && h.iy < row + rows)
     : [];
   return {
     scene: {
@@ -3090,11 +3075,15 @@ async function runCompareOverview(params) {
       tr.append(deltaCell({ id: metricId, ...(metrics?.[metricId] || {}) }));
     }
     const action = document.createElement('td');
-    const link = document.createElement('a');
-    link.className = 'cmp-overview-link';
-    link.href = cmpPairHref(runId, 'baseline', id);
-    link.textContent = '双画面对比 →';
-    action.append(link);
+    if (!isBaseline) {
+      const link = document.createElement('a');
+      link.className = 'cmp-overview-link';
+      link.href = cmpHref(runId, `baseline,${id}`, {
+        t: params.get('t'), floor: params.get('floor'), field: params.get('field'),
+      });
+      link.textContent = '双画面对比 →';
+      action.append(link);
+    }
     tr.append(action);
     table.append(tr);
   };
@@ -3143,7 +3132,7 @@ async function runCompare(params, cmpParam) {
       return {
         id,
         name: rawScene.meta?.name || rawScene.name || '未命名方案',
-        scene, playback, analysis, field, timing: view.timing,
+        scene, playback, analysis, field, timing: view.timing, revision: view.trajectory.scene_revision,
         exitedSeries: cmpExitedSeries(playback),
       };
     }));
@@ -3203,11 +3192,13 @@ async function runCompare(params, cmpParam) {
   const slider = document.getElementById('timeline');
   const speedSel = document.getElementById('speed');
   const timeLabel = document.getElementById('time-label');
-  let playing = true;
   let speed = 1;
   // 功能②：从 URL 恢复“同一位置”——时间 t（秒）与楼层 floor
-  const tInit = Number(params.get('t'));
+  const tInit = params.has('t') ? Number(params.get('t')) : NaN;
+  let playing = !Number.isFinite(tInit);
   let tau = Number.isFinite(tInit) ? Math.min(tMax, Math.max(tMin, tInit)) : tMin;
+  btnPlay.textContent = playing ? '暂停' : '播放';
+  slider.value = String(Math.round(((tau - tMin) / span) * 1000));
   let lastClock = performance.now();
   btnPlay.addEventListener('click', () => {
     playing = !playing;
@@ -3239,8 +3230,20 @@ async function runCompare(params, cmpParam) {
       const saved = runRecord.scene;
       if (saved && Array.isArray(saved.floors)) {
         const candidates = runRecord.run?.comparison?.candidates || [];
-        const changesFor = (id) => candidates.find((c) => c.candidate_id === id)?.changes || [];
-        const effective = sides.map((side) => cmpApplyChanges(saved, changesFor(side.id)));
+        const effective = await Promise.all(sides.map(async (side) => {
+          if (side.id === 'baseline') return saved;
+          const proposal = candidates.find((c) => c.candidate_id === side.id);
+          if (!proposal) throw new Error('缺少候选记录');
+          if (!proposal.candidate_revision) return cmpApplyChanges(saved, proposal.changes || []);
+          const path = `/api/workbench/runs/${encodeURIComponent(runId)}/views/${encodeURIComponent(side.id)}`;
+          const response = await fetch(`${path}/layout`);
+          if (!response.ok) throw new Error('候选布局不可用');
+          const layout = await response.json();
+          if (layout.meta?.revision !== side.revision || side.revision !== proposal.candidate_revision) {
+            throw new Error('候选布局与轨迹修订不一致');
+          }
+          return layout;
+        }));
         geomItems = cmpGeometryDiff(effective[0], effective[1]);
       } else if (saved) {
         geomNote = '运行快照不是双层楼层场景，未做几何 diff。';
@@ -3282,14 +3285,14 @@ async function runCompare(params, cmpParam) {
     return view;
   }
 
+  function currentLink(cmp) {
+    return cmpHref(runId, cmp, {
+      t: tau.toFixed(2), floor: floorSel === 'all' ? null : floorSel, field: params.get('field'),
+    });
+  }
+
   function gotoPair(idA, idB) {
-    // 切换候选保持同一位置：把当前时间与楼层写进 URL，新页面载入后恢复
-    const next = new URLSearchParams({ run: runId, cmp: `${idA},${idB}` });
-    next.set('t', tau.toFixed(2));
-    if (floorSel !== 'all') next.set('floor', String(floorSel));
-    const field = params.get('field');
-    if (field) next.set('field', field);
-    location.href = `${location.pathname}?${next.toString()}`;
+    location.href = currentLink(`${idA},${idB}`);
   }
 
   if (hasFloors) {
@@ -3339,7 +3342,11 @@ async function runCompare(params, cmpParam) {
     }
     const overviewLink = document.createElement('a');
     overviewLink.className = 'cmp-sync-overview-link';
-    overviewLink.href = `${location.pathname}?run=${encodeURIComponent(runId)}&cmp=overview`;
+    const updateOverview = () => { overviewLink.href = currentLink('overview'); };
+    updateOverview();
+    overviewLink.addEventListener('click', updateOverview);
+    overviewLink.addEventListener('contextmenu', updateOverview);
+    overviewLink.addEventListener('auxclick', updateOverview);
     overviewLink.textContent = '← 方案差异总览';
     syncBar.append(overviewLink);
   }
@@ -3350,7 +3357,7 @@ async function runCompare(params, cmpParam) {
       const sampled = sampleNearest(view.field.frames, time) || view.field.frames[0];
       const people = sampleNearest(side.playback.frames, time) || side.playback.frames[0];
       draw2d(canvasEls[index], view.scene, sampled.density, sampled.velocity, dMax, null,
-        view.exits, view.analysis, sampled.timeS, people?.agents ?? null, view.scene.grid);
+        view.exits, view.analysis, sampled.timeS, people?.agents ?? null, side.scene.grid);
       cmpDrawAnnotations(canvasEls[index], view.scene, geomItems, index);
     });
     if (chart) cmpDrawChart(chart, sides, time, tMin, tMax, palette);

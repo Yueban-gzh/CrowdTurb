@@ -8,8 +8,8 @@ export function drawBuildingLabels(ctx, scene, sourceGrid, x, y, cellSize) {
   const gridHeight = scene.grid.ny * cellSize;
   // 对比页“同步楼层”会把场景裁剪到单层：此时楼梯带不属于任何楼层（为空），
   // 另一层的行号也落在可见行带之外——都跳过，只画可见范围内的标签。
-  const row0 = (scene.grid.origin?.[1] ?? 0) / scene.grid.dy;
-  const row1 = row0 + scene.grid.ny;
+  const row0 = scene.grid.origin?.[1] ?? 0;
+  const height = scene.grid.ny * scene.grid.dy;
   ctx.save();
   ctx.fillStyle = "#c8dbea";
   ctx.font = "12px sans-serif";
@@ -17,9 +17,9 @@ export function drawBuildingLabels(ctx, scene, sourceGrid, x, y, cellSize) {
   ctx.textBaseline = "middle";
   for (const [label, section] of sections) {
     if (!section) continue;
-    const mid = section.row + section.rows / 2;
-    if (mid < row0 || mid > row1) continue;
-    const fraction = (mid - row0) / scene.grid.ny;
+    const mid = (sourceGrid.origin?.[1] ?? 0) + (section.row + section.rows / 2) * sourceGrid.dy;
+    if (mid < row0 || mid >= row0 + height) continue;
+    const fraction = (mid - row0) / height;
     ctx.fillText(label, x - 7, y + (1 - fraction) * gridHeight);
   }
   ctx.restore();
