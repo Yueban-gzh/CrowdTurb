@@ -1,3 +1,4 @@
+import { componentCount } from "./floor-components.mjs";
 import { useRef, useState, type PointerEvent } from "react";
 import { applyFloorplan, calibrationFor, floorplanCore as core, fittedFloorSizes, planCorners, planMatrix, placePlanAtOrigin, validPlan } from "./floorplan.mjs";
 import FloorplanOverlay from "./FloorplanOverlay";
@@ -136,7 +137,7 @@ export default function ImportBuilding({ scene, initialFloor, entry, onApply, on
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
   const target = scene.floors[floor], currentPlan = target.meta.floorplan, otherPlan = scene.floors[1 - floor].meta.floorplan;
-  const objects = ["walls", "obstacles", "facilities", "passages"].reduce((n, k) => n + (target.geometry[k]?.length || 0), 0);
+  const objects = componentCount(target.geometry);
   function previewOptions() {
     return { floor, plan: impact === "building" ? placePlanAtOrigin(preview) : preview,
       hash: scene.floorplan_hashes?.[floor] || "0".repeat(64),
@@ -201,7 +202,7 @@ export default function ImportBuilding({ scene, initialFloor, entry, onApply, on
       <div className="import-impact"><h3>{entry === "new" ? "应用到新场馆" : "选择如何应用"}</h3>
         {entry === "new" && <label className="editor-field">场馆名称<input disabled={busy} value={venueName} onChange={(e) => setVenueName(e.target.value)} placeholder="未命名场馆" /></label>}
         {file && <>
-          {entry !== "new" && <label className="import-choice"><input type="radio" name="import-impact" checked={impact === "layer"} onChange={() => setImpact("layer")} /><span><b>清空本层后重新描绘</b><small>移除本层 {objects} 个构件、{target.exits.length} 处出口、{target.crowd.zones.length} 个人群区及相关可调参数。另一层和共用楼梯保留。</small></span></label>}
+          {entry !== "new" && <label className="import-choice"><input type="radio" name="import-impact" checked={impact === "layer"} onChange={() => setImpact("layer")} /><span><b>清空本层后重新描绘</b><small>移除本层 {objects} 个构件{target.geometry.openings?.length ? `（含 ${target.geometry.openings.length} 处楼板洞口）` : ""}、{target.exits.length} 处出口、{target.crowd.zones.length} 个人群区及相关可调参数。另一层和共用楼梯保留。</small></span></label>}
           {entry === "new" && <p className="import-new-note">两层从空布局开始。楼梯预留一个位置，导入后按图核对。可随后添加另一层图纸。</p>}{!entry && <label className="import-choice"><input type="radio" name="import-impact" checked={impact === "building"} onChange={() => setImpact("building")} /><span><b>从图纸新建整栋</b><small>两层从空布局开始。共用楼梯预留一个位置，之后可按图确认。适合替换整个示例场馆。</small></span></label>}
           {entry !== "new" && <label className="import-choice"><input type="radio" name="import-impact" checked={impact === "keep"} onChange={() => setImpact("keep")} /><span><b>保留构件，只替换底图</b><small>适合给正在编辑的场馆补图，保留当前画布。</small></span></label>}
           {impact !== "keep" && !resize && <label><input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} />按图纸比例适配画布</label>}

@@ -1,3 +1,4 @@
+import { clearComponents } from "./floor-components.mjs";
 // Authoring adapter for A's native scene format. A/API remains the geometry authority.
 import { objectsFor } from "./model.mjs";
 import { facilityPreset, nextFacilityName } from "./facility-catalog.mjs";
@@ -131,7 +132,7 @@ export function blankBuilding(input) {
   delete scene.floorplan_sources; delete scene.floorplan_hashes; delete scene.applied_from;
   scene.floors.forEach((f, fi) => {
     f.meta = { name: `${fi + 1} 层`, revision: 1 };
-    f.geometry.walls = []; f.geometry.obstacles = []; f.geometry.facilities = []; f.geometry.passages = [];
+    clearComponents(f.geometry);
     f.variable_parameters = [];
     f.exits = [{ id: "E1", name: "南侧出口", side: "S", offset: w / 2 - 2, width: 4 }];
     f.crowd.zones = [{ id: "Z1", name: "初始人群", polygon: [[w * .1, h * .15], [w * .25, h * .15], [w * .25, h * .35], [w * .1, h * .35]], count: 4, profile: "standing" }];

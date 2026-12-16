@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addSuggestedWalls, applyFloorplan, calibrationFor, floorplanCore as core, planMatrix, planMesh, planCorners, placePlanAtOrigin, removeFloorplan, validPlan, wallSuggestions } from "../src/floorplan.mjs";
 import { blankBuilding } from "../src/layout-editor.mjs";
+import { componentCount } from "../src/floor-components.mjs";
 const image = { format: core.IMAGE_FORMAT, file_name: "plan.png", media_type: "image/png", size_bytes: 100, width_px: 1920, height_px: 1280, data_url: "data:image/png;base64,AAAA", crop_px: [0, 0, 1920, 1280] };
 const options = { a: [0, 1280], b: [400, 1280], distance: 10, anchor: [0, 1280], world: [0, 0], rotation: 0, crop: image.crop_px };
 const plan = () => ({ ...image, calibration: calibrationFor(image, options) });
@@ -78,4 +79,19 @@ test("墙线建议按标定转换，忽略既有墙和边界线，只加入用�
   assert.equal(applied.floors[0].geometry.walls.length, 2);
   assert.equal(source.floors[0].geometry.walls.length, 1);
   assert.deepEqual(applied.floors[1], source.floors[1]);
+});
+
+test("洞口随清空范围移除，只换底图时保留，原场景可撤回", () => {
+  const source = building();
+  for (const f of source.floors) f.geometry.openings = [{ id: "OP1", name: "洞口", x: 2, y: 3, w: 1, h: 2 }];
+  const before = structuredClone(source);
+  const apply = opts => applyFloorplan(source, { floor: 1, plan: plan(), hash, ...opts });
+  const counts = input => input.floors.map(f => f.geometry.openings?.length ?? 0);
+  assert.equal(componentCount(source.floors[1].geometry), 2);
+  assert.equal(componentCount(apply({ clear: true }).floors[1].geometry), 0);
+  assert.deepEqual(counts(apply({})), [1, 1]);
+  assert.deepEqual(counts(apply({ clear: true })), [1, 0]);
+  assert.deepEqual(counts(apply({ fresh: true })), [0, 0]);
+  assert.deepEqual(counts(blankBuilding(source)), [0, 0]);
+  assert.deepEqual(source, before);
 });

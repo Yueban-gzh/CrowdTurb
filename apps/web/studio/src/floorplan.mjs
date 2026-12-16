@@ -1,3 +1,4 @@
+import { clearComponents } from "./floor-components.mjs";
 // Reuse A's calibration mathematics; pictures remain references, not geometry.
 import "../../scene-config/editor/floorplan-core.js";
 export const floorplanCore = globalThis.Floorplan;
@@ -55,7 +56,7 @@ export function applyFloorplan(input, { floor, plan, hash, clear = false, fresh 
     next.floors.forEach((f, index) => { f.geometry.size = [...sizes[index]]; });
   }
   if (clear || fresh) for (const layer of fresh ? next.floors : [target]) {
-    for (const key of ["walls", "obstacles", "facilities", "passages"]) layer.geometry[key] = [];
+    clearComponents(layer.geometry);
     layer.exits = []; layer.crowd.zones = []; layer.variable_parameters = [];
   }
   if (fresh) {

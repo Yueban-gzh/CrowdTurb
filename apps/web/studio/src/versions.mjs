@@ -32,12 +32,19 @@ export function sceneChanges(before, after) {
     changed(prefix + "观察时长", old.params.T, floor.params.T, "s");
     if (JSON.stringify(old.meta?.floorplan) !== JSON.stringify(floor.meta?.floorplan)) rows.push({ label: prefix + "底图、比例或对齐", before: old.meta?.floorplan?.file_name || "无底图", after: floor.meta?.floorplan?.file_name || "已移除", unit: "" });
     changed(prefix + "楼层尺寸", old.geometry.size, floor.geometry.size, "m");
-    for (const [a, b, kind] of [[old.exits, floor.exits, "出口"], [old.geometry.passages, floor.geometry.passages, "通道"], [old.geometry.facilities, floor.geometry.facilities, "设施"]]) {
+    for (const [a, b, kind] of [[old.exits, floor.exits, "出口"], [old.geometry.passages, floor.geometry.passages, "通道"], [old.geometry.facilities, floor.geometry.facilities, "设施"],
+      [old.geometry.openings, floor.geometry.openings, "楼板洞口"]]) {
       const previous = a || [], next = b || [];
       for (const item of previous) if (!next.some((o) => o.id === item.id)) rows.push({ label: prefix + (item.name || item.id), before: kind, after: "已移除", unit: "" });
       for (const item of next) {
         const original = previous.find((o) => o.id === item.id), name = prefix + (item.name || item.id);
         if (!original) { rows.push({ label: name, before: "无", after: "已新增" + kind, unit: "" }); continue; }
+        if (kind === "楼板洞口") {
+          changed(name + " · 名称", original.name, item.name);
+          changed(name + " · 起点 X / Y", [original.x, original.y], [item.x, item.y], "m");
+          changed(name + " · 宽 / 高", [original.w, original.h], [item.w, item.h], "m");
+          continue;
+        }
         for (const [key, label, unit] of [["width", kind === "通道" ? "净宽" : "宽度", "m"], ["length", "长度", "m"], ["center", "中心 X / Y", "m"], ["rotation_deg", "方向", "°"], ["offset", "沿边界起点", "m"]])
           changed(name + " · " + label, original[key], item[key], unit);
       }

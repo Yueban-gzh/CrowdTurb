@@ -51,3 +51,15 @@ test("刷新恢复选择时隔离运行与输入，损坏或过期记录不能�
   changed.run.run_id = "other-run"; assert.equal(readDecision(storage, changed), null);
   store.set(decisionKey("run-a"), "{"); assert.throws(() => readDecision(storage, b));
 });
+
+test("版本对比在其他改动同时存在时仍列出洞口增删、移动与缩放", () => {
+  const a = scene(), b = scene();
+  const op = { id: "OP1", name: "天井", x: 3, y: 4, w: 2, h: 1 };
+  a.floors[1].geometry.openings = [op];
+  b.stair.width_m = 3;
+  assert.ok(sceneChanges(a, b).some(r => r.label.includes("天井") && r.before === "楼板洞口"));
+  assert.ok(sceneChanges(b, a).some(r => r.after === "已新增楼板洞口"));
+  b.floors[1].geometry.openings = [{ ...op, x: 5, h: 3 }];
+  assert.deepEqual(sceneChanges(a, b).filter(r => r.label.includes("天井")).map(r => [r.before, r.after, r.unit]),
+    [["3 / 4", "5 / 4", "m"], ["2 / 1", "2 / 3", "m"]]);
+});
