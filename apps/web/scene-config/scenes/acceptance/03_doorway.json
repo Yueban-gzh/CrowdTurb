@@ -1,0 +1,61 @@
+{
+  "version": "0.3",
+  "meta": {
+    "name": "验收小场 03 · 门口",
+    "author": "CrowdTurb A",
+    "created": "2026-12-15",
+    "revision": 1,
+    "parent_revision": null,
+    "notes": "Issue #22 小场验收：14×10 m 房间由 x=7 的内墙分成东西两半，中间只有 1.0 m 门洞；西侧 24 人，东墙单出口净宽 1.0 m。0.25 m 网格用于分辨门洞和出口。合成几何，不是实测建筑。"
+  },
+  "geometry": {
+    "size": [14.0, 10.0],
+    "resolution": 0.25,
+    "walls": [
+      {
+        "id": "W1",
+        "name": "门洞南侧内墙",
+        "a": [7.0, 0.0],
+        "b": [7.0, 4.5]
+      },
+      {
+        "id": "W2",
+        "name": "门洞北侧内墙",
+        "a": [7.0, 5.5],
+        "b": [7.0, 10.0]
+      }
+    ],
+    "obstacles": [],
+    "openings": [],
+    "layout_policy": {
+      "min_passage_width": 0.0,
+      "exit_clearance": 0.0
+    }
+  },
+  "exits": [
+    {
+      "id": "E1",
+      "name": "东出口",
+      "side": "E",
+      "offset": 4.5,
+      "width": 1.0
+    }
+  ],
+  "crowd": {
+    "zones": [
+      {
+        "id": "Z1",
+        "name": "西侧房间起点",
+        "polygon": [[1.0, 1.0], [5.0, 1.0], [5.0, 5.0], [1.0, 5.0]],
+        "count": 24,
+        "profile": "standing"
+      }
+    ]
+  },
+  "params": {
+    "walk_speed": 1.2,
+    "T": 30,
+    "dt": 0.08,
+    "jam_density": 4.0
+  }
+}

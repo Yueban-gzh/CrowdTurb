@@ -107,6 +107,13 @@ class PassageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
             export_npz(self.scene, Path(tmp) / "bad.npz")
 
+    def test_both_banks_covering_same_zone_report_once(self):
+        self.scene["crowd"]["zones"][0]["polygon"] = [[2, 9], [28, 9], [28, 11], [2, 11]]
+        errors = [p["msg"] for p in validate(self.scene) if p["level"] == "error"]
+        covering = [msg for msg in errors if "隔挡覆盖初始人群区 Z1" in msg]
+        self.assertEqual(len(covering), 1, errors)
+        self.assertFalse(any("不允许重新分配" in msg for msg in errors), errors)
+
     def test_noop_and_subgrid_widths_deduplicate(self):
         report = evaluate_candidates(self.scene, [
             {"candidate_id": "same", "changes": [{"passage_id": "P1", "width": 4}]},
@@ -123,6 +130,22 @@ class PassageTests(unittest.TestCase):
                 self.assertEqual(json.loads(str(data["passages_json"]))[0]["id"], "P1")
                 self.assertTrue(data["passage_wall_mask"].any())
                 self.assertAlmostEqual(float(data["rho0"].sum()) * float(data["dx"])**2, 80, places=5)
+
+    def test_sub_grid_bank_thickness_warns(self):
+        # 复现 Building 910 的 P1 参数：0.6m 网格、包络 2.0m、净宽 1.2m -> 隔挡 0.4m < 网格
+        scene = copy.deepcopy(self.scene)
+        scene["geometry"]["resolution"] = 0.6
+        passage = scene["geometry"]["passages"][0]
+        passage["envelope_width"] = 2.0
+        passage["width"] = 1.2
+        passage["width_limits"] = [0.5, 2.0]
+        warnings = [p["msg"] for p in validate(scene) if p["level"] == "warning"]
+        self.assertTrue(any("隔挡厚度" in msg for msg in warnings), warnings)
+
+        # 净宽等于包络时隔挡不存在（等价于候选 V11 的实际效果），不再告警
+        passage["width"] = 2.0
+        warnings = [p["msg"] for p in validate(scene) if p["level"] == "warning"]
+        self.assertFalse(any("隔挡厚度" in msg for msg in warnings), warnings)
 
 
 if __name__ == "__main__":

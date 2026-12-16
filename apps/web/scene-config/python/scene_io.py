@@ -133,6 +133,10 @@ def _passages(scene: dict) -> list[dict]:
     return scene.get("geometry", {}).get("passages", [])
 
 
+def _openings(scene: dict) -> list[dict]:
+    return scene.get("geometry", {}).get("openings", []) or []
+
+
 def _layout_policy(scene: dict) -> dict:
     raw = scene.get("geometry", {}).get("layout_policy", {}) or {}
     return {
@@ -470,6 +474,27 @@ def load_scene(path: str | Path) -> dict:
             raise ValueError(f"通道 id 重复: {passage['id']}")
         passage_ids.add(passage["id"])
 
+    openings = geo.get("openings", [])
+    if not isinstance(openings, list):
+        raise ValueError("geometry.openings 必须是数组")
+    if openings and version != "0.3":
+        raise ValueError("geometry.openings 需要场景版本 0.3")
+    opening_ids = set()
+    for op in openings:
+        if not isinstance(op, dict) or not all(k in op for k in ("id", "name", "x", "y", "w", "h")):
+            raise ValueError(f"开洞缺少字段: {op}")
+        if not isinstance(op["id"], str) or not op["id"]:
+            raise ValueError("开洞 id 必须是非空字符串")
+        if op["id"] in opening_ids:
+            raise ValueError(f"开洞 id 重复: {op['id']}")
+        opening_ids.add(op["id"])
+        if not isinstance(op["name"], str):
+            raise ValueError(f"开洞 {op['id']} 的 name 必须是字符串")
+        if not all(_finite(op[k]) for k in ("x", "y", "w", "h")):
+            raise ValueError(f"开洞 {op['id']} 的坐标与尺寸必须是有限数")
+        if op["w"] <= 0 or op["h"] <= 0:
+            raise ValueError(f"开洞 {op['id']} 的宽高必须为正")
+
     policy = geo.get("layout_policy")
     if policy is not None:
         if not isinstance(policy, dict):
@@ -585,7 +610,12 @@ def rasterize(scene: dict) -> dict:
         for bank in passage_banks(passage):
             passage_mask |= ((XX > bank["x"]) & (XX < bank["x"] + bank["w"])
                              & (YY > bank["y"]) & (YY < bank["y"] + bank["h"]))
-    base_walkable = ~(fixed_mask | wall_mask | passage_mask)
+    # 楼板开洞：洞内格子不是本层可行走面；楼梯到达平台由建筑层在组合网格中补回可走
+    opening_mask = np.zeros((Ny, Nx), dtype=bool)
+    for op in _openings(scene):
+        opening_mask |= ((XX > op["x"]) & (XX < op["x"] + op["w"])
+                         & (YY > op["y"]) & (YY < op["y"] + op["h"]))
+    base_walkable = ~(fixed_mask | wall_mask | passage_mask | opening_mask)
 
     # --- 参数化设施（旋转矩形，格心判定） ---
     facility_mask = np.zeros((Ny, Nx), dtype=bool)
@@ -596,7 +626,7 @@ def rasterize(scene: dict) -> dict:
         facility_cells_by_id[f["id"]] = int(m.sum())
 
     obstacle_mask = fixed_mask | facility_mask | passage_mask
-    walkable = ~(obstacle_mask | wall_mask)
+    walkable = ~(obstacle_mask | wall_mask | opening_mask)
 
     exit_blocked_by_facility = {
         ex_id: [(i, j) for (i, j) in cells if facility_mask[j, i]]
@@ -659,6 +689,7 @@ def rasterize(scene: dict) -> dict:
         "walkable": walkable, "base_walkable": base_walkable,
         "obstacle_mask": obstacle_mask, "fixed_obstacle_mask": fixed_mask,
         "facility_mask": facility_mask, "wall_mask": wall_mask, "passage_wall_mask": passage_mask,
+        "opening_mask": opening_mask,
         "rho0": rho0, "zone_id": zone_id, "crowd_mask": crowd_mask,
         "exit_cells": exit_cells, "exit_segments": exit_segments,
         "exit_blocked_by_facility": exit_blocked_by_facility,
@@ -775,9 +806,24 @@ def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> lis
                     A["y"] < B["y"] + B["h"] and B["y"] < A["y"] + A["h"]):
                 problems.append(_err("error", f"障碍『{A['name']}』与『{B['name']}』重叠"))
 
+    # 楼板开洞：轴对齐矩形，必须位于场地内且宽高为正；洞内格子不作为本层可行走面
+    opening_ids = set()
+    for op in _openings(scene):
+        if not all(k in op for k in ("id", "name", "x", "y", "w", "h")):
+            problems.append(_err("error", f"开洞缺少字段: {op}"))
+            continue
+        if op["x"] < 0 or op["y"] < 0 or op["x"] + op["w"] > L + 1e-9 or op["y"] + op["h"] > H + 1e-9:
+            problems.append(_err("error", f"开洞『{op['name']}』超出场地边界"))
+        if op["w"] <= 0 or op["h"] <= 0:
+            problems.append(_err("error", f"开洞『{op['name']}』的宽高必须为正"))
+        if op["id"] in opening_ids:
+            problems.append(_err("error", f"开洞 id 重复：{op['id']}"))
+        opening_ids.add(op["id"])
+
     # A passage owns its entire envelope. Existing structures are never carved away.
     envelopes = []
     banks = []
+    covered_zones = set()
     for passage in _passages(scene):
         check_passage(passage)
         poly = passage_envelope(passage)
@@ -786,6 +832,12 @@ def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> lis
             problems.append(_err("error", f"通道 {label} 的预留包络超出场地"))
         if passage["width"] < policy["min_passage_width"] - EPS:
             problems.append(_err("error", f"通道 {label} 宽度低于 min_passage_width"))
+        thickness = (passage["envelope_width"] - passage["width"]) / 2.0
+        if thickness > EPS and thickness < geo["resolution"] - EPS:
+            problems.append(_err(
+                "warning",
+                f"通道 {label} 隔挡厚度 {thickness:.2f}m 小于网格 {geo['resolution']:.2f}m，"
+                f"栅格化后显示与可行走区域可能不一致；建议提高分辨率或增大包络与净宽的差值"))
         for ob in obs:
             if convex_polygons_overlap(poly, rect_polygon(ob["x"], ob["y"], ob["w"], ob["h"])):
                 problems.append(_err("error", f"通道 {label} 的预留包络与固定障碍冲突"))
@@ -800,9 +852,13 @@ def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> lis
         for bank in passage_banks(passage):
             bank_poly = rect_polygon(bank["x"], bank["y"], bank["w"], bank["h"])
             for zone in scene["crowd"]["zones"]:
+                key = (label, zone["id"])
+                if key in covered_zones:
+                    continue
                 if polygon_inside_polygon(bank_poly, zone["polygon"]) or any(
                         segment_intersects_polygon_interior(zone["polygon"][i - 1], vertex, bank_poly)
                         for i, vertex in enumerate(zone["polygon"])):
+                    covered_zones.add(key)
                     problems.append(_err("error", f"通道 {label} 隔挡覆盖初始人群区 {zone['id']}"))
             for ex in scene["exits"]:
                 seg = exit_segment(ex, geo["size"])
@@ -908,7 +964,7 @@ def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> lis
         problems.append(_err("warning",
             f"存在 {R['overlap_cells']} 个格子被多个区域覆盖，密度已按总人数归一化"))
 
-    if (R["passage_wall_mask"] & R["crowd_mask"]).any():
+    if (R["passage_wall_mask"] & R["crowd_mask"]).any() and not covered_zones:
         problems.append(_err("error", "通道隔挡覆盖初始人群，不允许重新分配人群掩盖布局冲突"))
     for ex_id, cells in R["exit_cells"].items():
         if any(R["passage_wall_mask"][j, i] for i, j in cells):
@@ -1021,6 +1077,8 @@ def export_npz(scene: dict, out_path: str | Path) -> Path:
         fixed_obstacle_mask=R["fixed_obstacle_mask"],
         facility_mask=R["facility_mask"],
         passage_wall_mask=R["passage_wall_mask"],
+        opening_mask=R["opening_mask"],
+        openings_json=json.dumps(_openings(scene), ensure_ascii=False),
         zone_id=R["zone_id"],
         dx=np.float32(R["res"]),
         exits_grid=exits_grid,

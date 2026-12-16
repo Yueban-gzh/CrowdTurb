@@ -1,0 +1,67 @@
+{
+  "version": "0.3",
+  "meta": {
+    "name": "验收小场 02 · 转角",
+    "author": "CrowdTurb A",
+    "created": "2026-12-15",
+    "revision": 1,
+    "parent_revision": null,
+    "notes": "Issue #22 小场验收：16×16 m 单转角，西侧 30 人，北墙单出口净宽 1.5 m。直连线穿过 W1，只能沿 3 m 横向走廊向东，再转入 2 m 净宽纵向走廊向北。合成几何，不是实测建筑。"
+  },
+  "geometry": {
+    "size": [16.0, 16.0],
+    "resolution": 0.5,
+    "walls": [
+      {
+        "id": "W1",
+        "name": "转角内墙",
+        "a": [0.0, 5.0],
+        "b": [13.0, 5.0]
+      },
+      {
+        "id": "W2",
+        "name": "转角西墙",
+        "a": [13.0, 5.0],
+        "b": [13.0, 16.0]
+      },
+      {
+        "id": "W3",
+        "name": "转角南墙",
+        "a": [0.0, 2.0],
+        "b": [16.0, 2.0]
+      }
+    ],
+    "obstacles": [],
+    "openings": [],
+    "layout_policy": {
+      "min_passage_width": 0.0,
+      "exit_clearance": 0.0
+    }
+  },
+  "exits": [
+    {
+      "id": "E1",
+      "name": "北出口",
+      "side": "N",
+      "offset": 13.5,
+      "width": 1.5
+    }
+  ],
+  "crowd": {
+    "zones": [
+      {
+        "id": "Z1",
+        "name": "西侧起点",
+        "polygon": [[2.0, 2.5], [8.0, 2.5], [8.0, 4.5], [2.0, 4.5]],
+        "count": 30,
+        "profile": "standing"
+      }
+    ]
+  },
+  "params": {
+    "walk_speed": 1.2,
+    "T": 30,
+    "dt": 0.08,
+    "jam_density": 4.0
+  }
+}

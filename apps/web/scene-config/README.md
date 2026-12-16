@@ -27,12 +27,16 @@ apps/web/scene-config/
 ├── scenes/mall_demo.json              ← 工作台默认合成中庭商场（48×32 m，36 人/层，演示用）
 ├── scenes/floorplan_draft_example.json ← 合成平面图识别草稿示例
 ├── scenes/candidates_example.json     ← D 的候选布局示例（含重复/非法候选）
+├── scenes/acceptance/                 ← Issue #22 小场验收：直道/转角/门口/合流/楼梯
 ├── editor/editor.html                 ← v0.3 网页编辑器：设施/通道/墙体/障碍/优化范围/平面图导入
 ├── python/geometry.py                 ← 旋转矩形、SAT 重叠、包含、距离
 ├── python/scene_io.py                 ← 加载/校验/栅格化/哈希/导出
 ├── python/layout_eval.py              ← 候选布局：应用修改、校验、掩码去重、CLI
 ├── python/export_rho.py               ← 命令行导出（校验 + .npz + 预览图）
 ├── tests/test_facility_layout.py      ← Python 回归测试
+├── tests/test_passages.py             ← 通道与子网格隔挡回归测试
+├── tests/test_openings.py             ← 楼板开洞回归测试
+├── tests/test_acceptance_scenes.py    ← Issue #22 小场几何与通路回归测试
 ├── tests/test_floorplan.js            ← 平面图坐标/标定/草稿转换回归测试
 └── scenes/output/                     ← 本地导出产物（.npz / 预览图），不提交
 ```
@@ -78,7 +82,7 @@ node tests/test_floorplan.js
 0=至少一个可行候选 / 1=没有可行候选。报告里的 `solve_required=False` 表示
 不需要 C 重复跑 PDE（非法、重复或与基准掩码相同）。
 
-当前回归基线：48 项 Python 测试、9 项平面图 JavaScript 测试，编辑器内联脚本语法检查通过。
+当前回归基线：69 项 Python 测试、9 项平面图 JavaScript 测试，编辑器内联脚本语法检查通过。小场验收场景见 [scenes/acceptance](scenes/acceptance/README.md)。
 
 ## 三、v0.2 设施对象（D 方案的核心）
 
@@ -169,7 +173,7 @@ node tests/test_floorplan.js
 在原有 `rho0 / walkable / zone_id / dx / params / exits_grid / exit_ids` 之外新增：
 
 - `base_walkable`：不含设施的可行走掩码（用于核对设施加入前后的差异）；
-- `obstacle_mask` / `fixed_obstacle_mask` / `facility_mask`；
+- `obstacle_mask` / `fixed_obstacle_mask` / `facility_mask` / `opening_mask`（楼板开洞，见 `geometry.openings`）；
 - `mask_hash` / `walkable_hash` / `input_hash` / `layout_hash`；
 - `scene_version` / `scene_revision` / `layout_json` / `layout_policy_json`；
 - `variable_parameters_json`：JSON 字符串，供 B 读取可变参数声明；v0.1 为 `[]`；

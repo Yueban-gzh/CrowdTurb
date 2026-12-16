@@ -171,7 +171,8 @@
         "length": 4,
         "width": 2,
         "rotation_deg": 15,
-        "movable": true
+        "movable": true,
+        "resizable": false
       }
     ],
     "passages": [],
@@ -226,12 +227,13 @@
       "name": "F1 旋转角",
       "type": "facility_rotation",
       "target_id": "F1",
-      "unit": "°",
+      "unit": "deg",
       "current_value": 15,
       "allowed_range": [
         0,
         90
-      ]
+      ],
+      "scene_description": "临时摊位 F1 绕自身中心旋转 15°"
     }
   ],
   "params": {

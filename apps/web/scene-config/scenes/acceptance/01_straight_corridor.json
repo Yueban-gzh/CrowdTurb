@@ -1,0 +1,48 @@
+{
+  "version": "0.3",
+  "meta": {
+    "name": "验收小场 01 · 直道",
+    "author": "CrowdTurb A",
+    "created": "2026-12-15",
+    "revision": 1,
+    "parent_revision": null,
+    "notes": "Issue #22 小场验收：20×6 m 直道，西侧 20 人，东墙单出口净宽 1.0 m。合成几何，用于检查通行、离场和人数收支，不是实测建筑。"
+  },
+  "geometry": {
+    "size": [20.0, 6.0],
+    "resolution": 0.5,
+    "walls": [],
+    "obstacles": [],
+    "openings": [],
+    "layout_policy": {
+      "min_passage_width": 0.0,
+      "exit_clearance": 0.0
+    }
+  },
+  "exits": [
+    {
+      "id": "E1",
+      "name": "东出口",
+      "side": "E",
+      "offset": 2.5,
+      "width": 1.0
+    }
+  ],
+  "crowd": {
+    "zones": [
+      {
+        "id": "Z1",
+        "name": "西侧起点",
+        "polygon": [[2.0, 2.0], [6.0, 2.0], [6.0, 4.0], [2.0, 4.0]],
+        "count": 20,
+        "profile": "standing"
+      }
+    ]
+  },
+  "params": {
+    "walk_speed": 1.2,
+    "T": 30,
+    "dt": 0.08,
+    "jam_density": 4.0
+  }
+}
