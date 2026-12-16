@@ -569,6 +569,23 @@
               }
             }
           }
+        },
+        "openings": {
+          "type": "array",
+          "description": "楼板开洞（如楼梯洞口），轴对齐矩形；洞内格子不作为本层可行走面（楼梯到达平台由建筑层补回可走）",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "x", "y", "w", "h"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" },
+              "x": { "type": "number", "description": "矩形左下角 x" },
+              "y": { "type": "number", "description": "矩形左下角 y" },
+              "w": { "type": "number", "exclusiveMinimum": 0, "description": "宽（x方向，米）" },
+              "h": { "type": "number", "exclusiveMinimum": 0, "description": "高（y方向，米）" }
+            }
+          }
         }
       }
     },

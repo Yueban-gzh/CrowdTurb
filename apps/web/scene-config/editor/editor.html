@@ -732,7 +732,12 @@ function rasterize() {
     }
     exitCells[ex.id]=cells;
   }
-  for(let k=0;k<N;k++){ baseWalk[k]=!(fixed[k]||wall[k]); walk[k]=baseWalk[k]; }
+  const opening=new Uint8Array(N);
+  for(const op of (scene.geometry.openings||[])) for(let j=0;j<Ny;j++) for(let i=0;i<Nx;i++){
+    const x=(i+.5)*res,y=(j+.5)*res;
+    if(x>op.x+EPS&&x<op.x+op.w-EPS&&y>op.y+EPS&&y<op.y+op.h-EPS) opening[at(i,j)]=1;
+  }
+  for(let k=0;k<N;k++){ baseWalk[k]=!(fixed[k]||wall[k]||opening[k]); walk[k]=baseWalk[k]; }
   for(const f of facilities()){
     const [cx,cy]=f.center,th=f.rotation_deg*Math.PI/180,c=Math.cos(th),s=Math.sin(th);
     let n=0;
@@ -775,7 +780,7 @@ function rasterize() {
       const k=at(ni,nj); if(walk[k]&&!seen[k]){ seen[k]=1; q.push([ni,nj]); }
     }
   }
-  return {Nx,Ny,res,N,at,fixed,wall,facilityMask,baseWalk,walk,rho,zid,zoneMasks,exitCells,exitSegments,
+  return {Nx,Ny,res,N,at,fixed,wall,facilityMask,opening,baseWalk,walk,rho,zid,zoneMasks,exitCells,exitSegments,
     facilityCells,crowdCovered,exitBlocked,overlap,seen,seeds};
 }
 
@@ -819,7 +824,15 @@ function runCheck() {
     if(A.x<B.x+B.w-EPS&&B.x<A.x+A.w-EPS&&A.y<B.y+B.h-EPS&&B.y<A.y+A.h-EPS)
       problems.push({level:"error",msg:`固定障碍『${A.name}』与『${B.name}』重叠`});
   }
-  const passageIds=new Set(),envelopes=[];
+  const openingIds=new Set();
+  for(const op of (g.openings||[])){
+    if(!op.id||openingIds.has(op.id))problems.push({level:"error",msg:`开洞 id 重复或缺失：${op.id||""}`});
+    else openingIds.add(op.id);
+    if(op.x<0||op.y<0||op.x+op.w>L+EPS||op.y+op.h>H+EPS)
+      problems.push({level:"error",msg:`开洞『${op.name||op.id}』超出场地边界`});
+    if(!(op.w>0&&op.h>0))problems.push({level:"error",msg:`开洞『${op.name||op.id}』的宽高必须为正`});
+  }
+  const passageIds=new Set(),envelopes=[],coveredZones=new Set();
   for(const p of passages()){
     if(passageIds.has(p.id))problems.push({level:"error",msg:`通道 id 重复：${p.id}`});
     passageIds.add(p.id);
@@ -829,6 +842,9 @@ function runCheck() {
        !(0<limits[0]&&limits[0]<=p.width&&p.width<=limits[1]&&limits[1]<=p.envelope_width))
       problems.push({level:"error",msg:`通道 ${p.id} 必须满足 0 < 最小宽度 ≤ 净宽 ≤ 最大宽度 ≤ 预留宽度`});
     if(p.width<policy.min_passage_width-EPS)problems.push({level:"error",msg:`通道 ${p.id} 净宽低于最小通路要求`});
+    const thickness=(p.envelope_width-p.width)/2;
+    if(thickness>1e-9&&thickness<g.resolution-1e-9)
+      problems.push({level:"warning",msg:`通道 ${p.id} 隔挡厚度 ${thickness.toFixed(2)}m 小于网格 ${g.resolution}m，栅格化后显示与可行走区域可能不一致`});
     const poly=passageEnvelope(p);
     if(!polygonInsideRect(poly,0,0,L,H))problems.push({level:"error",msg:`通道 ${p.id} 预留包络超出场地`});
     for(const ob of g.obstacles)if(convexOverlap(poly,rectPolygon(ob.x,ob.y,ob.w,ob.h)))
@@ -839,8 +855,13 @@ function runCheck() {
     envelopes.push(poly);
     for(const bank of passageBanks(p)){
       const bp=rectPolygon(bank.x,bank.y,bank.w,bank.h);
-      for(const z of scene.crowd.zones)if(polygonInsidePolygon(bp,z.polygon)||z.polygon.some((v,i)=>segmentPolygonInterior(z.polygon[(i+z.polygon.length-1)%z.polygon.length],v,bp)))
-        problems.push({level:"error",msg:`通道 ${p.id} 隔挡覆盖初始人群区 ${z.id}`});
+      for(const z of scene.crowd.zones){
+        const key=`${p.id}\u0000${z.id}`;if(coveredZones.has(key))continue;
+        if(polygonInsidePolygon(bp,z.polygon)||z.polygon.some((v,i)=>segmentPolygonInterior(z.polygon[(i+z.polygon.length-1)%z.polygon.length],v,bp))){
+          coveredZones.add(key);
+          problems.push({level:"error",msg:`通道 ${p.id} 隔挡覆盖初始人群区 ${z.id}`});
+        }
+      }
       for(const ex of scene.exits){const seg=exitSegment(ex,g.size);
         if(segmentPolygonDistance(seg.slice(0,2),seg.slice(2),bp)<policy.exit_clearance-EPS)
           problems.push({level:"error",msg:`通道 ${p.id} 隔挡侵占出口净距`});
@@ -1522,6 +1543,34 @@ function renderExits(){
   $("exitBox").querySelectorAll("[data-del]").forEach(el=>el.addEventListener("click",()=>{const ex=scene.exits[+el.dataset.del];scene.exits.splice(+el.dataset.del,1);removeVariablesFor("exit",ex.id);if(sel&&sel.type==="exit")sel=null;invalidate();}));
   $("addExit").addEventListener("click",()=>{const ex={id:nextId("E",scene.exits),name:`出口${scene.exits.length+1}`,side:"S",offset:wallLen("S")/2-1.25,width:2.5};scene.exits.push(ex);sel={type:"exit",id:ex.id};invalidate();});
 }
+function passagePlacementClear(p){
+  const g=scene.geometry,[L,H]=g.size,policy=layoutPolicy();
+  const poly=passageEnvelope(p);
+  if(!polygonInsideRect(poly,0,0,L,H))return false;
+  for(const ob of g.obstacles)if(convexOverlap(poly,rectPolygon(ob.x,ob.y,ob.w,ob.h)))return false;
+  for(const other of passages())if(other.id!==p.id&&convexOverlap(poly,passageEnvelope(other)))return false;
+  for(const w of wallSegments())if(segmentPolygonInterior(w.a,w.b,poly)||pointStrictlyInside((w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2,poly))return false;
+  for(const bank of passageBanks(p)){
+    const bp=rectPolygon(bank.x,bank.y,bank.w,bank.h);
+    for(const z of scene.crowd.zones)
+      if(polygonInsidePolygon(bp,z.polygon)||z.polygon.some((v,i)=>segmentPolygonInterior(z.polygon[(i+z.polygon.length-1)%z.polygon.length],v,bp)||pointStrictlyInside(v[0],v[1],bp)))return false;
+    for(const ex of scene.exits){const seg=exitSegment(ex,g.size);
+      if(segmentPolygonDistance(seg.slice(0,2),seg.slice(2),bp)<policy.exit_clearance-EPS)return false;
+    }
+  }
+  return true;
+}
+function defaultPassageCenter(p){
+  const [L,H]=scene.geometry.size;
+  const halfW=(p.direction==="x"?p.length:p.envelope_width)/2,halfH=(p.direction==="x"?p.envelope_width:p.length)/2;
+  if(halfW>L/2||halfH>H/2)return [L/2,H/2];
+  const step=Math.max(.5,Math.min(2,Math.min(p.length,p.envelope_width)/2)),candidates=[];
+  for(let x=halfW;x<=L-halfW+EPS;x+=step)for(let y=halfH;y<=H-halfH+EPS;y+=step)candidates.push([x,y]);
+  candidates.push([L/2,H/2]);
+  candidates.sort((a,b)=>Math.hypot(a[0]-L/2,a[1]-H/2)-Math.hypot(b[0]-L/2,b[1]-H/2));
+  for(const center of candidates){p.center=center;if(passagePlacementClear(p))return center;}
+  p.center=[L/2,H/2];return [L/2,H/2];
+}
 function renderPassages(){
   const items=passages();
   $("passageBox").innerHTML=items.map((p,i)=>`<div class="item ${sel&&sel.type==="passage"&&sel.id===p.id?"sel":""}" data-pselect="${i}">
@@ -1573,7 +1622,9 @@ function renderPassages(){
   $("addPassage").addEventListener("click",()=>{
     const [L,H]=scene.geometry.size,length=Math.max(2,Math.min(10,L*.5)),width=Math.min(2,length*.5),envelope=Math.min(Math.max(4,width+1),Math.max(L,H)*.8);
     const p={id:nextId("P",items),name:`通道 ${items.length+1}`,center:[L/2,H/2],direction:"x",length,width,envelope_width:envelope,width_limits:[Math.max(.5,width*.75),Math.min(envelope,width*1.5)],adjustable:true};
-    p.width_limits[0]=Math.min(p.width_limits[0],p.width);p.width_limits[1]=Math.max(p.width_limits[1],p.width);scene.geometry.passages=items;items.push(p);sel={type:"passage",id:p.id};invalidate();notify("已添加通道，请设置位置、尺寸与允许范围。","success");
+    p.width_limits[0]=Math.min(p.width_limits[0],p.width);p.width_limits[1]=Math.max(p.width_limits[1],p.width);
+    p.center=defaultPassageCenter(p);
+    scene.geometry.passages=items;items.push(p);sel={type:"passage",id:p.id};invalidate();notify("已添加通道，请设置位置、尺寸与允许范围。","success");
   });
 }
 function renderFacilities(){

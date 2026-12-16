@@ -1,0 +1,104 @@
+{
+  "version": "crowdturb-building-1",
+  "meta": {
+    "name": "验收小场 05 · 楼梯",
+    "revision": 1,
+    "notes": "Issue #22 小场验收：10×10 m 两层，一层 5 人、南墙出口净宽 1.0 m；二层 20 人，经 x=5 m、宽 2.0 m、水平投影 3.5→7.5 m 的楼梯到一层离场。合成几何，不是实测建筑。"
+  },
+  "floors": [
+    {
+      "version": "0.3",
+      "meta": {
+        "name": "楼梯验收 1F",
+        "author": "CrowdTurb A",
+        "created": "2026-12-15",
+        "revision": 1,
+        "parent_revision": null,
+        "notes": "一层：5 人靠近南出口，楼梯下平台在 y=3.5 m。"
+      },
+      "geometry": {
+        "size": [10.0, 10.0],
+        "resolution": 0.5,
+        "walls": [],
+        "obstacles": [],
+        "openings": [],
+        "layout_policy": {
+          "min_passage_width": 0.0,
+          "exit_clearance": 0.0
+        }
+      },
+      "exits": [
+        {
+          "id": "E1",
+          "name": "南出口",
+          "side": "S",
+          "offset": 4.0,
+          "width": 1.0
+        }
+      ],
+      "crowd": {
+        "zones": [
+          {
+            "id": "Z1",
+            "name": "一楼起点",
+            "polygon": [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]],
+            "count": 5,
+            "profile": "standing"
+          }
+        ]
+      },
+      "params": {
+        "walk_speed": 1.2,
+        "T": 30,
+        "dt": 0.08,
+        "jam_density": 4.0
+      }
+    },
+    {
+      "version": "0.3",
+      "meta": {
+        "name": "楼梯验收 2F",
+        "author": "CrowdTurb A",
+        "created": "2026-12-15",
+        "revision": 1,
+        "parent_revision": null,
+        "notes": "二层：20 人；本层不设外部出口，楼梯上平台在 y=7.5 m，经楼梯到一层南出口。"
+      },
+      "geometry": {
+        "size": [10.0, 10.0],
+        "resolution": 0.5,
+        "walls": [],
+        "obstacles": [],
+        "openings": [],
+        "layout_policy": {
+          "min_passage_width": 0.0,
+          "exit_clearance": 0.0
+        }
+      },
+      "exits": [],
+      "crowd": {
+        "zones": [
+          {
+            "id": "Z2",
+            "name": "二楼起点",
+            "polygon": [[1.0, 1.0], [4.0, 1.0], [4.0, 4.0], [1.0, 4.0]],
+            "count": 20,
+            "profile": "standing"
+          }
+        ]
+      },
+      "params": {
+        "walk_speed": 1.2,
+        "T": 30,
+        "dt": 0.08,
+        "jam_density": 4.0
+      }
+    }
+  ],
+  "stair": {
+    "x_m": 5.0,
+    "lower_y_m": 3.5,
+    "upper_y_m": 7.5,
+    "width_m": 2.0
+  }
+}

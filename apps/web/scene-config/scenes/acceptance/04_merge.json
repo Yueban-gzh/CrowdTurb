@@ -1,0 +1,80 @@
+{
+  "version": "0.3",
+  "meta": {
+    "name": "验收小场 04 · 合流",
+    "author": "CrowdTurb A",
+    "created": "2026-12-15",
+    "revision": 1,
+    "parent_revision": null,
+    "notes": "Issue #22 小场验收：16×12 m 西侧南北两间起点各 15 人，经 x=6 墙上两个 2 m 门洞进入东侧共用走廊，再由东墙 2 m 单出口离场。用于检查两股人流汇合、出口排队和人数收支。合成几何，不是实测建筑。"
+  },
+  "geometry": {
+    "size": [16.0, 12.0],
+    "resolution": 0.5,
+    "walls": [
+      {
+        "id": "W1",
+        "name": "合流墙南段",
+        "a": [6.0, 0.0],
+        "b": [6.0, 2.0]
+      },
+      {
+        "id": "W2",
+        "name": "合流墙中段",
+        "a": [6.0, 4.0],
+        "b": [6.0, 8.0]
+      },
+      {
+        "id": "W3",
+        "name": "合流墙北段",
+        "a": [6.0, 10.0],
+        "b": [6.0, 12.0]
+      },
+      {
+        "id": "W4",
+        "name": "西侧南北分隔墙",
+        "a": [0.0, 6.0],
+        "b": [6.0, 6.0]
+      }
+    ],
+    "obstacles": [],
+    "openings": [],
+    "layout_policy": {
+      "min_passage_width": 0.0,
+      "exit_clearance": 0.0
+    }
+  },
+  "exits": [
+    {
+      "id": "E1",
+      "name": "东出口",
+      "side": "E",
+      "offset": 5.0,
+      "width": 2.0
+    }
+  ],
+  "crowd": {
+    "zones": [
+      {
+        "id": "Z1",
+        "name": "南侧起点",
+        "polygon": [[1.0, 2.0], [5.0, 2.0], [5.0, 4.0], [1.0, 4.0]],
+        "count": 15,
+        "profile": "standing"
+      },
+      {
+        "id": "Z2",
+        "name": "北侧起点",
+        "polygon": [[1.0, 8.0], [5.0, 8.0], [5.0, 10.0], [1.0, 10.0]],
+        "count": 15,
+        "profile": "standing"
+      }
+    ]
+  },
+  "params": {
+    "walk_speed": 1.2,
+    "T": 30,
+    "dt": 0.08,
+    "jam_density": 4.0
+  }
+}
