@@ -36,6 +36,55 @@ class BuildingOpeningTests(unittest.TestCase):
     def setUpClass(cls):
         set_team_paths(ROOT)
 
+    def test_thin_passage_banks_block_both_floors_even_when_no_cell_centre_is_inside(self):
+        import numpy as np
+        from packages.solver.trajectory import Navigation
+        scene = opened(0, 8, 8, .5, .5)
+        scene["floors"][0]["geometry"]["openings"] = []
+        for f in scene["floors"]:
+            f["geometry"]["passages"] = [{
+                "id": "P1", "name": "薄隔挡", "center": [5, 5], "direction": "y",
+                "length": 2, "width": 1.8, "envelope_width": 2,
+                "width_limits": [1, 2], "adjustable": True,
+            }]
+        _, rasters, layout, _ = prepare_building(scene, load_layout)
+        live = prepare_live_layout(scene, load_layout)
+        wider = deepcopy(scene)
+        wider["floors"][1]["geometry"]["passages"][0]["width"] = 1.9
+        _, changed, grid, _ = prepare_building(wider, load_layout)
+        self.assertEqual(grid["walkable"], layout["walkable"])
+        self.assertNotEqual(building_identity(grid, changed), building_identity(layout, rasters))
+        self.assertEqual(len(layout["bank_rects"]), 4)
+        self.assertEqual(live["opening_rects"], layout["opening_rects"] + layout["bank_rects"])
+        nav = Navigation(layout["walkable"], layout["grid"], {"E": [(8, 0)]},
+                         layout["connections"], live["opening_rects"])
+        for level, raster in enumerate(rasters):
+            self.assertFalse(raster["passage_wall_mask"].any())
+            from scene_io import rasterize
+            permitted = rasterize(scene["floors"][level])["point_permitted"]
+            self.assertFalse(permitted([4.05, 5], .15))
+            self.assertTrue(permitted([5, 5], .15))
+            y = 5 + layout["building"]["floors"][level]["row"] * .5
+            for a, b in ((3.98, 4.12), (6.02, 5.88)):
+                self.assertFalse(nav.permits(np.array([a, y]), np.array([b, y])))
+                self.assertTrue(nav.permits(np.array([a, y + 1]), np.array([b, y + 1])))
+            self.assertTrue(nav.permits(np.array([5, y - 1]), np.array([5, y + 1])))
+
+    @unittest.skipUnless(MODEL_PATH.is_file(), "requires local STDDN weights")
+    def test_grid_only_bank_result_remains_readable_but_must_be_recomputed(self):
+        from test_candidate_integration import upper_scene
+        scene = upper_scene()
+        solver = TrajectorySolver(StddnModel(MODEL_PATH))
+        old = build_preview(ROOT, scene, solver, baseline_only=True, replay_grid_only_banks=True)
+        archive = BytesIO()
+        write_archive(archive, "old", {"run_id": "old", "source": "stddn"}, old)
+        saved = inspect_archive(archive.read())["views"]["baseline"]
+        with self.assertRaisesRegex(ValueError, "重新运行原方案"):
+            build_preview(ROOT, scene, self.fail, saved_baseline=saved, baseline_only=True)
+        current = build_preview(ROOT, scene, solver, baseline_only=True)["views"]["baseline"]["trajectory"]
+        self.assertEqual(current["simulation_settings"]["collision_version"], "local-separation-3-banks")
+        self.assertNotEqual(current["input_hash"], saved["trajectory"]["input_hash"])
+
     def test_restore_only_upper_landing_without_changing_original_floor_or_spawn_support(self):
         scene = opened(1, 3, 4, 4, 4)
         before = deepcopy(scene)

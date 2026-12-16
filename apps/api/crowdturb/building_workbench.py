@@ -102,6 +102,10 @@ def _layout(floors, stair, widths):
     opening_rects = tuple(lower["opening_rects"]) + tuple(
         (left, bottom + offset, right, top + offset) for left, bottom, right, top in upper_rects)
 
+    # Passage banks are solid even where no raster cell centre falls inside.
+    bank_rects = lower["bank_rects"] + tuple(
+        (left, bottom + offset, right, top + offset) for left, bottom, right, top in upper["bank_rects"])
+
     connections = {}
     for column in columns:
         for a, b in (((column, lower_cell), (column, stair_start)),
@@ -112,7 +116,7 @@ def _layout(floors, stair, widths):
     return {
         "grid": {"nx": nx, "ny": total_rows, "dx": resolution, "dy": resolution, "origin": [0, 0]},
         "walkable": walkable.tolist(), "density": density.tolist(), "connections": connections,
-        "opening_rects": opening_rects,
+        "opening_rects": opening_rects, "bank_rects": bank_rects,
         "exits": [{"exit_id": key, "cells": cells, "width_m": widths[key]}
                   for key, cells in sorted(lower["exit_cells"].items())],
         "building": {
@@ -202,7 +206,8 @@ def check_building_agents(agents, scene, rasters, layout):
     from packages.solver.population import agent_radius, validate_initial_agents
     from packages.solver.trajectory import Navigation
     cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
-    nav = Navigation(layout["walkable"], layout["grid"], cells, layout["connections"], layout["opening_rects"])
+    nav = Navigation(layout["walkable"], layout["grid"], cells, layout["connections"],
+                     layout["opening_rects"] + layout["bank_rects"])
     validate_initial_agents(agents, layout["walkable"], layout["grid"], support=layout["density"], reachable=nav.next_cell)
     radius = agent_radius(layout["grid"]["dx"], layout["grid"]["dy"])
     for index, raster in enumerate(rasters):
@@ -246,7 +251,7 @@ def preview_initial_population(scene, load_layout):
         "count": len(agents), "floors": floors}}
 
 
-def building_identity(layout, floor_rasters, *, version=None):
+def building_identity(layout, floor_rasters, *, version=None, legacy_banks=False):
     """Identity shared by new solves, baseline reuse and offline verification."""
     from packages.solver.population import ZONED_PLACEMENT_VERSION, placement_version
     mask_hash = _hash(layout["walkable"])
@@ -255,6 +260,8 @@ def building_identity(layout, floor_rasters, *, version=None):
     inputs = {"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
               "initial_placement": policy,
               "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}}
+    if layout["bank_rects"] and not legacy_banks:
+        inputs["bank_rects"] = sorted(layout["bank_rects"])
     if policy == ZONED_PLACEMENT_VERSION:
         # Aggregate density and the last zone label lose overlap and sub-cell boundaries.
         inputs["zones"] = [list(zip(r["zone_counts"], r["zone_polygons"])) if r.get("zone_polygons") else []
@@ -263,7 +270,7 @@ def building_identity(layout, floor_rasters, *, version=None):
 
 
 def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None,
-                           baseline_only=False, saved_baseline=None, candidate=None):
+                           baseline_only=False, saved_baseline=None, candidate=None, replay_grid_only_banks=False):
     from packages.solver.population import placement_version
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
@@ -289,16 +296,20 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     threshold = params.get("jam_density", 1.5)
     basis = "楼层和楼梯的格子密度，阈值取自一楼场景参数"
 
+    def identity(layout, floor_rasters):
+        return building_identity(layout, floor_rasters, legacy_banks=replay_grid_only_banks)
+
     def artifacts(raw, floor_rasters, layout, result_id):
         check_building_agents(agents, raw, floor_rasters, layout)
-        mask_hash, input_hash = building_identity(layout, floor_rasters)
+        mask_hash, input_hash = identity(layout, floor_rasters)
         grid = layout["grid"]
         revision = raw["meta"]["revision"]
         cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
         trajectory = simulate(SimulationInput(
             result_id=result_id, scene_id="workbench-building", revision=revision, input_hash=input_hash,
             scene=raw["floors"][0], grid=grid, walkable=layout["walkable"], exit_ids=tuple(cells), exit_cells=cells,
-            opening_rects=layout["opening_rects"],
+            replay_grid_only_banks=replay_grid_only_banks,
+            opening_rects=layout["opening_rects"], bank_rects=layout["bank_rects"],
             initial_agents=deepcopy(agents), seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
             placement_version=placement_version(rasters),
             connections=layout["connections"],
@@ -344,7 +355,8 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
     else:
         trajectory = saved_baseline["trajectory"]
-        if (trajectory["input_hash"] != building_identity(baseline, rasters)[1]
+        if (trajectory.get("simulation_settings", {}).get("collision_version") == "local-separation-2"
+                or trajectory["input_hash"] != identity(baseline, rasters)[1]
                 or trajectory["scene_revision"] != scene["meta"]["revision"]
                 or trajectory["frames"][-1]["time_s"] != params["T"]):
             raise ValueError("原结果与保存的布局或观察时长不一致，请重新运行原方案。")
@@ -361,7 +373,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         plans = [{"candidate_id": "V0001", "scene": candidate, "candidate_revision": options["candidate_revision"],
                   "changes": [], "costs": {}, "status": "pending", "reasons": []}]
     report("candidates")
-    seen = {building_identity(baseline, rasters)[1]}
+    seen = {identity(baseline, rasters)[1]}
     for plan in plans:
         if plan["status"] != "pending":
             continue
@@ -376,7 +388,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             if candidate is not None and candidate_layout["grid"] != baseline["grid"]:
                 raise ValueError("所选版本改变了计算网格。请选择楼层尺寸、分辨率和楼层映射一致的版本。")
             check_building_agents(agents, raw, candidate_rasters, candidate_layout)
-            digest = building_identity(candidate_layout, candidate_rasters)[1]
+            digest = identity(candidate_layout, candidate_rasters)[1]
             if digest in seen:
                 plan.update(status="duplicate", reasons=["与基准或已有候选使用相同计算输入。"])
                 continue

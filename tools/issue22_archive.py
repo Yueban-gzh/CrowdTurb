@@ -80,7 +80,7 @@ def reconstruct(path):
                 f"{request.result_id} 当前代码重建的输入与历史轨迹不符。")
         return trace
 
-    result = build_preview(ROOT, scenes["baseline"], recorded, candidate=scenes["V0001"])
+    result = build_preview(ROOT, scenes["baseline"], recorded, candidate=scenes["V0001"], replay_grid_only_banks=True)
     views, comparison = result["views"], result["comparison"]
     row, = comparison["candidates"]
     require(set(views) == set(traces) and row["metrics"] is not None,

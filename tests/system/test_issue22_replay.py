@@ -103,7 +103,7 @@ class Issue22ReplayTests(unittest.TestCase):
                   f"{len(trace['frames'][-1]['agents'])} remaining", flush=True)
             return trace
 
-        result = build_preview(ROOT, buildings[0], simulate, candidate=buildings[1])
+        result = build_preview(ROOT, buildings[0], simulate, candidate=buildings[1], replay_grid_only_banks=True)
         self.assertEqual(calls, ["baseline", "V0001"])
         for view, archive_trace in expected.items():
             actual = result["views"][view]["trajectory"]

@@ -155,20 +155,24 @@ class CandidateIntegrationTests(unittest.TestCase):
         self.assertEqual(preview["editable_scenes"], {})
         self.assertEqual(preview["comparison"]["recommendation"], "baseline")
 
-    def test_subgrid_candidates_are_deduplicated_before_execution(self):
+    def test_only_identical_banks_are_duplicates_even_with_same_grid(self):
         scene = upper_scene()
         declaration = next(p for p in scene["floors"][1]["variable_parameters"] if p["type"] == "passage_width")
         declaration["allowed_range"] = [4, 4.1]
         calls = []
 
         def simulate(request):
-            calls.append(request.result_id)
+            calls.append(request)
             return stationary_mock(request)
 
         preview = build_building_preview(scene, load_layout, simulate, options())
-        self.assertEqual(calls, ["baseline"])
-        self.assertTrue(all(r["status"] == "duplicate" for r in preview["comparison"]["candidates"]))
-        self.assertEqual(preview["editable_scenes"], {})
+        self.assertEqual([r.result_id for r in calls], ["baseline", "D0002", "D0003"])
+        self.assertTrue(all(r.walkable == calls[0].walkable for r in calls))
+        self.assertEqual(len({r.bank_rects for r in calls}), 3)
+        self.assertEqual(len({r.input_hash for r in calls}), 3)
+        self.assertEqual([r["status"] for r in preview["comparison"]["candidates"]],
+                         ["duplicate", "unchanged", "unchanged"])
+        self.assertEqual(set(preview["editable_scenes"]), {"D0002", "D0003"})
 
     def test_collision_version_drift_excludes_candidate_from_application(self):
         def simulate(request):
