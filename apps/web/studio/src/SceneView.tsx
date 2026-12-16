@@ -12,6 +12,7 @@ import {
   updateTrajectoryFigures,
 } from "./trajectory-figures.js";
 import { planMesh } from "./floorplan.mjs";
+import { slabGeometry } from "./slab-geometry.mjs";
 import { floorOf } from "./model.mjs";
 import { materials as palette, densityHex } from "./visuals.mjs";
 import { SceneAnnotations } from "./annotations";
@@ -53,12 +54,12 @@ type Props = {
   onTransform?: (id: string, change: any) => void;
   onInteraction?: (active: boolean) => void;
 };
-function floorSlab(w: number, d: number, material: THREE.Material) {
+function floorSlab(geometry: THREE.BufferGeometry, material: THREE.Material) {
   const fascia = new THREE.MeshStandardMaterial({
     color: palette.fascia,
     roughness: 0.9,
   });
-  return new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), [
+  return new THREE.Mesh(geometry, [
     fascia,
     fascia,
     material,
@@ -425,13 +426,13 @@ export class StudioScene {
       this.scene.add(root);
       const [w, d] = floor.geometry.size;
       const slab = floorSlab(
-        w,
-        d,
+        slabGeometry(floor.geometry, fi === 1 ? native.stair : null, derived),
         new THREE.MeshStandardMaterial({
           color: fi ? palette.upperFloor : palette.floor,
           roughness: 0.94,
         }),
       );
+      slab.userData.floorSlab = true;
       slab.position.set(w / 2, -0.16, -d / 2);
       slab.receiveShadow = true;
       slab.castShadow = true;
