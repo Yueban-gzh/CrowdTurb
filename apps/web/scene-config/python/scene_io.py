@@ -621,10 +621,12 @@ def rasterize(scene: dict) -> dict:
             wall_mask[j, i] = False
 
     # Passage banks only add obstacles. They never erase fixed obstacles or walls.
+    bank_rects = []
     passage_mask = np.zeros((Ny, Nx), dtype=bool)
     for passage in _passages(scene):
         check_passage(passage)
         for bank in passage_banks(passage):
+            bank_rects.append((bank["x"], bank["y"], bank["x"] + bank["w"], bank["y"] + bank["h"]))
             passage_mask |= ((XX > bank["x"]) & (XX < bank["x"] + bank["w"])
                              & (YY > bank["y"]) & (YY < bank["y"] + bank["h"]))
     # 楼板开洞：洞内格子不是本层可行走面；楼梯到达平台由建筑层在组合网格中补回可走
@@ -715,6 +717,7 @@ def rasterize(scene: dict) -> dict:
         "walkable": walkable, "base_walkable": base_walkable,
         "obstacle_mask": obstacle_mask, "fixed_obstacle_mask": fixed_mask,
         "facility_mask": facility_mask, "wall_mask": wall_mask, "passage_wall_mask": passage_mask,
+        "bank_rects": tuple(bank_rects),
         "opening_mask": opening_mask, "opening_rects": opening_rects,
         "rho0": rho0, "zone_id": zone_id, "crowd_mask": crowd_mask,
         "zone_masks": zone_masks, "zone_counts": [z["count"] for z in zones],
@@ -729,6 +732,11 @@ def rasterize(scene: dict) -> dict:
     }
     if opening_rects or len(zones) > 1:
         raster["point_permitted"] = lambda point, radius: initial_position_clear(scene, point, radius)
+    elif bank_rects:
+        # Keep the old lattice outside the banks, including the same starting points for comparisons.
+        raster["point_permitted"] = lambda p, r: all(
+            math.hypot(max(l - p[0], 0, p[0] - h), max(b - p[1], 0, p[1] - t)) >= r - EPS
+            for l, b, h, t in bank_rects)
     if len(zones) > 1:
         raster["point_in_zone"] = lambda index, point: point_in_polygon(*point, zones[index]["polygon"])
     return raster
