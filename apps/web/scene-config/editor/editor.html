@@ -246,6 +246,7 @@
       <span><i style="background:#1d6b58"></i>出口</span>
       <span><i style="background:#2a3550"></i>墙体</span>
       <span><i style="background:transparent;border:1px dashed #bd5b30"></i>允许移动区</span>
+      <span><i style="background:#d5e4f1;border:1px dashed #325b83"></i>楼板洞口</span>
     </div>
     <div class="north"><b>↑</b>N</div>
     <div class="map-tools">
@@ -699,6 +700,37 @@ class MinHeap {
     a[i]=last; } return top; }
 }
 
+// 文件导入、工作台加载和校验共用一套洞口格式约束。几何冲突留给 runCheck。
+function inspectOpenings(s) {
+  const {openings=[]}=s.geometry,invalid=error=>({items:[],error});
+  if(!Array.isArray(openings)) return invalid("geometry.openings 必须是数组");
+  if(openings.length&&s.version!=="0.3") return invalid("geometry.openings 需要场景版本 0.3");
+  const ids=new Set(),fields=["id","name","x","y","w","h"];
+  for(const [index,op] of openings.entries()){
+    const key=`geometry.openings[${index}]`;
+    if(!op||typeof op!=="object"||Array.isArray(op)) return invalid(`${key} 必须是对象`);
+    const missing=fields.find(k=>!Object.hasOwn(op,k));
+    if(missing) return invalid(`${key} 缺少字段 ${missing}`);
+    const extra=Object.keys(op).find(k=>!fields.includes(k));
+    if(extra!==undefined) return invalid(`${key} 含不支持的字段 ${extra}`);
+    if(typeof op.id!=="string"||!op.id) return invalid(`${key} 的 id 必须是非空字符串`);
+    if(ids.has(op.id)) return invalid(`开洞 id 重复：${op.id}`);
+    ids.add(op.id);
+    if(typeof op.name!=="string") return invalid(`开洞 ${op.id} 的 name 必须是字符串`);
+    if(![op.x,op.y,op.w,op.h].every(Number.isFinite)) return invalid(`开洞 ${op.id} 的坐标与尺寸必须是有限数`);
+    if(op.w<=0||op.h<=0) return invalid(`开洞 ${op.id} 的宽高必须为正`);
+  }
+  return {items:openings};
+}
+function insideOpening(op,x,y) {
+  return x>op.x&&x<op.x+op.w&&y>op.y&&y<op.y+op.h;
+}
+function openingCoversExit(op,[x1,y1,x2,y2]) {
+  // 实际出口段可能只被遮住一小段，未覆盖任何格心。仅端点接触不算遮挡。
+  if(y1===y2) return y1>=op.y-EPS&&y1<=op.y+op.h+EPS&&Math.min(x2,op.x+op.w)-Math.max(x1,op.x)>EPS;
+  return x1>=op.x-EPS&&x1<=op.x+op.w+EPS&&Math.min(y2,op.y+op.h)-Math.max(y1,op.y)>EPS;
+}
+
 function rasterize() {
   const {size:[L,H],resolution:res}=scene.geometry;
   const Nx=Math.round(L/res),Ny=Math.round(H/res),N=Nx*Ny,at=(i,j)=>j*Nx+i;
@@ -733,9 +765,9 @@ function rasterize() {
     exitCells[ex.id]=cells;
   }
   const opening=new Uint8Array(N);
-  for(const op of (scene.geometry.openings||[])) for(let j=0;j<Ny;j++) for(let i=0;i<Nx;i++){
+  for(const op of inspectOpenings(scene).items) for(let j=0;j<Ny;j++) for(let i=0;i<Nx;i++){
     const x=(i+.5)*res,y=(j+.5)*res;
-    if(x>op.x+EPS&&x<op.x+op.w-EPS&&y>op.y+EPS&&y<op.y+op.h-EPS) opening[at(i,j)]=1;
+    if(insideOpening(op,x,y)) opening[at(i,j)]=1;
   }
   for(let k=0;k<N;k++){ baseWalk[k]=!(fixed[k]||wall[k]||opening[k]); walk[k]=baseWalk[k]; }
   for(const f of facilities()){
@@ -824,13 +856,11 @@ function runCheck() {
     if(A.x<B.x+B.w-EPS&&B.x<A.x+A.w-EPS&&A.y<B.y+B.h-EPS&&B.y<A.y+A.h-EPS)
       problems.push({level:"error",msg:`固定障碍『${A.name}』与『${B.name}』重叠`});
   }
-  const openingIds=new Set();
-  for(const op of (g.openings||[])){
-    if(!op.id||openingIds.has(op.id))problems.push({level:"error",msg:`开洞 id 重复或缺失：${op.id||""}`});
-    else openingIds.add(op.id);
+  const openings=inspectOpenings(scene);
+  if(openings.error) problems.push({level:"error",msg:openings.error});
+  for(const op of openings.items){
     if(op.x<0||op.y<0||op.x+op.w>L+EPS||op.y+op.h>H+EPS)
       problems.push({level:"error",msg:`开洞『${op.name||op.id}』超出场地边界`});
-    if(!(op.w>0&&op.h>0))problems.push({level:"error",msg:`开洞『${op.name||op.id}』的宽高必须为正`});
   }
   const passageIds=new Set(),envelopes=[],coveredZones=new Set();
   for(const p of passages()){
@@ -882,6 +912,10 @@ function runCheck() {
     if(x<-EPS||y<-EPS||x>L+EPS||y>H+EPS){ problems.push({level:"error",msg:`人群区 ${z.id}『${z.name}』有顶点超出场地`}); break; }
 
   const R=rasterize(),ids=new Set(),polys=[];
+  for(const op of openings.items) for(const [id,cells] of Object.entries(R.exitCells)){
+    if(openingCoversExit(op,R.exitSegments[id])||cells.some(([i,j])=>insideOpening(op,(i+.5)*R.res,(j+.5)*R.res)))
+      problems.push({level:"error",msg:`楼板开洞 ${op.id} 覆盖出口 ${id}`});
+  }
   for(const f of facilities()){
     if(ids.has(f.id)) problems.push({level:"error",msg:`设施 id 重复：${f.id}`});
     ids.add(f.id);
@@ -1069,6 +1103,18 @@ function draw() {
     ctx.font="600 11px system-ui";const tw=ctx.measureText(text).width;
     label(text,clamp(lx,x0+tw/2+8,x1-tw/2-8),clamp(ly,y1+14,y0-10),{color:seated?"#145c4c":"#7a3419",bg:"rgba(251,247,237,.55)",border:selected?"#b4562e":"rgba(90,74,48,.2)"});
   });
+  for(const op of inspectOpenings(scene).items){
+    const [x,y]=W2C(op.x,op.y+op.h),w=op.w*view.scale,h=op.h*view.scale;
+    ctx.save();
+    ctx.fillStyle="rgba(184,211,236,.8)";ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle="#325b83";ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y+h);ctx.moveTo(x+w,y);ctx.lineTo(x,y+h);ctx.stroke();
+    ctx.setLineDash([5,3]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);
+    const text=`洞口 ${op.id}`;
+    ctx.font="600 11px system-ui";
+    if(w>ctx.measureText(text).width+16&&h>24) label(text,x+w/2,y+h/2+4,{color:"#254566",bg:"#eaf3fb"});
+    ctx.restore();
+  }
   for(const wseg of wallSegments()){
     const a=W2C(...wseg.a),[c,d]=W2C(...wseg.b),selected=sel&&sel.type==="wall"&&sel.id===wseg.id;
     ctx.strokeStyle=selected?"rgba(189,91,48,.35)":"rgba(90,74,48,.2)";ctx.lineWidth=selected?11:7;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c,d);ctx.stroke();
@@ -1829,12 +1875,15 @@ $("fileIn").addEventListener("change",e=>{
   rd.onload=()=>{try{
     const s=JSON.parse(rd.result);if(!["0.1","0.2","0.3"].includes(s.version))throw new Error(`不支持版本 ${s.version}`);
     ["meta","geometry","exits","crowd","params"].forEach(k=>{if(!s[k])throw new Error(`缺少字段 ${k}`);});
+    const {error}=inspectOpenings(s);
+    if(error) throw new Error(error);
     if(!Array.isArray(s.geometry.obstacles))s.geometry.obstacles=[];
     if(!Array.isArray(s.geometry.facilities))s.geometry.facilities=[];
     if(!Array.isArray(s.geometry.passages))s.geometry.passages=[];
     if(!Array.isArray(s.geometry.walls))s.geometry.walls=[];
     s.version=VERSION;s.meta.revision=s.meta.revision||1;s.geometry.layout_policy=s.geometry.layout_policy||{min_passage_width:DEFAULT_MIN_PASSAGE,exit_clearance:DEFAULT_EXIT_CLEARANCE};
-    scene=s;sel=null;problems=null;badCells=[];dirty=false;clampExits();fitView();refreshAll();notify(`已加载 ${f.name}，请重新校验。`,"success");
+    scene=s;sel=null;problems=null;badCells=[];dirty=false;
+    clampExits();fitView();refreshAll();renderProblems();notify(`已加载 ${f.name}，请重新校验。`,"success");
   }catch(err){notify("加载失败："+err.message,"error");} };
   rd.readAsText(f,"utf-8");e.target.value="";
 });

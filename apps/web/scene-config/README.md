@@ -179,8 +179,14 @@ node tests/test_floorplan.js
 - `variable_parameters_json`：JSON 字符串，供 B 读取可变参数声明；v0.1 为 `[]`；
 - `exit_cells_json`（每个出口的格坐标）与 `crowd_covered_cells`。
 
-C 更新求解输入时，必须用新的 `walkable`（或 `obstacle_mask`）重建障碍/通行
-计算，而不是只移动 3D 模型；`input_hash` 可用于确认本次 PDE 输入确实变化。
+楼板洞口不计入 `obstacle_mask`。求解器应读取 `walkable` 和 `openings_json`，
+后者保存洞口的米制矩形。没有命中格心的小洞也会影响起点和运动，因此坐标参与
+`input_hash` 和 `layout_hash`，格子不变时 `walkable_hash` 保持原值。
+洞口占用外部出口格心或与出口段重叠时拒绝运行。组合楼层仅恢复二楼楼梯上平台
+中单独被洞口遮挡的格，原生楼层和初始人员支持区仍排除洞口。
+
+进程内的 `rasterize` 还返回按场景顺序排列的 `zone_masks`、`zone_counts` 和
+`zone_polygons`，供人员分配使用。多区的点归属检查和几何检查回调仅供进程内调用。
 
 ## 五、可变参数声明（给 B）
 

@@ -18,7 +18,7 @@ from jsonschema import Draft7Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
-from scene_io import load_scene, rasterize, validate, export_npz
+from scene_io import initial_position_clear, load_scene, rasterize, validate, export_npz
 
 
 def make_scene(openings=None):
@@ -45,6 +45,42 @@ OPENING = {"id": "OP1", "name": "楼梯洞口", "x": 5.0, "y": 5.0, "w": 2.0, "h
 
 
 class OpeningTests(unittest.TestCase):
+    def test_rejects_non_array_and_undeclared_or_non_numeric_attributes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"
+            for value in (OPENING, [dict(OPENING, depth=1)], [dict(OPENING, x=True)], [None]):
+                path.write_text(json.dumps(make_scene(value)), encoding="utf-8")
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "开洞|openings"):
+                    load_scene(path)
+
+    def test_subcell_hole_blocks_continuous_footprint_and_changes_input_only(self):
+        small = dict(OPENING, x=1.3, y=1, w=.3, h=.5)
+        scene = make_scene([small])
+        self.assertFalse(initial_position_clear(scene, [1.45, 1.3], .15))
+        self.assertFalse(initial_position_clear(scene, [1.7, 1.3], .15))
+        self.assertTrue(initial_position_clear(scene, [1.8, 1.3], .15))
+        before, opened = rasterize(make_scene()), rasterize(scene)
+        self.assertFalse(opened["opening_mask"].any())
+        for key in ("mask_hash", "walkable_hash"):
+            self.assertEqual(before[key], opened[key])
+        for key in ("input_hash", "layout_hash"):
+            self.assertNotEqual(before[key], opened[key])
+            other = dict(OPENING, id="OP2")
+            self.assertEqual(rasterize(make_scene([other, small]))[key], rasterize(make_scene([small, other]))[key])
+
+    def test_exit_segment_overlap_or_blocked_cell_rejects_partial_opening(self):
+        for side, x, y, w, h, rejected in (
+            ("S", 4, 0, .5, .5, True), ("S", 4.1, .2, .3, .1, True),
+            ("S", 4.1, 0, .1, .1, True), ("N", 4.1, 9.9, .1, .1, True),
+            ("W", 0, 4.1, .1, .1, True), ("E", 9.9, 4.1, .1, .1, True),
+            ("S", 3.9, 0, .1, .1, False), ("S", 4.1, .1, .1, .1, False),
+        ):
+            scene = make_scene([dict(OPENING, x=x, y=y, w=w, h=h)])
+            scene["exits"][0]["side"] = side
+            errors = [p["msg"] for p in validate(scene) if p["level"] == "error"]
+            with self.subTest(side=side, x=x, y=y):
+                self.assertEqual(any("开洞覆盖出口 E1" in m for m in errors), rejected, errors)
+
     def test_schema_accepts_openings_and_keeps_plain_scenes_valid(self):
         schema = json.loads((ROOT / "schema/scene_schema_v0.3.json").read_text(encoding="utf-8"))
         Draft7Validator(schema).validate(make_scene([OPENING]))

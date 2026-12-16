@@ -137,6 +137,16 @@ def _openings(scene: dict) -> list[dict]:
     return scene.get("geometry", {}).get("openings", []) or []
 
 
+def _opening_overlaps_exit(op, segment):
+    """Reject a positive length of blocked doorway, not a shared corner."""
+    x1, y1, x2, y2 = segment
+    left, bottom = op["x"], op["y"]
+    right, top = left + op["w"], bottom + op["h"]
+    if y1 == y2:
+        return bottom - EPS <= y1 <= top + EPS and min(x2, right) - max(x1, left) > EPS
+    return left - EPS <= x1 <= right + EPS and min(y2, top) - max(y1, bottom) > EPS
+
+
 def _layout_policy(scene: dict) -> dict:
     raw = scene.get("geometry", {}).get("layout_policy", {}) or {}
     return {
@@ -483,6 +493,8 @@ def load_scene(path: str | Path) -> dict:
     for op in openings:
         if not isinstance(op, dict) or not all(k in op for k in ("id", "name", "x", "y", "w", "h")):
             raise ValueError(f"开洞缺少字段: {op}")
+        if set(op) - {"id", "name", "x", "y", "w", "h"}:
+            raise ValueError("开洞包含未声明的字段")
         if not isinstance(op["id"], str) or not op["id"]:
             raise ValueError("开洞 id 必须是非空字符串")
         if op["id"] in opening_ids:
@@ -550,6 +562,11 @@ def rasterize(scene: dict) -> dict:
         wall_mask           边界墙 + 内部隔墙（出口处已开口）
         rho0                初始密度场（人/m²），总质量=总人数
         zone_id             人群区编号（-1=无）
+        zone_masks          各人群区的格心掩码，按场景顺序保留重叠
+        zone_counts         按同一顺序记录各区人数
+        zone_polygons       各区原始多边形（米）
+        point_permitted     开洞或多区时的连续起点检查（仅进程内）
+        point_in_zone       多区时的分区点归属检查（仅进程内）
         crowd_mask          人群区多边形覆盖的格（不考虑是否可走）
         exit_cells          出口开口格
         exit_blocked_by_facility  被设施覆盖的出口格
@@ -674,23 +691,34 @@ def rasterize(scene: dict) -> dict:
     mask_hash = _hash_parts([("obstacle_mask", obstacle_mask), ("grid", grid)])
     walkable_hash = _hash_parts([("walkable", walkable), ("grid", grid),
                                  ("exits", exit_arr)])
+    # Sub-cell holes can change placement and motion even if no cell centre moves.
+    opening_rects = sorted((float(op["x"]), float(op["y"]), float(op["x"] + op["w"]),
+                            float(op["y"] + op["h"])) for op in _openings(scene))
+    input_meta = {"params": scene["params"], "exit_ids": exit_ids, "res": res}
+    if opening_rects:
+        input_meta["opening_rects"] = opening_rects
     input_hash = _hash_parts(
         [("walkable", walkable), ("rho0", rho0), ("zone_id", zone_id), ("grid", grid),
          ("exits", exit_arr)],
-        meta={"params": scene["params"], "exit_ids": exit_ids, "res": res},
+        meta=input_meta,
     )
     layout_value = facility_poses(scene)
     if _passages(scene):
         layout_value = {"facilities": layout_value, "passages": _passages(scene)}
+    if opening_rects:
+        layout_value = {"layout": layout_value, "opening_rects": opening_rects}
     layout_hash = hashlib.sha256(_canonical_json(layout_value).encode("utf-8")).hexdigest()
 
-    return {
+    zones = scene["crowd"]["zones"]
+    raster = {
         "Nx": Nx, "Ny": Ny, "res": res,
         "walkable": walkable, "base_walkable": base_walkable,
         "obstacle_mask": obstacle_mask, "fixed_obstacle_mask": fixed_mask,
         "facility_mask": facility_mask, "wall_mask": wall_mask, "passage_wall_mask": passage_mask,
-        "opening_mask": opening_mask,
+        "opening_mask": opening_mask, "opening_rects": opening_rects,
         "rho0": rho0, "zone_id": zone_id, "crowd_mask": crowd_mask,
+        "zone_masks": zone_masks, "zone_counts": [z["count"] for z in zones],
+        "zone_polygons": [z["polygon"] for z in zones],
         "exit_cells": exit_cells, "exit_segments": exit_segments,
         "exit_blocked_by_facility": exit_blocked_by_facility,
         "facility_cells_by_id": facility_cells_by_id,
@@ -699,6 +727,11 @@ def rasterize(scene: dict) -> dict:
         "mask_hash": mask_hash, "walkable_hash": walkable_hash,
         "input_hash": input_hash, "layout_hash": layout_hash,
     }
+    if opening_rects or len(zones) > 1:
+        raster["point_permitted"] = lambda point, radius: initial_position_clear(scene, point, radius)
+    if len(zones) > 1:
+        raster["point_in_zone"] = lambda index, point: point_in_polygon(*point, zones[index]["polygon"])
+    return raster
 
 
 # ---------------------------------------------------------------- 连通性与完整校验
@@ -763,6 +796,7 @@ def initial_position_clear(scene, position, radius):
         return False
     polygons = [facility_polygon(f["center"], f["length"], f["width"], f["rotation_deg"]) for f in _facilities(scene)]
     obstacles = list(geo.get("obstacles", [])) + [b for p in _passages(scene) for b in passage_banks(p)]
+    obstacles.extend(_openings(scene))
     polygons.extend(rect_polygon(ob["x"], ob["y"], ob["w"], ob["h"]) for ob in obstacles)
     if any(point_polygon_distance(x, y, poly) < radius - EPS for poly in polygons):
         return False
@@ -966,6 +1000,13 @@ def validate(scene: dict, R: dict | None = None, *, crowd_policy="fixed") -> lis
 
     if (R["passage_wall_mask"] & R["crowd_mask"]).any() and not covered_zones:
         problems.append(_err("error", "通道隔挡覆盖初始人群，不允许重新分配人群掩盖布局冲突"))
+    # Only declared external doors count. A building can substitute stair targets.
+    for ex in scene["exits"]:
+        ex_id = ex["id"]
+        segment = R["exit_segments"][ex_id]
+        if (any(R["opening_mask"][j, i] for i, j in R["exit_cells"][ex_id])
+                or any(_opening_overlaps_exit(op, segment) for op in _openings(scene))):
+            problems.append(_err("error", f"楼板开洞覆盖出口 {ex_id}，请移开洞口或调整出口位置"))
     for ex_id, cells in R["exit_cells"].items():
         if any(R["passage_wall_mask"][j, i] for i, j in cells):
             problems.append(_err("error", f"通道隔挡覆盖出口 {ex_id}"))
