@@ -26,6 +26,9 @@ def _crosses_opening(start, end, rects):
     x, y = map(float, start)
     dx, dy = float(end[0]) - x, float(end[1]) - y
     for left, bottom, right, top in rects:
+        if ((x <= left and x + dx <= left) or (x >= right and x + dx >= right)
+                or (y <= bottom and y + dy <= bottom) or (y >= top and y + dy >= top)):
+            continue
         enter, leave = 0.0, 1.0
         for p, delta, lo, hi in ((x, dx, left, right), (y, dy, bottom, top)):
             if delta == 0:
@@ -121,6 +124,19 @@ class Navigation:
         goal = self.center(target)
         if not self.permits(position, self.center(following)):
             return self.center(cell)
+        if self.opening_rects:
+            # Avoid aiming through a bank from an off-centre position. Near a
+            # turn, use the first visible downstream cell instead of steering
+            # the front of a queue sideways into the adjacent lane.
+            if target == following:
+                beyond = self.next_cell[following]
+                if beyond and self.connections.get(following) != beyond:
+                    corner = self.center(beyond)
+                    if self.permits(position, corner):
+                        return corner
+                return goal
+            if _crosses_opening(position, goal, self.opening_rects):
+                return self.center(following)
         if abs(lane_offset) < 1e-6:
             return goal
         # A single BFS flow field otherwise converges every pedestrian onto the
@@ -176,7 +192,7 @@ class CrowdMotion:
     def admit(self, identifier, position, velocity, route_id, speed):
         row = np.array([*position, *velocity, 0, 0], dtype=np.float32)
         if not self.routes[route_id].clear_of_openings(row[:2]):
-            raise ValueError(f"行人 {identifier} 的位置落入楼板开洞。")
+            raise ValueError(f"行人 {identifier} 的位置落入楼板开洞或通道隔挡。")
         # Stable per-agent lateral preference, derived from the id so replay,
         # comparison runs and live sessions use the same walking line.
         lane_offset = np.float32((_stable_unit(identifier) - 0.5) * 0.9 + 0.12)
@@ -208,7 +224,7 @@ class CrowdMotion:
         if distance > 1e-6:
             forward = delta * (min(distance, step_limit) / distance)
             sideways = np.array([-forward[1], forward[0]])
-            for scale in (1.0, 0.5):
+            for scale in ((1.0, 0.5, 0.25, 0.125) if route.opening_rects else (1.0, 0.5)):
                 for along, across in DETOUR_ROTATIONS:
                     end = start + scale * (along * forward + across * sideways)
                     if clear(end):
@@ -301,6 +317,14 @@ class TrajectorySolver:
             # Direct single-floor requests do not go through building composition.
             rects = tuple((o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"])
                           for o in request.scene.get("geometry", {}).get("openings", ()))
+        legacy = getattr(request, "replay_grid_only_banks", False)
+        if not legacy:
+            banks = getattr(request, "bank_rects", ())
+            if not request.connections and not banks and request.scene.get("geometry", {}).get("passages"):
+                from passages import passage_banks
+                banks = tuple((b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"])
+                              for p in request.scene["geometry"]["passages"] for b in passage_banks(p))
+            rects = tuple(rects) + tuple(banks)
         navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections, rects)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
         speed = float(request.scene["params"]["walk_speed"])
@@ -344,7 +368,8 @@ class TrajectorySolver:
                                       "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
-                                    "planner_version": "grid-four-neighbor-2-lane", "collision_version": "local-separation-2"},
+                                    "planner_version": "grid-four-neighbor-2-lane" if legacy else "grid-visible-turn-3",
+                                    "collision_version": "local-separation-2" if legacy else "local-separation-3-banks"},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,
         }

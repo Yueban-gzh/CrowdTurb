@@ -21,6 +21,23 @@ def straight_corridor():
 
 
 class NavigationTests(unittest.TestCase):
+    def test_bank_corner_lookahead_stays_visible_from_off_centre_position(self):
+        grid = {"dx": .6, "dy": .6, "origin": [0, 0]}
+        nav = Navigation([[True] * 15 for _ in range(30)], grid, {"E": [(0, 27)]}, {},
+                         [(7.1, 10.5, 7.5, 16.5)])
+        # Both ends are free but the long, shallow segment cuts through the bank.
+        point = np.array([7.88, 16.27], dtype=np.float32)
+        self.assertFalse(nav.permits(point, nav.center((5, 27))))
+        aim = nav.goal(point)
+        self.assertTrue(nav.permits(point, aim))
+        self.assertLess(aim[0], point[0])
+
+        # A clear bend should lead past the turn, without aiming back into the queue.
+        nav = Navigation([[True] * 3 for _ in range(3)], grid, {"E": [(0, 0)]}, {},
+                         [(1.6, 1.6, 1.7, 1.7)])
+        point = nav.center((1, 1))
+        np.testing.assert_array_equal(nav.goal(point, .3), nav.center((0, 0)))
+
     def test_blocked_or_out_of_grid_destination_never_seeds_a_route(self):
         for target in ((1, 0), (-1, 0), (0, 1)):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, "E1.*不可通行"):

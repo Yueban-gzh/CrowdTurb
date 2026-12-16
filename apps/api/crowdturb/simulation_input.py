@@ -22,6 +22,8 @@ class SimulationInput:
     connections: dict = field(default_factory=dict)
     placement_version: str | None = None
     opening_rects: tuple = ()
+    bank_rects: tuple = ()
+    replay_grid_only_banks: bool = False
 
 
 def initial_agents(raster, people, *, id_prefix="person"):
