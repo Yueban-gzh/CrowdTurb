@@ -5,6 +5,7 @@ import math
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import CancelledError
 from pathlib import Path
 from time import monotonic
 
@@ -28,28 +29,29 @@ def initial_building(team_root: Path) -> dict:
 
 
 def run_preview(team_root: Path, scene: dict, model_path: Path, optimization=None, *, on_progress=None,
-                baseline_only=False, saved_baseline=None, candidate=None) -> dict:
+                baseline_only=False, saved_baseline=None, candidate=None, cancel_event=None) -> dict:
     from packages.solver.resources import runtime_budget_s
     return _run_workbench_worker(team_root, {"scene": scene, "optimization": optimization,
                                             "baseline_only": baseline_only, "saved_baseline": saved_baseline,
                                             "candidate": candidate},
-                                 [str(model_path.resolve())], timeout=runtime_budget_s(), on_progress=on_progress)
+                                 [str(model_path.resolve())], timeout=runtime_budget_s(), on_progress=on_progress,
+                                 cancel_event=cancel_event)
 
 
 def run_live_layout(team_root: Path, scene: dict) -> dict:
     return _run_workbench_worker(team_root, scene, ["--live-layout"])
 
 
-def _run_workbench_worker(team_root, scene, options, timeout=35, *, on_progress=None):
+def _run_workbench_worker(team_root, scene, options, timeout=35, *, on_progress=None, cancel_event=None):
     command = [sys.executable, "-m", "apps.api.crowdturb.workbench", str(team_root.resolve()), *options]
     try:
         payload = json.dumps(scene, allow_nan=False)
-        if on_progress is None:
+        if on_progress is None and cancel_event is None:
             result = subprocess.run(
                 command, input=payload, capture_output=True, encoding="utf-8", timeout=timeout, check=False,
             )
         else:
-            result = _run_reporting_worker(command, payload, timeout, on_progress)
+            result = _run_reporting_worker(command, payload, timeout, on_progress, cancel_event)
     except subprocess.TimeoutExpired as error:
         raise TimeoutError("预演超时。") from error
     if result.returncode == 86:
@@ -59,7 +61,9 @@ def _run_workbench_worker(team_root, scene, options, timeout=35, *, on_progress=
     return json.loads(result.stdout)
 
 
-def _run_reporting_worker(command, payload, timeout, on_progress):
+def _run_reporting_worker(command, payload, timeout, on_progress, cancel_event=None):
+    if cancel_event is not None and cancel_event.is_set():
+        raise CancelledError
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "progress.jsonl"
         path.touch()
@@ -70,6 +74,8 @@ def _run_reporting_worker(command, payload, timeout, on_progress):
         ) as process:
             try:
                 while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise CancelledError
                     remaining = deadline - monotonic()
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command, timeout)
@@ -94,14 +100,18 @@ def _read_progress(events, on_progress):
         if not line.endswith(b"\n"):
             events.seek(position)
             return
-        on_progress(json.loads(line))
+        if on_progress is not None:
+            on_progress(json.loads(line))
 
 
 def set_team_paths(team_root):
-    sys.path[:0] = [
+    paths = [
         str(team_root / "apps/web/scene-config/python"),
         str(Path(__file__).resolve().parents[3] / "packages/analysis"),
     ]
+    # Repeated archive inspections run in the same server process.
+    if sys.path[:2] != paths:
+        sys.path[:] = paths + [entry for entry in sys.path if entry not in paths]
 
 
 def load_layout(raw):

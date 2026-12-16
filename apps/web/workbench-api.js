@@ -1,9 +1,9 @@
 import { trajectoryTiming } from "./trajectory-timing.js";
 
-export async function loadWorkbenchView(runId, view = "baseline", {includeField = false} = {}) {
+export async function loadWorkbenchView(runId, view = "baseline", {includeField = false, signal = undefined} = {}) {
   if (!runId) throw new Error("缺少运行编号。");
   async function read(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, {signal});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || `HTTP ${response.status}`);
     return data;

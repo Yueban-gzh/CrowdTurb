@@ -16,7 +16,9 @@ E 提供双层场景、评估运行和回放加载接口。C 提供轨迹与实�
 2. `GET /api/workbench/runs/{run}/views/{view}` 返回版本为 `1.0.0` 的清单，含运行编号、方案键、来源和可用产物地址。运行未完成时返回 409，方案不存在时返回 404。
 3. 从 `artifacts` 读取 `scene`、`trajectory` 和 `analysis`。依次用于双层几何与出口、逐人回放和 D 指标；显示热力由 B 从轨迹聚合，避免传输整张密度场。双层运行不提供单层参考路线 `route`。B 可复用 [ES 模块加载器](../apps/web/workbench-api.js) 的 `loadWorkbenchView(run, view)`。
 
-## 下载已有运行
+## 下载和只读查看归档
+
+`POST /api/workbench/archives/inspect` 接收 ZIP 原始字节，校验标准归档或 Building 910 专项包，返回清单、可回放视图和比较。该请求不会创建任务或保存到项目。详见[请求限制与响应](../contracts/run-archive.md#在-studio-只读打开-zip)。
 
 `GET /api/workbench/runs/{run_id}/archive` 只读返回已成功的 STDDN 运行 ZIP。先读 `manifest.json` 中的 `views`、`notes` 和运行编号，再按方案键读取对应的原生布局、组合网格、轨迹和分析。旧候选缺失原生布局时必须检查 `native_scene`。布局草稿不能替代历史场景。文件结构、错误码、只读批量导出与离线校验见[运行归档](../contracts/run-archive.md)。
 
@@ -24,9 +26,11 @@ E 提供双层场景、评估运行和回放加载接口。C 提供轨迹与实�
 
 Studio 从「运行当前方案」提交 `{scene, baseline_only: true}`。对比使用 `POST /api/workbench/runs/{run_id}/compare` 和 `{optimization}`，可指定单个 `target_value`。任务详情包含来源归档编号 `baseline_run_id`。过程、请求字段和旧调用的兼容规则见 [双层接入草案](../contracts/building-restoration.md#优化请求)。
 
-`POST /api/workbench/runs` 只接收 `{"scene": ...}`，场景必须是 `version: "crowdturb-building-1"` 的双层布局。接口返回 202 与已保存的 `run_id`，详情状态为 `queued`、`running`、`succeeded` 或 `failed`。失败记录含 `error.code` 与 `error.message`。服务重启时，遗留的评估标记为中断失败。
+`POST /api/workbench/runs` 需要 `scene` 为 `version: "crowdturb-building-1"` 的双层布局。接口返回 202 与已保存的 `run_id`，详情状态为 `queued`、`running`、`succeeded` 或 `failed`。失败记录含 `error.code` 与 `error.message`。服务重启时，遗留的评估标记为中断失败。
 
-双层异步评估固定生成基准和一个楼梯宽度候选，不接收单层 `parameter`。候选采样取自场景的楼梯宽度范围，几何与预算检查仍由 A/D 执行。实际 ONNX 每次最多求解一个预算内合法候选，其他候选保留未评价状态；比较结果可能持平或保留基准，不能把 Mock 推荐作为优化证据。
+仅提交 `scene` 的原工作台请求沿用默认楼梯候选。指定比较按预算和合法性检查执行，未评价状态及无改善结果均保留。Studio 默认先读取原方案，选中候选后再请求同一运行下的对应视图。
+
+`POST /api/workbench/runs/{run_id}/cancel` 与 `POST /api/workbench/runs/{run_id}/retry` 均接收 JSON 空对象。取消返回 200，保留原编号并记录 `failed` 与 `error.code=task_cancelled`。失败或取消后重试返回 202，新任务用 `retry_of` 指向原编号。列表和详情中的 `elapsed_s` 按可用时间戳计算。操作冲突返回 409。详见[任务状态、进程互斥及恢复](evidence/2026-12-16-E-run-control.md)。
 
 ## C 的替换点
 

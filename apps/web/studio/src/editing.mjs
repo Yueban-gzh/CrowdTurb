@@ -6,6 +6,7 @@ const specs = {
   facility_center_y: { kind: "facility", field: "center", axis: 1, label: "纵向位置 Y", unit: "m" },
   facility_rotation: { kind: "facility", field: "rotation_deg", label: "旋转角度", unit: "°" },
 };
+export { specs as parameterSpecs };
 function targetFor(floor, declaration) {
   const kind = specs[declaration.type]?.kind;
   return (kind === "exit" ? floor.exits : floor.geometry?.[kind === "passage" ? "passages" : "facilities"])

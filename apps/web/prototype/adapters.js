@@ -307,4 +307,68 @@ export function statusLabel(status) {
   return map[status] || { text: status, kind: 'warn' };
 }
 
+// ---------------------------------------------------------------------------
+// 功能① 按对象查结果（B 展示口径）
+// 点击 2D 俯视图上的出口 / 楼梯带 / 热点，弹出对应统计卡片。
+// 口径声明：B 端数字直接由 C 轨迹 exit_events / 逐帧位置统计，仅用于回放核对；
+// 正式统计口径由 D 的 analysis 输出为准，两处数字不应互相替代。
+// ---------------------------------------------------------------------------
+
+const OBJECT_SEG_SECONDS = 10; // 出口统计的分段宽度（秒）
+
+// 出口分段通过人数：把该出口的 exit_events 按固定秒数分桶
+export function exitSegmentStats(playback, exitId, segS = OBJECT_SEG_SECONDS) {
+  if (playback.kind !== 'trajectory' || !Array.isArray(playback.exitEvents)) return null;
+  const tMax = playback.frames.at(-1)?.timeS;
+  if (!Number.isFinite(tMax) || !Number.isFinite(segS) || segS <= 0) return null;
+  const events = playback.exitEvents.filter((e) => e.exitId === exitId);
+  const segments = [];
+  // 桶对齐到 segS 的整数倍，最后一桶收尾到数据上界
+  for (let t0 = 0; t0 <= tMax; t0 += segS) {
+    const t1 = Math.min(t0 + segS, tMax);
+    let count = 0;
+    for (const e of events) {
+      if (e.timeS >= t0 && (e.timeS < t1 || t1 >= tMax)) count++;
+    }
+    segments.push({ t0, t1, count });
+    if (t1 >= tMax) break;
+  }
+  return { total: events.length, segments };
+}
+
+// 跨层人数：由 C 轨迹逐帧位置统计。每人记录出现过的楼层集合与首末楼层，
+// 出现过 ≥2 个楼层即视为跨层；方向按首末楼层比较（一致则为往返）。
+export function crossFloorStats(scene, playback) {
+  const floors = scene.building?.floors || [];
+  if (playback.kind !== 'trajectory' || floors.length < 2) return null;
+  const { dy, origin } = scene.grid;
+  const floorOf = (y) => {
+    const iy = Math.floor((y - origin[1]) / dy);
+    for (let fi = 0; fi < floors.length; fi++) {
+      const f = floors[fi];
+      if (iy >= f.row && iy < f.row + f.rows) return fi;
+    }
+    return -1;
+  };
+  const seen = new Map(); // id -> { first, last, floors:Set }
+  for (const frame of playback.frames) {
+    for (const a of frame.agents || []) {
+      const fi = floorOf(a.y);
+      if (fi < 0) continue;
+      const rec = seen.get(a.id);
+      if (!rec) seen.set(a.id, { first: fi, last: fi, floors: new Set([fi]) });
+      else { rec.last = fi; rec.floors.add(fi); }
+    }
+  }
+  let up = 0, down = 0, round = 0, total = 0;
+  for (const rec of seen.values()) {
+    if (rec.floors.size < 2) continue;
+    total += 1;
+    if (rec.last > rec.first) up += 1;
+    else if (rec.last < rec.first) down += 1;
+    else round += 1;
+  }
+  return { total, up, down, round };
+}
+
 export { cellCenter };

@@ -24,5 +24,15 @@ export default defineConfig({
     port: 8873,
     proxy: { "/api": { target: backend, changeOrigin: true } },
   },
-  build: { chunkSizeWarningLimit: 850 },
+  build: {
+    chunkSizeWarningLimit: 850,
+    rollupOptions: {
+      output: {
+        // Keep the renderer cacheable across Studio UI changes.
+        manualChunks(id) {
+          if (id.includes("/node_modules/three/")) return "three";
+        },
+      },
+    },
+  },
 });

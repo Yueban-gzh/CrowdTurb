@@ -8,6 +8,22 @@ permissions:
   contents: read
 
 jobs:
+  studio:
+    name: Studio and playback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/studio/package-lock.json
+      - run: npm --prefix apps/web/studio ci
+      - run: npm --prefix apps/web/studio test
+      - run: npm --prefix apps/web/studio run build
+      - run: node --test tests/system/test_trajectory_timing.mjs tests/system/test_pr23_viewer.mjs
+
   repository-check:
     name: repository-check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -34,6 +34,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
         "docs/evidence/2026-12-10-D-execution-resources.md",
@@ -48,6 +49,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-studio.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-12-15-E-pr23-review.md",
         "docs/evidence/2026-11-27-DE-integration.md",
@@ -72,6 +74,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-25-D-analysis-passage.md",
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
@@ -97,6 +100,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-25-D-analysis-passage.md",
         "docs/evidence/2026-11-25-D-sampling-comparison.md",
@@ -129,6 +133,10 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-integration.md",
+        "docs/evidence/2026-12-16-E-run-control.md",
+        "docs/evidence/2026-12-16-E-studio.md",
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-11-27-DE-integration.md",
@@ -169,6 +177,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-12-09-D-repeat-experiments.md",
@@ -194,6 +203,9 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-integration.md",
+        "docs/evidence/2026-12-16-E-run-control.md",
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-12-15-E-issue22.md",
         "docs/evidence/2026-11-27-DE-integration.md",
@@ -219,6 +231,8 @@
       ],
       "status": "planned",
       "evidence": [
+        "docs/evidence/2026-12-16-E-studio.md",
+        "docs/evidence/2026-12-16-E-run-control.md",
         "docs/evidence/2026-12-09-D-studio-materials.md",
         "docs/evidence/2026-12-09-D-studio-editing.md",
         "docs/evidence/2026-12-10-D-studio-versions.md",
@@ -240,6 +254,8 @@
       ],
       "status": "planned",
       "evidence": [
+        "docs/evidence/2026-12-16-E-issue22-matrix.md",
+        "docs/evidence/2026-12-16-E-studio.md",
         "docs/evidence/2026-12-15-E-pr23-review.md",
         "docs/evidence/2026-12-09-D-studio-workspace.md",
         "docs/evidence/2026-12-09-D-studio-materials.md",

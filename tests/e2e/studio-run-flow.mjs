@@ -86,6 +86,48 @@ try {
   await wait(async () => /测试失败/.test(await task.innerText()), "fixture failure guidance");
   await task.getByRole("button", { name: "返回检查输入", exact: true }).click();
   await wait(async () => /已保存 V/.test(await page.getByTestId("version-context").innerText()), "saved input recovery");
+
+  // A cancelled saved-layout comparison must inspect the same version as retry.
+  const original = confirmed.building.meta.revision, revision = original + 4243;
+  const candidate = structuredClone(confirmed.building);
+  candidate.meta.revision = revision;
+  candidate.meta.name = "测试候选布局";
+  candidate.stair.width_m = candidate.stair.width_m === 1.8 ? 2 : 1.8;
+  const comparisonId = "fixture-ui-task-comparison", comparison = {
+    run_id: comparisonId, baseline_run_id: runId, confirmed_scene_revision: original, status: "failed",
+  };
+  let job = { ...comparison, candidate_revision: revision, error: { code: "task_cancelled", message: "已取消布局比较。" } };
+  let unavailable = true;
+  await page.route(`**/api/workbench/runs/${comparisonId}`, route => route.request().method() === "GET"
+    ? route.fulfill({ json: { run: job, scene: confirmed.building } }) : route.continue());
+  await page.route(`**/api/workbench/scene/confirmed/${revision}`, route => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (unavailable) return route.fulfill({ status: 404, json: { error: { message: "测试候选暂不可读" } } });
+    return route.fulfill({ json: { building: candidate } });
+  });
+  await open(`&task=${comparisonId}`);
+  const inspect = task.getByRole("button", { name: `检查候选布局 V${revision}`, exact: true });
+  await inspect.waitFor();
+  assert.ok((await task.innerText()).includes(`原方案 V${original} · 候选布局 V${revision}`));
+  const beforeInspect = page.url();
+  await inspect.click();
+  await task.getByText(/测试候选暂不可读/).waitFor();
+  assert.equal(page.url(), beforeInspect);
+  unavailable = false;
+  await inspect.click();
+  await page.waitForURL(url => url.searchParams.get("layout") === String(revision) && !url.searchParams.has("task"));
+  await page.getByTestId("version-context").getByText(`已保存 V${revision} · 待计算`).waitFor();
+  assert.equal(Number(await page.getByLabel("楼梯设计宽度", { exact: true }).inputValue()), candidate.stair.width_m);
+
+  // A parameter failure keeps the original targets visible and opens the baseline.
+  job = { ...comparison, optimization: { parameter: { type: "stair_width" }, target_values: [1.5, 2.5] },
+    error: { message: "测试参数比较失败。" } };
+  await open(`&task=${comparisonId}`);
+  await task.getByText(/连接楼梯 · 设计宽度 · 目标 1.5、2.5 m/).waitFor();
+  await task.getByRole("button", { name: "返回检查输入", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("layout") === String(original) && !url.searchParams.has("task"));
+  await page.getByTestId("version-context").getByText(`已保存 V${original} · 待计算`).waitFor();
+  assert.equal(Number(await page.getByLabel("楼梯设计宽度", { exact: true }).inputValue()), confirmed.building.stair.width_m);
   assert.deepEqual(writes, []);
 
   // Isolated browser fixture for validation failure; no request reaches the API.
@@ -121,7 +163,10 @@ try {
     await page.getByRole("button", { name: "人群", exact: true }).click();
     await page.getByLabel("一层初始人数", { exact: true }).fill("2");
     await page.getByLabel("二层初始人数", { exact: true }).fill("2");
-    await page.getByLabel("观察时长", { exact: true }).fill("8");
+    // A small source run may already have two people per floor and last 8 s.
+    const duration = page.getByLabel("观察时长", { exact: true });
+    const seconds = Number(await duration.inputValue()) === 8 ? 10 : 8;
+    await duration.fill(String(seconds));
     await page.getByRole("button", { name: "运行仿真", exact: true }).click();
     assert.equal(await setup.count(), 0); // unapplied population inputs are not silently ignored
     assert.match(await page.locator(".toast").innerText(), /尚未应用/);
@@ -135,6 +180,7 @@ try {
     await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
     const computed = await get(`/api/workbench/runs/${taskId}`);
     assert.equal(computed.run.status, "succeeded");
+    assert.equal(computed.scene.floors[0].params.T, seconds);
     assert.deepEqual(computed.run.views, ["baseline"]);
     assert.equal(computed.run.comparison, null);
     assert.ok(computed.run.confirmed_scene_revision);
@@ -166,7 +212,11 @@ try {
     assert.deepEqual(await get(`/api/workbench/runs/${compareId}/views/baseline/trajectory`), await get(`/api/workbench/runs/${taskId}/views/baseline/trajectory`));
     await page.getByTestId("compared-change").waitFor();
     assert.equal(await page.getByRole("button", { name: "比较", exact: true }).getAttribute("aria-current"), "page");
+    // The comparison metadata is available before the on-demand candidate arrives.
+    await page.getByTestId("scene-canvas").nth(1).waitFor();
     assert.equal(await page.getByTestId("scene-canvas").count(), 2);
+    assert.deepEqual(await page.locator(".scene-host").evaluateAll(hosts =>
+      hosts.map(host => host.__studioScene.props.view.key)), ["baseline", "S0001"]);
     assert.deepEqual(await get(`/api/workbench/runs/${taskId}`), computed);
     await page.getByRole("button", { name: "查看原方案运行记录", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("run") === taskId);

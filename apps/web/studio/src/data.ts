@@ -1,5 +1,4 @@
-import { loadWorkbenchView } from "../../workbench-api.js";
-import { timing, candidateScene, objectsFor } from "./model.mjs";
+import { loadBaseline, readRunView } from "./run-views.mjs";
 export type Bundle = {
   run: any;
   native: any;
@@ -35,40 +34,9 @@ export async function loadSavedVersions(before?: number) {
     revision === latest?.meta.revision ? latest : (await api(`/api/workbench/scene/confirmed/${revision}`)).building));
   return { versions, older: bottom > 1 ? bottom - 1 : null };
 }
-export async function loadRun(runId: string): Promise<Bundle> {
-  const result = await api(`/api/workbench/runs/${encodeURIComponent(runId)}`);
-  if (result.run.status !== "succeeded")
-    throw new Error("这次计算还没有完成，请在运行记录中查看状态。");
-  const names = result.run.views;
-  const loaded = await Promise.all(
-    names.map(async (key) => {
-      const view: any = await loadWorkbenchView(runId, key);
-      if (view.trajectory.source !== "stddn")
-        throw new Error("该入口只加载已保存的 STDDN 结果。");
-      const proposal = result.run.comparison?.candidates?.find(
-        (c) => c.candidate_id === key,
-      );
-      const native = proposal?.candidate_revision
-        ? await api(`/api/workbench/runs/${encodeURIComponent(runId)}/views/${encodeURIComponent(key)}/layout`)
-        : candidateScene(result.scene, proposal);
-      if (proposal?.candidate_revision && native.meta.revision !== view.trajectory.scene_revision) {
-        throw new Error("保存布局版本与该方案轨迹不一致。");
-      }
-      return [
-        key,
-        {
-          ...view,
-          key,
-          stats: timing(view.trajectory),
-          native,
-        },
-      ];
-    }),
-  );
-  return {
-    run: result.run,
-    native: result.scene,
-    views: Object.fromEntries(loaded),
-    objects: objectsFor(result.scene),
-  };
+export function loadRun(runId: string, signal?: AbortSignal, onStage?: (stage: string) => void): Promise<Bundle> {
+  return loadBaseline(runId, api, signal, onStage);
+}
+export function loadRunView(bundle: Bundle, key: string, signal: AbortSignal) {
+  return readRunView(bundle, key, api, signal);
 }

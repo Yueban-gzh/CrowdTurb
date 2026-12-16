@@ -30,6 +30,17 @@ def require(value, message):
         raise ArchiveError(message)
 
 
+def archive_json(raw):
+    # Python also accepts NaN, +/-Infinity and float overflow. Browsers cannot
+    # reliably round-trip those values through the JSON replay endpoint.
+    def finite(number):
+        value = float(number)
+        require(math.isfinite(value), "归档 JSON 包含非有限数值。")
+        return value
+
+    return json.loads(raw, parse_constant=finite, parse_float=finite)
+
+
 def filename(run_id):
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", run_id), "运行编号无效。")
     return f"crowdturb-{run_id}.zip"

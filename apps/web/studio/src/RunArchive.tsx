@@ -30,7 +30,7 @@ export default function RunArchive({ runId, disabled }: { runId: string; disable
     }
   }
 
-  return <div className="run-archive">
+  return <div className="run-archive archive-action">
     <div id={description}>
       <strong>当前计算 · {runId}</strong>
       <p>ZIP 包含本次场景、各已计算方案的完整轨迹与离场事件、分析和复现信息。如有对比结果，也会一并导出。</p>

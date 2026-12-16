@@ -17,6 +17,7 @@ from .floorplans import MAX_IMAGE_BYTES
 from .ifc_preview import MAX_IFC_BYTES
 from .live_workbench import LiveWorkbench
 from .service import ApiError, AppService
+from .store import DatabaseInUse
 from .team_assets import B_FILES, embedded_policy
 
 WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
@@ -108,6 +109,16 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                         archive.seek(0)
                         self._headers(HTTPStatus.OK, size, "application/zip", attachment=name)
                         shutil.copyfileobj(archive, self.wfile, length=128 * 1024)
+                    return
+                if method == "POST" and path == "/api/workbench/archives/inspect":
+                    from .archive_review import inspect_archive
+
+                    try:
+                        raw = self._read_body(32 * 1024 * 1024, "归档 ZIP 不得超过 32 MiB。")
+                    except ApiError:
+                        self.close_connection = True
+                        raise
+                    self._json(HTTPStatus.OK, inspect_archive(raw))
                     return
                 if method == "POST" and path == "/api/workbench/ifc/preview":
                     try:
@@ -204,9 +215,15 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                                                           baseline_only=payload.get("baseline_only", False))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
 
-            if (method == "POST" and len(parts) == 5 and parts[:3] == ["api", "workbench", "runs"]
-                    and parts[4] == "compare"):
-                return {"run": service.compare_preview(parts[3], payload)}, HTTPStatus.ACCEPTED
+            if method == "POST" and len(parts) == 5 and parts[:3] == ["api", "workbench", "runs"]:
+                if parts[4] == "compare":
+                    return {"run": service.compare_preview(parts[3], payload)}, HTTPStatus.ACCEPTED
+                if parts[4] in ("cancel", "retry") and payload:
+                    raise ApiError(400, "unexpected_fields", "取消与重试只接受空对象，不能更换任务参数。")
+                if parts[4] == "cancel":
+                    return {"run": service.cancel_preview(parts[3])}, HTTPStatus.OK
+                if parts[4] == "retry":
+                    return {"run": service.retry_preview(parts[3])}, HTTPStatus.ACCEPTED
 
             if (method == "POST" and len(parts) == 7 and parts[:3] == ["api", "workbench", "runs"]
                     and parts[4] == "views" and parts[6] == "apply"):
@@ -397,7 +414,11 @@ class ApiServer:
         if model_path is None or not Path(model_path).is_file():
             raise ValueError("双层工作台需要本地 STDDN ONNX 权重。")
         self.service = AppService(database_path, team_fixtures=team_fixtures, model_path=model_path)
-        self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
+        try:
+            self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
+        except BaseException:
+            self.service.close()
+            raise
         self.httpd.daemon_threads = True
 
     @property
@@ -434,14 +455,17 @@ def main() -> int:
     if not args.stddn_model.is_file():
         parser.error(f"STDDN 权重文件不存在：{args.stddn_model}")
 
-    server = ApiServer(
-        host=args.host,
-        port=args.port,
-        database_path=args.db,
-        team_fixtures=args.team_fixtures,
-        viewer_root=args.viewer_root,
-        model_path=args.stddn_model,
-    )
+    try:
+        server = ApiServer(
+            host=args.host,
+            port=args.port,
+            database_path=args.db,
+            team_fixtures=args.team_fixtures,
+            viewer_root=args.viewer_root,
+            model_path=args.stddn_model,
+        )
+    except DatabaseInUse as exc:
+        parser.exit(73, f"启动失败：{exc}\n")
     print(f"CrowdTurb workbench: {server.url}")
     print(f"Entry: open {server.url} and choose Enter Workbench; direct /workbench visits return here.")
     print(f"SQLite: {Path(args.db).resolve()}")

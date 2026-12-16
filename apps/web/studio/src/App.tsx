@@ -41,9 +41,15 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { api, loadRun, Bundle } from "./data";
+import { api, loadRun, loadRunView, Bundle } from "./data";
+import { withLoadedView } from "./run-views.mjs";
+import { hotspotAt } from "./inspection.mjs";
+import PlaybackInspection from "./PlaybackInspection";
+import "./result-views.css";
 import { archiveRunId, downloadBlob } from "./download.mjs";
 import RunArchive from "./RunArchive";
+import ArchiveReview from "./ArchiveReview";
+import { readTaskInput, runStatus } from "./run-model.mjs";
 import SceneView, { Pose } from "./SceneView";
 import ScenarioSettings from "./ScenarioSettings";
 import VersionBar from "./VersionBar";
@@ -261,9 +267,17 @@ export default function App() {
     [grid, setGrid] = useState(false),
     [people, setPeople] = useState(true),
     [heat, setHeat] = useState(false);
+  // Keep the displayed view and its label together until the requested view
+  // has arrived and its trajectory, layout and analysis agree.
+  const [requestedView, setRequestedView] = useState(""),
+    [viewFailure, setViewFailure] = useState(""),
+    [viewAttempt, setViewAttempt] = useState(0),
+    [loadingStage, setLoadingStage] = useState("正在连接本地服务");
+  const opening = useRef<AbortController | null>(null);
   const [labels, setLabels] = useState(true),
     [materialKey, setMaterialKey] = useState(false),
     [focus, setFocus] = useState(0);
+  const [inspect, setInspect] = useState(false);
   const [hotspot, setHotspot] = useState<any>(null),
     [hotspotFocus, setHotspotFocus] = useState(0);
   const [leftOpen, setLeftOpen] = useState(!navigationPreview && innerWidth > 900),
@@ -323,7 +337,7 @@ export default function App() {
   const dirty = !!draft;
   const editing = ["building", "scenario"].includes(mode);
   const { check: sceneCheck, checkNow, lastPassedScene } = useSceneCheck(native, editing || problemsOpen || !!runSetup, !!busy, `${bundle?.run.run_id || "new"}:${key}:${native?.meta.name || ""}`);
-  const problemItems: any[] = native ? collectProblems(native, sceneCheck, { fields: editing ? fieldProblems : [], rows: !draft ? bundle?.run.comparison?.candidates || [] : [], archiveWarnings: !draft ? (bundle?.run.problems || []).filter((p) => p.level === "warning") : [], runtimeError: job?.status === "failed" ? job.error?.message : "", connection: connectionError, interfaceError: error }) : [];
+  const problemItems: any[] = native ? collectProblems(native, sceneCheck, { fields: editing ? fieldProblems : [], rows: !draft ? bundle?.run.comparison?.candidates || [] : [], archiveWarnings: !draft ? (bundle?.run.problems || []).filter((p) => p.level === "warning") : [], runtimeError: job && runStatus(job) === "failed" ? job.error?.message : "", connection: connectionError, interfaceError: error }) : [];
   const issueTargets = new Set(problemItems.filter((p) => ["当前布局", "属性输入"].includes(p.source)).flatMap((p) => p.targets));
   useEffect(() => { if (!editing) { setFieldProblems([]); setLayoutInputIssues(false); } }, [editing]);
   async function applyRepair(proposal: any) {
@@ -353,6 +367,22 @@ export default function App() {
 
   const savedMatches = sameLayout(native, saved);
   const comparing = mode === "compare" && !dirty;
+  const wanted = comparing ? candidate : requestedView;
+  const pendingView = !loading && !editing && !dirty && bundle?.run.views.includes(wanted) && !bundle.views[wanted]
+    ? wanted : "";
+  useEffect(() => {
+    setViewFailure("");
+    if (!pendingView) return;
+    const controller = new AbortController();
+    loadRunView(bundle, pendingView, controller.signal).then((view) => {
+      if (controller.signal.aborted) return;
+      setBundle((current) => current === bundle ? withLoadedView(bundle, view, key) : current);
+      if (!comparing) activateView(view);
+    }).catch((reason) => {
+      if (!controller.signal.aborted) setViewFailure(reason.message || "读取失败，请检查本地服务。");
+    });
+    return () => controller.abort();
+  }, [bundle, pendingView, comparing, viewAttempt]);
   const comparison = bundle?.run.comparison;
   const comparedParameter = comparing && comparison ? comparisonParameter(bundle.native, comparison.policy) : undefined;
   const comparedRow = comparing && comparison ? comparison.candidates.find((row) => row.candidate_id === candidate) : undefined;
@@ -371,9 +401,10 @@ export default function App() {
     ? countsAt(current.trajectory, current.scene, time)
     : null;
   const activeHotspot = !dirty && hotspot?.inputHash === current?.trajectory.input_hash && hotspot?.analysisId === current?.analysis.analysis_id ? hotspot : null;
-  useEffect(() => { setHotspot(null); }, [current?.trajectory, dirty]);
+  useEffect(() => { setHotspot(null); setInspect(false); }, [current?.trajectory, dirty]);
   function locateHotspot(item: any) {
     if (dirty || item.inputHash !== current.trajectory.input_hash || item.analysisId !== current.analysis.analysis_id) return;
+    setInspect(false);
     setHotspot(item); setHotspotFocus((n) => n + 1);
     setFloor(item.floor); setTime(item.start_time_s); setPlaying(false); setHeat(true);
     if (innerWidth <= 900) setRightOpen(false);
@@ -382,7 +413,7 @@ export default function App() {
     openRight();
     requestAnimationFrame(() => document.querySelector('[data-testid="selected-hotspot"]')?.scrollIntoView({ block: "start" }));
   }
-  const maxTime = current?.stats.horizon || 60;
+  const maxTime = mainView?.stats.horizon || 60;
   const notify = (text: string) => {
     clearTimeout(toastTimer.current);
     setToast(text);
@@ -391,37 +422,63 @@ export default function App() {
   const selectedObject = (id: string) => {
     setSelected(id);
     const o = allObjects.find((x) => x.id === id);
+    const inspectable = !dirty && !editing && !comparing && (o?.kind === "exit" || o?.kind === "stair");
+    setInspect(inspectable);
+    if (inspectable) {
+      setHotspot(null);
+      openRight();
+      requestAnimationFrame(() => document.querySelector('[data-testid="playback-inspection"]')?.scrollIntoView({ block: "nearest" }));
+    }
     if (o && o.floor < 2 && (floor !== -1 || mode === "building" || mode === "scenario")) setFloor(o.floor);
     if (mode === "building" && o?.kind === "crowd") setMode("scenario");
   };
+  function inspectHeatCell(ix: number, iy: number) {
+    setPlaying(false);
+    setInspect(false);
+    setHotspot(null);
+    try {
+      const item = hotspotAt(current, ix, iy, time);
+      if (!item) { notify(`网格 (${ix}, ${iy}) 在 ${time.toFixed(2)} s 没有活动中的热点记录。`); return; }
+      setHotspot(item);
+      setMode("analysis");
+      showHotspotDetails();
+    } catch (e: any) { notify(e.message); }
+  }
   async function openRun(id: string, viewKey = "baseline", completedTask = false, destination = "playback") {
     if (busy && !completedTask) { notify("当前操作尚未结束，请稍后打开其他记录。"); return; }
     if (!completedTask && dirty && !savedMatches) { notify("当前草稿还未保存。请先保存场景或撤销修改，再打开其他记录。"); return; }
     const seq = ++requestSeq.current;
+    opening.current?.abort();
+    const controller = opening.current = new AbortController();
+    setLoadingStage("正在读取布局与方案清单");
     setLoading(true);
     setError("");
     setPlaying(false);
     try {
-      const b = await loadRun(id);
+      const b = await loadRun(id, controller.signal, (stage) => {
+        if (seq === requestSeq.current) setLoadingStage(stage);
+      });
       if (seq !== requestSeq.current) return;
       setBundle(b);
       try { const recovered = JSON.parse(localStorage.getItem(`archflow.studio.draft.v1:${id}`) || "null"); setDraftRecovery(recovered?.scene?.version === "crowdturb-building-1" ? recovered : null); } catch { setDraftStorageError("无法读取浏览器布局草稿，请使用已保存版本。"); }
       setMode(destination);
-      setKey(b.views[viewKey] ? viewKey : "baseline");
-      setCandidate(b.run.views.find((k) => k !== "baseline") || b.run.comparison?.candidates?.[0]?.candidate_id || "");
+      const target = viewKey !== "baseline" && b.run.views.includes(viewKey) ? viewKey : "";
+      setKey("baseline");
+      setRequestedView(destination === "compare" ? "" : target);
+      setCandidate(target || b.run.views.find((k) => k !== "baseline") || b.run.comparison?.candidates?.[0]?.candidate_id || "");
       setDraft(null);
       setDraftBase(null); setDraftFrom("");
       setUndo([]);
       setRedo([]);
       setSaved(null);
       if (b.run.confirmed_scene_revision) {
-        try {
-          const confirmed = await api(`/api/workbench/scene/confirmed/${b.run.confirmed_scene_revision}`);
-          if (seq !== requestSeq.current) return;
-          if (sameLayout(confirmed.building, b.native)) setSaved(confirmed.building);
-        } catch { /* A missing saved snapshot must not hide the archived result. */ }
+        api(`/api/workbench/scene/confirmed/${b.run.confirmed_scene_revision}`, undefined, controller.signal)
+          .then(({ building }) => {
+            if (seq === requestSeq.current && sameLayout(building, b.native))
+              setSaved((prior) => prior || building);
+          }).catch(() => { /* Unavailable saved layouts must not block archived playback. */ });
       }
-      const opened = b.views[viewKey]?.native || b.native;
+      const opened = b.native;
       setWidth(String(opened.stair.width_m));
       setCount0(String(initialCount(opened.floors[0])));
       setCount1(String(initialCount(opened.floors[1])));
@@ -440,7 +497,7 @@ export default function App() {
       history.replaceState(
         null,
         "",
-        `?run=${encodeURIComponent(id)}${viewKey !== "baseline" && b.views[viewKey] ? "&view=" + encodeURIComponent(viewKey) : ""}${taskId && taskId !== id ? "&task=" + encodeURIComponent(taskId) : ""}`,
+        `?run=${encodeURIComponent(id)}${taskId && taskId !== id ? "&task=" + encodeURIComponent(taskId) : ""}`,
       );
       return true;
     } catch (e: any) {
@@ -491,6 +548,7 @@ export default function App() {
       });
     return () => {
       stopped = true;
+      opening.current?.abort();
       clearTimeout(taskTimer.current);
       taskWatchSeq.current++;
       clearTimeout(toastTimer.current);
@@ -834,7 +892,7 @@ export default function App() {
     }
   }
   function openVersion(scene: any) {
-    if ((dirty && !savedMatches)) {
+    if (dirty && !savedMatches && !sameLayout(native, draftBase)) {
       notify("请先应用输入、保存当前草稿或撤销修改，再打开其他版本。"); return;
     }
     addDraft(scene); setSaved(scene); setDraftBase(scene); setDraftFrom(`已保存 V${scene.meta.revision}`);
@@ -847,6 +905,7 @@ export default function App() {
     const url = new URL(location.href);
     url.searchParams.set("layout", String(scene.meta.revision));
     url.searchParams.delete("view");
+    url.searchParams.delete("task");
     history.replaceState(null, "", navigationPreview ? url : url.search);
     notify(`已打开布局 V${scene.meta.revision}。继续编辑或运行；查看原计算请使用版本列表中的结果入口。`);
   }
@@ -969,10 +1028,11 @@ export default function App() {
     const watch = ++taskWatchSeq.current;
     setBusy("run");
     setConnectionError(""); setTaskVisible(true);
-    setJob((previous) => previous?.run_id === runId ? previous : { run_id: runId, status: "connecting" });
+    setJob((previous) => previous?.run_id === runId && ["queued", "running"].includes(previous.status)
+      ? previous : { run_id: runId, status: "connecting" });
     const poll = async () => {
       try {
-        const d = await api(`/api/workbench/runs/${runId}`);
+        const d = await api(`/api/workbench/runs/${encodeURIComponent(runId)}`);
         if (watch !== taskWatchSeq.current) return;
         setJob(d.run);
         if (d.run.status === "succeeded") {
@@ -989,15 +1049,68 @@ export default function App() {
           else notify("真实计算已完成，已打开对应结果。");
           setBusy("");
         } else if (d.run.status === "failed") {
-          setError(d.run.error?.message || "计算失败，原结果仍保留。");
+          if (runStatus(d.run) !== "cancelled") setError(d.run.error?.message || "计算失败，原结果仍保留。");
+          setTaskExpanded(true);
           setBusy("");
         } else taskTimer.current = setTimeout(poll, 1500);
       } catch (e: any) {
         if (watch !== taskWatchSeq.current) return;
+        if (e.status === 404 || e.status === 410) {
+          stopTracking();
+          setError(e.message || "这条任务记录已不可用。");
+          return;
+        }
         setConnectionError(e.message); setTaskExpanded(true);
       }
     };
     taskTimer.current = setTimeout(poll, 600);
+  }
+  function stopTracking() {
+    clearTimeout(taskTimer.current);
+    taskWatchSeq.current++;
+    comparisonFocus.current = null;
+    setJob(null); setConnectionError(""); setTaskVisible(false); setBusy("");
+    const url = new URL(location.href);
+    url.searchParams.delete("task");
+    history.replaceState(null, "", url);
+  }
+  function followTask(id: string) {
+    setProjects(false);
+    setTaskExpanded(true);
+    setPlaying(false);
+    setOpeningError("");
+    setError("");
+    const url = new URL(location.href);
+    url.searchParams.set("task", id);
+    history.replaceState(null, "", url);
+    watchTask(id);
+  }
+  async function controlTask(action: "cancel" | "retry") {
+    if (!job) return;
+    if (action === "retry" && (busy || (dirty && !savedMatches && !sameLayout(native, draftBase)))) {
+      throw new Error("请先结束当前操作并保存或撤销草稿，再按原输入重试。");
+    }
+    const watch = taskWatchSeq.current;
+    if (action === "retry") setBusy("run");
+    try {
+      const { run } = await api(`/api/workbench/runs/${encodeURIComponent(job.run_id)}/${action}`, {});
+      if (watch !== taskWatchSeq.current) return;
+      if (action === "retry") {
+        setJob(run);
+        followTask(run.run_id);
+      } else {
+        clearTimeout(taskTimer.current);
+        taskWatchSeq.current++;
+        setJob(run);
+        setConnectionError("");
+        setBusy("");
+        setTaskExpanded(true);
+      }
+    } catch (e: any) {
+      if (action === "retry" && watch === taskWatchSeq.current) setBusy("");
+      if (e.status) throw e;
+      throw new Error("未能确认操作结果，请在计算记录中检查状态，避免重复提交。");
+    }
   }
   async function taskResults(next: string) {
     if (!job || job.status !== "succeeded") return;
@@ -1008,15 +1121,24 @@ export default function App() {
   }
   async function taskInput() {
     if (!job) return;
-    if (dirty && !savedMatches) { notify("请先保存或撤销当前草稿，再恢复任务输入。"); return; }
-    try {
-      if (job.confirmed_scene_revision) openVersion((await api(`/api/workbench/scene/confirmed/${job.confirmed_scene_revision}`)).building);
-      else {
-        const d = await api(`/api/workbench/runs/${job.run_id}`);
-        addDraft(d.scene); setMode("building");
-      }
-      openRight(); setTaskExpanded(false);
-    } catch (e: any) { setError("无法恢复任务输入：" + e.message); }
+    if (busy || layoutInputIssues || (dirty && !savedMatches && !sameLayout(native, draftBase)))
+      throw new Error("请先结束当前操作并保存或撤销草稿。");
+    const watch = taskWatchSeq.current;
+    const { scene, revision } = await readTaskInput(job, api);
+    if (watch !== taskWatchSeq.current) return;
+    if (native !== nativeRef.current) throw new Error("读取期间布局已改变，当前布局已保留。");
+    if (revision != null) {
+      openVersion(scene);
+      // Identical geometry can still be a distinct saved candidate revision.
+      if (sameLayout(scene, native)) setDraft(scene);
+    } else {
+      addDraft(scene); restoreInputs(scene); setMode("building");
+      const url = new URL(location.href);
+      url.searchParams.delete("task");
+      url.searchParams.delete("layout");
+      history.replaceState(null, "", url);
+    }
+    openRight(); setTaskExpanded(false);
   }
   async function loadHeat() {
     if (dirty) {
@@ -1060,6 +1182,10 @@ export default function App() {
     }
   }
   function switchMode(next: string) {
+    if (next !== mode) {
+      setRequestedView("");
+      setPlaying(false);
+    }
     if (["playback", "analysis", "compare"].includes(next) && dirty) {
       if (!bundle) { notify("当前布局尚无计算结果，请先运行。"); return; }
       const recovery = { scene: native, base: draftBase, undo, saved_at: new Date().toISOString(), ...(navigationPreview ? { floor, selected } : {}) };
@@ -1088,11 +1214,18 @@ export default function App() {
       notify("请先保存草稿或撤销改动，再切换结果。");
       return;
     }
-    setKey(next);
-    restoreInputs(bundle.views[next].native);
     setPlaying(false);
-    setTime((t) => Math.min(t, bundle.views[next].stats.horizon));
-    setHeat(false);
+    if (bundle.views[next]) activateView(bundle.views[next]);
+    else setRequestedView(next);
+  }
+  function activateView(view: any) {
+    const next = view.key;
+    setRequestedView("");
+    setKey(next);
+    if (next !== "baseline") setCandidate(next);
+    restoreInputs(view.native);
+    setTime((t) => Math.min(t, view.stats.horizon));
+    setPlaying(false);
     const url = new URL(location.href);
     if (next === "baseline") url.searchParams.delete("view");
     else url.searchParams.set("view", next);
@@ -1564,7 +1697,7 @@ export default function App() {
               </button>
             </div>
           </div>
-          {native && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle?.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current?.native || native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} onHistory={() => setProjects(true)} />}
+          {native && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle?.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current?.native || native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} loading={comparing && !!pendingView} failed={!!viewFailure} onHistory={() => setProjects(true)} />}
           {!["building", "scenario"].includes(mode) && <div className="canvas-toolbar">
             <div className="segmented" aria-label="视图类型">
               <button
@@ -1702,10 +1835,10 @@ export default function App() {
               </div>
             )}
             {loading ? (
-              <div className="viewport-message">
+              <div className="viewport-message" role="status">
                 <LoaderCircle className="spin" size={27} />
-                <h2>正在读取真实场景与轨迹</h2>
-                <p>加载建筑、人员身份和退出事件</p>
+                <h2>{loadingStage}</h2>
+                <p>先显示原方案，选中候选后再读取对应轨迹</p>
               </div>
             ) : (
               native && (
@@ -1722,12 +1855,13 @@ export default function App() {
                               ? "原方案"
                               : `方案 ${key}`}
                       </strong>
-                      <span>{native.stair.width_m.toFixed(2)} m 楼梯</span>
+                      <span>{(comparing ? bundle.native : native).stair.width_m.toFixed(2)} m 楼梯</span>
                     </div>
                     <SceneView
                       {...sceneProps}
                       view={mainView}
                       geometryOnly={dirty || !mainView}
+                      onHeatCell={!comparing && !dirty ? inspectHeatCell : undefined}
                       native={comparing ? bundle.native : native}
                       label="A"
                     />
@@ -1768,6 +1902,12 @@ export default function App() {
                       </div>
                     </div>
                   )}
+                  {pendingView && <div className="view-request" role={viewFailure ? "alert" : "status"} data-testid="view-request">
+                    {viewFailure ? <Info size={16} /> : <LoaderCircle size={16} className="spin" />}
+                    <span>{viewFailure ? `方案 ${pendingView} 读取失败。当前画面已保留。${viewFailure}` : `正在读取方案 ${pendingView} 的轨迹和布局…`}</span>
+                    {viewFailure && <button onClick={() => setViewAttempt(n => n + 1)}>重试读取</button>}
+                    {!comparing && <button onClick={() => activateView(current)}>{viewFailure ? "关闭" : "取消切换"}</button>}
+                  </div>}
                   <div className="canvas-tools">
                     <IconButton title="选择对象" active>
                       <MousePointer2 size={17} />
@@ -1815,6 +1955,7 @@ export default function App() {
                         <b>6+</b>
                       </div>
                       <small>保存帧 {frameAt(mainView.trajectory, time).time_s.toFixed(2)} s · 格内计数</small>
+                      {!comparing && <small>点击色块可查当前热点</small>}
                     </div>
                   )}
                   {mode === "analysis" && activeHotspot && <div className="hotspot-focus-note"><b>已定位：{activeHotspot.label} · 网格 {activeHotspot.ix}, {activeHotspot.iy}</b><span>指示框标记所选网格，拖动时间轴查看过程。</span><button onClick={showHotspotDetails}>查看选中网格过程</button></div>}
@@ -1830,7 +1971,7 @@ export default function App() {
                 ? "草稿视图 · 旧结果未套用"
                 : loading
                   ? "加载中"
-                  : `已记录 ${current?.stats.initial || 0} 名人员 · 位置按保存帧显示`}
+                  : `已记录 ${mainView?.stats.initial || 0} 名人员 · 位置按保存帧显示`}
             </span>
             <button onClick={() => setSource(true)}>
               <Info size={12} />
@@ -1873,7 +2014,7 @@ export default function App() {
                   disabled={dirty}
                   onClick={() => {
                     setPlaying(false);
-                    const next = current.trajectory.frames.find(
+                    const next = mainView?.trajectory.frames.find(
                       (f) => f.time_s > time + 1e-8,
                     );
                     if (next) setTime(next.time_s);
@@ -1920,7 +2061,7 @@ export default function App() {
                   <i className="series-a" />
                   {comparing ? "A · 原方案" : "当前方案"}
                 </span>
-                {comparing && (
+                {comparing && candidateView && (
                   <span>
                     <i className="series-b" />B · 修改方案
                   </span>
@@ -1985,7 +2126,7 @@ export default function App() {
                       </span>
                       <span>
                         {comparing
-                          ? "同条件比较"
+                          ? comparable ? "同条件比较" : "方案比较"
                           : key === "baseline"
                             ? "原方案 A"
                             : `方案 ${key}`}
@@ -1993,9 +2134,10 @@ export default function App() {
                       <small>
                         {dirty
                           ? "请运行新的布局"
-                          : `${current.stats.initial} 人 · ${number(current.stats.horizon)} s`}
+                          : `${mainView.stats.initial} 人 · ${number(mainView.stats.horizon)} s`}
                       </small>
                     </div>
+                    {inspect && !dirty && !comparing && object && <PlaybackInspection view={current} object={object} onClose={() => setInspect(false)} />}
                     {dirty ? (
                       <div className="no-results">
                         <Clock3 size={25} />
@@ -2025,7 +2167,7 @@ export default function App() {
                           <button className="text-action" disabled={!!busy} onClick={() => prepareComparison()}>基于原方案再建对比</button>
                         </div>
                         <CandidateOverview comparison={comparison} parameter={comparedParameter} selected={candidate} disabled={!!busy}
-                          onSelect={setCandidate} onRetry={(row) => prepareComparison(false, row)} />
+                          onSelect={(id) => { setPlaying(false); setCandidate(id); }} onRetry={(row) => prepareComparison(false, row)} />
                         {comparedParameter && comparedRow && comparisonTarget(comparedRow, comparedParameter) != null &&
                           <p className="property-note" data-testid="compared-change">{comparedParameter.label} · {number(comparedParameter.value)} → {number(comparisonTarget(comparedRow, comparedParameter))} {comparedParameter.unit}</p>}
                         {candidateView && comparedRow?.candidate_revision && <div className="property-section comparison-changes">
@@ -2101,6 +2243,8 @@ export default function App() {
                             </div>
                             <DecisionPanel key={`${bundle.run.run_id}:${candidate}:${decision?.recorded_at || ""}`} bundle={bundle} candidate={candidate} decision={decision} error={decisionError} disabled={!!busy} onRecord={recordDecision} onExport={(value) => download("ArchFlow-方案比较.json", value)} />
                           </>
+                        ) : pendingView ? (
+                          <p className="property-note">{viewFailure ? "候选暂时无法读取，可在画面上重试或选择其他候选。" : "正在加载候选，暂时仅显示原方案。"}</p>
                         ) : (
                           <div className="no-results">
                             <Clock3 size={23} />
@@ -2175,6 +2319,7 @@ export default function App() {
                         </div>
                           <div className="property-section">
                             <h3>选中构件</h3>
+                            <p className="property-note">点选出口可查分段离场人数，点选楼梯可查跨层方向。</p>
                             <button
                               className="selected-object-row"
                               onClick={() => setMode("building")}
@@ -2248,7 +2393,7 @@ export default function App() {
           <i />
           本地工作区 <span className="status-sep">/</span>{" "}
           {job
-            ? `任务 ${statusLabels[job.status] || job.status}`
+            ? `任务 ${runStatus(job) === "cancelled" ? "已取消" : statusLabels[job.status] || job.status}`
             : "计算与播放独立"}
         </span>
         <span>
@@ -2265,7 +2410,7 @@ export default function App() {
           </button>
         </div>
       )}
-      {job && taskVisible && <RunTaskPanel job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} onProblems={() => setProblemsOpen(true)} />}
+      {job && taskVisible && <RunTaskPanel key={job.run_id} job={job} expanded={taskExpanded} connectionError={connectionError} openingError={openingError} onToggle={() => setTaskExpanded((v) => !v)} onDismiss={() => setTaskVisible(false)} onReconnect={() => watchTask(job.run_id)} onResults={taskResults} onAdjust={taskInput} onProblems={() => setProblemsOpen(true)} onControl={controlTask} onStopTracking={stopTracking} />}
       {job && !taskVisible && <button className="task-reopen" onClick={() => { setTaskVisible(true); setTaskExpanded(true); }}><Clock3 size={13} />查看上次任务</button>}
       {runSetup && !runSuspended && <RunSetup setup={runSetup} phase={runPhase} error={runError} uncertain={runUncertain} onHistory={() => { setRunSetup(null); setProjects(true); }} onClose={() => { if (!runPhase) setRunSetup(null); }} onStart={run} settings={runSettings} onSettings={setRunSettings} onProblems={() => setProblemsOpen(true)} onPeople={() => problemAction("scenario")} onObject={showComparisonObject} />}
       {problemsOpen && native && <ProblemsPanel reference={lastPassedScene} onRepair={applyRepair} scene={native} check={sceneCheck} issues={problemItems} checking={sceneCheck.state === "pending" || !!busy} onCheck={checkNow} onClose={() => setProblemsOpen(false)} onLocate={fixProblem} onAction={problemAction} />}
@@ -2341,7 +2486,12 @@ export default function App() {
                   </button>
                 </div>
                 {archive}
-                <VersionHistory runs={runs} currentRevision={savedMatches ? saved.meta.revision : null} currentRun={bundle?.run.run_id} disabled={!!busy} onOpenVersion={openVersion} onOpenRun={openRun} />
+                <ArchiveReview onOpen={() => setPlaying(false)} />
+                <VersionHistory runs={runs} currentRevision={savedMatches ? saved.meta.revision : null} currentRun={bundle?.run.run_id} disabled={!!busy} onOpenVersion={openVersion} onOpenRun={openRun}
+                  onTask={id => {
+                    if (dirty && !savedMatches && !sameLayout(native, draftBase)) { notify("请先保存或撤销草稿，再打开历史任务。"); return; }
+                    followTask(id);
+                  }} />
                 <p className="property-note">
                   这里列出真实运行与保存的场景，尚未提供通用多项目管理。
                 </p>
@@ -2366,6 +2516,7 @@ export default function App() {
                   <dd>{current.trajectory.model_sha256}</dd>
                 </dl>
                 {archive}
+                <ArchiveReview onOpen={() => setPlaying(false)} />
                 <div className="source-explanation">
                   <h3>画面怎样对应数据</h3>
                   <p>

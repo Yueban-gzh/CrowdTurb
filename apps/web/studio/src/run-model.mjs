@@ -1,5 +1,5 @@
 import { objectsFor } from "./model.mjs";
-import { editableParameters } from "./editing.mjs";
+import { editableParameters, parameterSpecs } from "./editing.mjs";
 
 export const defaultLimits = {
   exit_expansion_m: 1, passage_added_area_m2: 8,
@@ -13,8 +13,9 @@ const budgets = {
   facility_center_y: ["facility_move_m", "设施最多移动", "m", "同一设施相对本次输入布局的移动距离。"],
   facility_rotation: ["facility_rotation_deg", "设施最多旋转", "°", "额度为 0 时，不会执行需要旋转的候选。"],
 };
+const stairField = { label: "连接楼梯 · 设计宽度", unit: "m" };
 export function runParameters(scene, { manualExit = false } = {}) {
-  const parameters = [{ id: "stair_width", objectId: "stair", parameter: { type: "stair_width" }, label: "连接楼梯 · 设计宽度", value: scene.stair.width_m, min: 1, max: 4, unit: "m", manual: false }];
+  const parameters = [{ id: "stair_width", objectId: "stair", parameter: { type: "stair_width" }, ...stairField, value: scene.stair.width_m, min: 1, max: 4, manual: false }];
   for (const object of objectsFor(scene)) {
     const fields = editableParameters(scene, object);
     if (manualExit && object.kind === "exit" && object.floor === 0 && !fields.some((field) => field.type === "exit_width")) {
@@ -106,12 +107,75 @@ export function comparisonTarget(row, parameter) {
 export function taskRows(job) {
   const final = job.status === "succeeded" && job.comparison?.candidates;
   const rows = final || job.progress?.candidates || [];
-  return rows.map((c) => ({ ...c, label: final && c.status === "pending" ? "未执行" : candidateLabels[c.status] || c.status }));
+  return rows.map(c => {
+    let label = candidateLabels[c.status] || c.status;
+    if ((final || job.status === "failed") && c.status === "pending") label = "未执行";
+    if (job.status === "failed" && c.status === "running") label = "已中止";
+    return { ...c, label };
+  });
 }
+export function runStatus(job) {
+  return job.status === "failed" && job.error?.code === "task_cancelled" ? "cancelled" : job.status;
+}
+
+function originalParameter(optimization) {
+  const { type, target_id, floor_index } = optimization.parameter || {};
+  const stair = type === "stair_width";
+  const field = stair ? stairField : parameterSpecs[type];
+  if (!field?.label || (!stair && (![0, 1].includes(floor_index) || typeof target_id !== "string" || !target_id)))
+    return "原对比参数不可用";
+  const label = stair ? field.label : `L${floor_index + 1} · ${target_id} · ${field.label}`;
+  const targets = "target_values" in optimization ? optimization.target_values
+    : "target_value" in optimization ? [optimization.target_value] : undefined;
+  if (targets === undefined) return `${label} · 参数试验`;
+  if (!Array.isArray(targets) || !targets.length || !targets.every(Number.isFinite))
+    return `${label} · 目标值不可用`;
+  return `${label} · 目标 ${targets.join("、")} ${field.unit}`;
+}
+
+// Match retry_preview: a saved comparison checks the candidate, never its baseline.
+export function taskInputSource(job) {
+  const candidate = Object.hasOwn(job, "candidate_revision");
+  const baseline = job.confirmed_scene_revision;
+  const revision = candidate ? job.candidate_revision : baseline;
+  const versioned = candidate || baseline != null;
+  const invalid = versioned && (!Number.isSafeInteger(revision) || revision < 1);
+  const original = baseline ? `原方案 V${baseline}` : "原方案快照";
+  const layout = candidate ? "候选布局" : "输入布局";
+  const label = !versioned ? "保存的任务输入" : invalid ? `${layout}版本无效` : `${layout} V${revision}`;
+  const parameter = !candidate && job.baseline_run_id && job.optimization ? originalParameter(job.optimization) : "";
+  return {
+    revision, invalid, label, parameter,
+    source: candidate ? `${original} · ${label}` : label,
+    action: candidate ? `检查${label}` : "返回检查输入",
+  };
+}
+
+export async function readTaskInput(job, read) {
+  const { revision, invalid, label } = taskInputSource(job);
+  if (invalid) throw new Error(label);
+  if (revision == null) {
+    const { scene } = await read(`/api/workbench/runs/${encodeURIComponent(job.run_id)}`);
+    if (!scene) throw new Error("任务快照不可用。");
+    return { scene };
+  }
+  const { building } = await read(`/api/workbench/scene/confirmed/${revision}`);
+  if (building?.meta?.revision !== revision) throw new Error(`未返回指定的${label}。`);
+  return { scene: building, revision };
+}
+
+export function filterRuns(runs, search, status) {
+  const query = search.trim().toLowerCase();
+  return runs.filter(r => (!status || status === runStatus(r)) &&
+    (!query || [r.scene_name, r.run_id, r.retry_of, r.baseline_run_id,
+      r.confirmed_scene_revision != null ? "V" + r.confirmed_scene_revision : null]
+      .some(value => value?.toLowerCase().includes(query))));
+}
+
 export function taskSummary(job) {
   const rows = taskRows(job);
   const completed = rows.filter((r) => job.views?.includes(r.candidate_id) || r.metrics != null || r.status === "evaluated").length;
   return { rows, completed, attempts: job.progress?.attempts ?? null,
     limit: job.optimization?.max_runs ?? job.progress?.max_runs ?? null,
-    stage: job.status === "succeeded" ? "计算完成" : job.status === "failed" ? "计算失败" : job.status === "connecting" ? "正在读取任务状态" : job.status === "queued" ? "等待计算" : stageLabels[job.progress?.stage] || "计算中" };
+    stage: job.status === "succeeded" ? "计算完成" : runStatus(job) === "cancelled" ? "已取消" : job.status === "failed" ? "计算失败" : job.status === "connecting" ? "正在读取任务状态" : job.status === "queued" ? "等待计算" : stageLabels[job.progress?.stage] || "计算中" };
 }

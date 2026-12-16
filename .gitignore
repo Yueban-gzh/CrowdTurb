@@ -1,5 +1,9 @@
 # Local environments and credentials
 .venv/
+.venv-studio/
+*.sqlite3-shm
+*.sqlite3-wal
+*.sqlite3.sha256
 .env
 .env.*
 !.env.example

@@ -1,13 +1,14 @@
 """Read Building 910's two original views and reconstruct a separate Studio comparison."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 from zipfile import ZipFile
 
-from apps.api.crowdturb.run_archive import archive_scene, require
+from apps.api.crowdturb.run_archive import archive_json, archive_scene, require
 from apps.api.crowdturb.workbench import build_preview
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +39,8 @@ def read_package(archive, manifest):
         require(row["run_id"] == run_id and row["view"] == key and row["layout_revision"] == revision
                 and row["building_file"] == name + ".building.json" and row["trajectory_file"] == name + ".trajectory.json",
                 f"{name} 对应的运行、版本或文件名不符。")
-        scene = json.loads(archive.read(row["building_file"]))
-        trace = json.loads(archive.read(row["trajectory_file"]))
+        scene = archive_json(archive.read(row["building_file"]))
+        trace = archive_json(archive.read(row["trajectory_file"]))
         frames = trace["frames"]
         require(scene["meta"]["revision"] == revision == trace["scene_revision"]
                 and trace["result_id"] == key and trace["input_hash"] == row["input_hash"]
@@ -59,11 +60,12 @@ def read_package(archive, manifest):
 
 def reconstruct(path):
     """Use the existing A/E/D pipeline, supplying archived trajectories instead of running C."""
-    with Path(path).open("rb") as source:
+    with (nullcontext(path) if hasattr(path, "read") else Path(path).open("rb")) as source:
+        source.seek(0)
         digest = hashlib.file_digest(source, "sha256").hexdigest()
         source.seek(0)
         with ZipFile(source) as archive:
-            manifest = json.loads(archive.read("manifest.json"))
+            manifest = archive_json(archive.read("manifest.json"))
             scenes, traces = read_package(archive, manifest)
 
     def recorded(request):

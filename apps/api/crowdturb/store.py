@@ -15,6 +15,30 @@ def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+class DatabaseInUse(RuntimeError):
+    """Another workbench owns scheduling and crash recovery for this database."""
+
+
+def database_lease(path: str | Path) -> sqlite3.Connection:
+    """Keep a transaction open on a separate lock file, never on the run database.
+
+    Close the returned handle to release it. Process exit releases the OS lock
+    even after a crash. The file must remain in place between owners.
+    """
+    target = Path(path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle = sqlite3.connect(target.with_name(target.name + ".service.sqlite3"),
+                             timeout=0, check_same_thread=False)
+    try:
+        handle.execute("BEGIN EXCLUSIVE")
+    except sqlite3.Error as exc:
+        handle.close()
+        if exc.sqlite_errorcode in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise DatabaseInUse("此数据库已由另一工作台使用。请先停止该服务，或用 --db 指定独立数据库。") from exc
+        raise
+    return handle
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)

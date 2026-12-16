@@ -6,10 +6,11 @@ import json
 import logging
 import sqlite3
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
+from threading import Event, RLock
 from time import monotonic
 
 from jsonschema import Draft7Validator
@@ -19,7 +20,7 @@ from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_or
 from .ifc_preview import IfcPreviewError, preview_ifc
 from .run_archive import ArchiveError, filename, write_archive
 from .run_context import execution_context
-from .store import Store
+from .store import Store, database_lease
 from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
 from packages.solver.resources import ResourceBudgetExceeded, execution_resources
 
@@ -42,6 +43,19 @@ def _is_workbench(record: dict) -> bool:
     return record.get("kind") in (None, "workbench")
 
 
+def _summary(record: dict) -> dict:
+    """Elapsed time is derived at read time. Never update a stored run on polling."""
+    summary = {"status": "succeeded", "error": None, **record}
+    start = record.get("started_at") or record.get("created_at")
+    end = utc_now() if summary["status"] in ("queued", "running") else record.get("updated_at")
+    try:
+        elapsed = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+        summary["elapsed_s"] = round(max(0.0, elapsed.total_seconds()), 3)
+    except (TypeError, ValueError):
+        pass  # Historical imports may lack timestamps.
+    return summary
+
+
 class AppService:
     def __init__(
         self,
@@ -50,15 +64,27 @@ class AppService:
         team_fixtures: Path | None = None,
         model_path: Path | None = None,
     ) -> None:
-        self.store = Store(database_path)
         self.team_fixtures = team_fixtures
         self.model_path = model_path
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="crowdturb-run")
-        self._recover_interrupted_runs()
-        self.store.interrupt_floorplan_parses(utc_now())
+        self._jobs_lock = RLock()
+        self._jobs: dict[str, tuple[Event, Future]] = {}
+        self._retrying: set[str] = set()
+        self._closing = False
+        self._lease = database_lease(database_path)
+        try:
+            self.store = Store(database_path)
+            self._recover_interrupted_runs()
+            self.store.interrupt_floorplan_parses(utc_now())
+            self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="crowdturb-run")
+        except BaseException:
+            self._lease.close()
+            raise
 
     def close(self) -> None:
+        with self._jobs_lock:
+            self._closing = True
         self.executor.shutdown(wait=True, cancel_futures=False)
+        self._lease.close()
 
     def health(self) -> dict:
         return {
@@ -246,7 +272,7 @@ class AppService:
         except ValueError as error:
             raise ApiError(422, "invalid_scene", str(error)) from error
 
-    def compare_preview(self, run_id: str, request: dict) -> dict:
+    def compare_preview(self, run_id: str, request: dict, *, retry_of=None) -> dict:
         record, artifacts = self.get_preview(run_id)
         if record["status"] != "succeeded" or record["source"] != "stddn" or "baseline" not in artifacts["views"]:
             raise ApiError(409, "baseline_unavailable", "请使用已经完成的真实运行结果发起方案对比。")
@@ -264,10 +290,10 @@ class AppService:
             raise ApiError(400, "comparison_parameter_required", "请选择要调整的构件参数。")
         origin = artifacts.get("baseline_execution") if record.get("baseline_run_id") else artifacts.get("execution")
         return self.create_preview(artifacts["scene"], optimization, source=record, baseline_execution=origin,
-                                   saved_baseline=artifacts["views"]["baseline"], candidate=candidate)
+                                   saved_baseline=artifacts["views"]["baseline"], candidate=candidate, retry_of=retry_of)
 
     def create_preview(self, scene: dict, optimization=None, *, baseline_only=False, source=None,
-                       saved_baseline=None, candidate=None, baseline_execution=None) -> dict:
+                       saved_baseline=None, candidate=None, baseline_execution=None, retry_of=None) -> dict:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if self.model_path is None:
@@ -300,6 +326,8 @@ class AppService:
         }
         if baseline_only:
             record["baseline_only"] = True
+        if retry_of:
+            record["retry_of"] = retry_of
         if source is not None:
             record["baseline_run_id"] = source["run_id"]
         if candidate is not None:
@@ -310,22 +338,98 @@ class AppService:
             if confirmed and all(confirmed[key] == scene.get(key) for key in ("floors", "stair")):
                 record["confirmed_scene_revision"] = revision
                 record["floorplan_images"] = [item["image"] for item in confirmed.get("floorplan_sources", [])]
-        try:
-            self.store.save_run(record, {"scene": scene, "views": {}})
-        except sqlite3.Error as exc:
-            raise ApiError(503, "run_storage_unavailable", "无法保存运行输入，任务未提交。请检查数据库和磁盘空间。") from exc
-        self.executor.submit(self._run_preview, record, scene, saved_baseline, candidate, baseline_execution)
+        run_id = record["run_id"]
+        cancelled = Event()
+
+        def release_job(_future):
+            with self._jobs_lock:
+                self._jobs.pop(run_id, None)
+                self._retrying.discard(retry_of)
+
+        with self._jobs_lock:
+            if self._closing:
+                raise ApiError(503, "service_stopping", "服务正在停止，请重启后提交。")
+            try:
+                self.store.save_run(record, {"scene": scene, "views": {}})
+            except sqlite3.Error as exc:
+                raise ApiError(503, "run_storage_unavailable", "无法保存运行输入，任务未提交。请检查数据库和磁盘空间。") from exc
+            future = self.executor.submit(self._run_preview, record, scene, saved_baseline, candidate,
+                                          baseline_execution, cancelled)
+            self._jobs[run_id] = (cancelled, future)
+            future.add_done_callback(release_job)
         return record
 
-    def _run_preview(self, queued: dict, scene: dict, saved_baseline=None, candidate=None, baseline_execution=None) -> None:
-        record = {**queued, "status": "running", "updated_at": utc_now(), "progress": {"stage": "preparing"}}
+    def cancel_preview(self, run_id: str) -> dict:
+        with self._jobs_lock:
+            record, _ = self.get_preview(run_id)
+            if (record.get("error") or {}).get("code") == "task_cancelled":
+                return record
+            if record["status"] not in ("queued", "running") or run_id not in self._jobs:
+                raise ApiError(409, "run_not_active", "只能取消此服务中正在排队或计算的任务。")
+            cancelled, future = self._jobs[run_id]
+            record.pop("elapsed_s", None)
+            try:
+                self._fail_preview(record, "task_cancelled", "已取消本次计算，原始输入已保留。")
+            except sqlite3.Error as exc:
+                raise ApiError(503, "run_storage_unavailable", "取消状态未能保存，任务仍在执行。") from exc
+            # Cancel a queued future immediately. A running subprocess checks the
+            # event on every poll, even when there are no new progress messages.
+            cancelled.set()
+            future.cancel()
+            return self.get_preview(run_id)[0]
+
+    def retry_preview(self, run_id: str) -> dict:
+        record, artifacts = self.get_preview(run_id)
+        if record["status"] != "failed" or record.get("source") != "stddn":
+            raise ApiError(409, "retry_unavailable", "只能重试失败或已取消的 STDDN 任务。")
+        with self._jobs_lock:
+            if run_id in self._retrying:
+                raise ApiError(409, "retry_active", "已有重试任务在排队或计算，请查看运行记录。")
+            self._retrying.add(run_id)
+        try:
+            source = record.get("baseline_run_id")
+            if source:
+                # Reapply the same preconditions as a new comparison. Never
+                # substitute the latest layout for an unavailable revision.
+                request = ({"candidate_revision": record["candidate_revision"]}
+                           if "candidate_revision" in record else {"optimization": record.get("optimization")})
+                try:
+                    return self.compare_preview(source, request, retry_of=run_id)
+                except ApiError as exc:
+                    if exc.status not in (400, 404, 409, 410):
+                        raise
+                    raise ApiError(409, "retry_unavailable", "原基准、候选版本或对比参数不可用，请重新选择方案。") from exc
+            if "candidate_revision" in record or ("optimization" not in record and not record.get("baseline_only")):
+                raise ApiError(409, "retry_unavailable", "旧记录缺少运行方式或来源，请检查原始输入后重新提交。")
+            return self.create_preview(artifacts["scene"], record.get("optimization"),
+                                       baseline_only=record.get("baseline_only", False), retry_of=run_id)
+        except BaseException:
+            with self._jobs_lock:
+                self._retrying.discard(run_id)
+            raise
+
+    def _save_preview(self, record: dict, artifacts=None) -> None:
+        # Serialize final publication with cancellation. A late progress update,
+        # failure or successful subprocess exit cannot overwrite an accepted cancel.
+        with self._jobs_lock:
+            job = self._jobs.get(record["run_id"])
+            if not job or not job[0].is_set():
+                self.store.update_run(record, artifacts)
+
+    def _run_preview(self, queued: dict, scene: dict, saved_baseline=None, candidate=None,
+                     baseline_execution=None, cancelled=None) -> None:
+        now = utc_now()
+        record = {**queued, "status": "running", "started_at": now, "updated_at": now,
+                  "progress": {"stage": "preparing"}}
 
         def save_progress(progress):
             record.update(progress=progress, updated_at=utc_now())
-            self.store.update_run(record)
+            self._save_preview(record)
 
         try:
-            self.store.update_run(record)
+            self._save_preview(record)
+            if cancelled is not None and cancelled.is_set():
+                return
             context = execution_context(record["run_id"], record["updated_at"], self.team_fixtures)
             options = {}
             if queued.get("baseline_only"):
@@ -336,7 +440,7 @@ class AppService:
                 options["candidate"] = candidate
             started = monotonic()
             preview = run_preview(self.team_fixtures, scene, self.model_path, queued.get("optimization"),
-                                  on_progress=save_progress, **options)
+                                  on_progress=save_progress, cancel_event=cancelled, **options)
             context["worker_elapsed_s"] = round(monotonic() - started, 6)
             baseline = preview["views"]["baseline"]["trajectory"]
             completed = {
@@ -355,10 +459,12 @@ class AppService:
                 "comparison": preview["comparison"],
                 "problems": preview["problems"],
             }
-            self.store.update_run(completed, {
+            self._save_preview(completed, {
                 "scene": preview["scene"], "views": preview["views"], "editable_scenes": preview["editable_scenes"],
                 "execution": context, "baseline_execution": baseline_execution,
             })
+        except CancelledError:
+            return
         except sqlite3.Error:
             try:
                 self._fail_preview(record, "run_storage_unavailable", "无法保存运行状态或结果，请检查数据库和磁盘空间。")
@@ -375,14 +481,14 @@ class AppService:
             self._fail_preview(record, "internal_error", "评估执行异常。")
 
     def _fail_preview(self, record: dict, code: str, message: str) -> None:
-        self.store.update_run({
+        self._save_preview({
             **record, "status": "failed", "updated_at": utc_now(),
             "error": {"code": code, "message": message},
         })
 
     def list_previews(self) -> list[dict]:
         return [
-            {"status": "succeeded", "error": None, **run}
+            _summary(run)
             for run in self.store.list_runs()
             if _is_workbench(run) and run.get("scene_version") == BUILDING_VERSION
         ]
@@ -394,7 +500,7 @@ class AppService:
         record, artifacts = run
         if artifacts.get("scene", {}).get("version") != BUILDING_VERSION:
             raise ApiError(410, "legacy_run_removed", "该运行来自已移除的单层流程，请重新评估双层布局。")
-        summary = {"status": "succeeded", "error": None, **record}
+        summary = _summary(record)
         summary.setdefault("baseline_stair_width_m", artifacts["scene"].get("stair", {}).get("width_m"))
         return summary, artifacts
 

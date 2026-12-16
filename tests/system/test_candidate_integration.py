@@ -207,7 +207,7 @@ class CandidateIntegrationTests(unittest.TestCase):
         self.assertEqual(progress[-1]["attempts"], 1)
 
     def test_apply_creates_new_version_and_preserves_run_after_restart(self):
-        def run_fixture(team, scene, model, optimization, *, on_progress):
+        def run_fixture(team, scene, model, optimization, *, on_progress, cancel_event=None):
             return build_building_preview(scene, load_layout, stationary_mock, optimization, on_progress=on_progress)
 
         with tempfile.TemporaryDirectory() as directory:

@@ -1,0 +1,56 @@
+.review-open { background: white; }
+.archive-player {
+  width: min(1080px, 95vw);
+  height: min(850px, 94dvh);
+  max-height: none;
+  max-width: none;
+  padding: 0;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px #15365c30;
+  overflow: auto;
+}
+.archive-player[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(190px, 1fr) auto auto;
+}
+.archive-player::backdrop { background: #172c4690; }
+.archive-player header, .review-controls, .archive-player footer {
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 12px 20px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.archive-player header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.archive-player header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.archive-player header small { color: #526982; }
+.archive-player button, .review-controls select, .history-filters > * {
+  padding: 7px 10px;
+  background: #fff;
+  border: 1px solid #d5deea;
+  border-radius: 6px;
+  min-height: 34px;
+  max-width: 100%;
+  font-size: 12px;
+}
+.review-controls button[aria-pressed="true"] { border-color: #a8bdf3; color: var(--accent); background: #edf3ff; }
+.review-controls span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.review-viewport { position: relative; overflow: hidden; }
+.review-timeline input { flex: 1; min-width: 85px; accent-color: var(--accent); }
+.archive-player footer { color: #536a83; background: #f5f8fd; overflow-wrap: anywhere; }
+.archive-player footer strong { color: var(--ink); }
+.archive-player details { flex-basis: 100%; }
+.archive-player summary { color: var(--accent); cursor: pointer; }
+.history-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.history-filters input { flex: 1 1 160px; min-width: 0; }
+.run-list > button > div:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.run-list small { white-space: normal; }
+@media (max-width: 600px) {
+  .archive-player header, .review-controls, .archive-player footer { padding: 9px 12px; gap: 6px; }
+  .review-controls span { margin-left: 0; }
+  .archive-player .review-controls select, .archive-player .review-controls button { padding: 6px; }
+}

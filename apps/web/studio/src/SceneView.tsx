@@ -25,6 +25,7 @@ type Props = {
   floor: number;
   selected: string;
   onSelect: (id: string) => void;
+  onHeatCell?: (ix: number, iy: number) => void;
   dimension: string;
   exploded: boolean;
   cutaway: boolean;
@@ -91,6 +92,7 @@ export class StudioScene {
   figures: any;
   projection: any;
   heatMesh: any;
+  heatCells: [number, number][] = [];
   field: any;
   lastHeat = -1;
   disposed = false;
@@ -211,7 +213,10 @@ export class StudioScene {
     this.registerAppearance();
     this.annotations = new SceneAnnotations(this);
     if (!props.geometryOnly && props.view) {
-    const playback = adaptTrajectory(props.view.trajectory);
+    // Fixed population: the first frame contains every person. The renderer
+    // then adapts only the visible frame, without indexing a second full trace.
+    const trace = props.view.trajectory;
+    const playback = adaptTrajectory({ frames: [trace.frames[0]] });
     this.figures = createTrajectoryFigures(playback);
     for (const k of [
       "torsoMesh",
@@ -244,12 +249,22 @@ export class StudioScene {
     this.onUp = (e) => {
       if (transformingPointer || this.props.panMode || e.button !== 0) return;
       if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-      const hit = this.pickAt(e.clientX, e.clientY);
+      const ray = this.pointerRay(e.clientX, e.clientY);
+      const hit = this.pickObject(ray);
+      const id = hit?.object.userData.objectId;
+      if (this.props.heat && this.props.onHeatCell && id !== "stair" && !id?.startsWith("exit:")) {
+        const cellHit = ray.intersectObject(this.heatMesh, false)[0];
+        if (cellHit?.instanceId != null && (!hit || cellHit.distance < hit.distance)) {
+          const [ix, iy] = this.heatCells[cellHit.instanceId];
+          this.props.onHeatCell(ix, iy);
+          return;
+        }
+      }
       if (hit) this.props.onSelect(hit.object.userData.objectId);
     };
     this.onMove = (e: PointerEvent) => {
       if (e.buttons) return;
-      const hit = this.pickAt(e.clientX, e.clientY),
+      const hit = this.pickObject(this.pointerRay(e.clientX, e.clientY)),
         id = hit?.object.userData.objectId || "";
       if (id !== this.hovered) {
         this.hovered = id;
@@ -344,7 +359,7 @@ export class StudioScene {
       )
     );
   }
-  pickAt(x: number, y: number) {
+  pointerRay(x: number, y: number) {
     const rect = this.renderer.domElement.getBoundingClientRect(),
       ray = new THREE.Raycaster();
     ray.setFromCamera(
@@ -354,6 +369,9 @@ export class StudioScene {
       ),
       this.camera,
     );
+    return ray;
+  }
+  pickObject(ray: THREE.Raycaster) {
     return ray
       .intersectObjects(this.pickables, false)
       .find((h) => this.pointShown(h.object, h.point));
@@ -1099,7 +1117,7 @@ export class StudioScene {
     ])
       this.figures[k].visible = p.people;
     if (p.heat) {
-      const stamp = index * 10 + (p.floor + 1);
+      const stamp = index * 10 + (p.floor + 1) + (p.exploded ? 3 : 0);
       if (stamp === this.lastHeat) return;
       this.lastHeat = stamp;
       const savedFrame = adaptTrajectory({ ...raw, frames: [sample] })
@@ -1131,11 +1149,14 @@ export class StudioScene {
             new THREE.Vector3(1, 1, 1),
           );
           this.heatMesh.setMatrixAt(n, matrix);
+          this.heatCells[n] = [ix, iy];
           color.setHex(densityHex(value));
           this.heatMesh.setColorAt(n, color);
           n++;
         }
       this.heatMesh.count = n;
+      this.heatCells.length = n;
+      this.heatMesh.boundingSphere = null;
       this.heatMesh.instanceMatrix.needsUpdate = true;
       if (this.heatMesh.instanceColor)
         this.heatMesh.instanceColor.needsUpdate = true;

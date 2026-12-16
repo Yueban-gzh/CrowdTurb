@@ -2,15 +2,19 @@ import { useEffect, useState } from "react";
 import { ChevronRight, Clock3, Layers, LoaderCircle } from "lucide-react";
 import { loadSavedVersions } from "./data";
 import { statusLabels } from "./model.mjs";
+import { filterRuns, runStatus } from "./run-model.mjs";
 
-export default function VersionHistory({ runs, currentRevision, currentRun, disabled, onOpenVersion, onOpenRun }: {
+export default function VersionHistory({ runs, currentRevision, currentRun, disabled, onOpenVersion, onOpenRun, onTask }: {
   runs: any[]; currentRevision: number | null; currentRun: string;
   disabled: boolean; onOpenVersion: (scene: any) => void;
   onOpenRun: (id: string, view?: string) => void;
+  onTask: (id: string) => void;
 }) {
   const [versions, setVersions] = useState<any[]>([]), [older, setOlder] = useState<number | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [tab, setTab] = useState("layouts");
+  const [query, setQuery] = useState(""), [status, setStatus] = useState("");
+  const visible = filterRuns(runs, query, status);
   useEffect(() => {
     let canceled = false;
     loadSavedVersions().then((d) => { if (!canceled) { setVersions(d.versions); setOlder(d.older); } })
@@ -54,11 +58,22 @@ export default function VersionHistory({ runs, currentRevision, currentRun, disa
       {!loading && older && <button className="outlined full" onClick={loadOlder}>加载更早版本</button>}
     </div> : <div role="tabpanel" aria-label="已保存计算记录" className="run-list">
       <p className="history-explanation">每条计算保留自己的输入和结果。旧记录中的场景修订号不自动等同于已保存布局版本号。</p>
-      {runs.map((r) => <button key={r.run_id} onClick={() => onOpenRun(r.run_id)} disabled={disabled || r.status !== "succeeded"}>
+      <div className="history-filters">
+        <input type="search" aria-label="搜索计算记录" placeholder="搜索场景名、版本或运行编号" value={query} onChange={e => setQuery(e.target.value)} />
+        <select aria-label="筛选计算状态" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">全部状态</option><option value="succeeded">已完成</option>
+          <option value="queued">等待计算</option><option value="running">计算中</option>
+          <option value="failed">计算失败</option><option value="cancelled">已取消</option>
+        </select>
+      </div>
+      {!visible.length && <p className="history-empty">{runs.length ? "没有匹配的记录，请修改搜索词或状态。" : "还没有计算记录。"}</p>}
+      {visible.map((r) => <button key={r.run_id} onClick={() => r.status === "succeeded" ? onOpenRun(r.run_id) : onTask(r.run_id)} disabled={disabled}>
         <div className="run-thumbnail"><Clock3 size={25} /></div>
         <div><b>{r.scene_name || "双层场景"}{r.run_id === currentRun ? " · 当前计算" : ""}</b>
-          <span>{new Date(r.created_at).toLocaleString("zh-CN")} · {statusLabels[r.status] || r.status}</span>
+          <span>{new Date(r.created_at).toLocaleString("zh-CN")} · {runStatus(r) === "cancelled" ? "已取消" : statusLabels[r.status] || r.status}</span>
           <span>{r.confirmed_scene_revision ? `输入布局 V${r.confirmed_scene_revision}` : "独立输入快照"} · {r.views?.length || 0} 组结果</span><small>{r.run_id}</small>
+          {r.retry_of && <small>重试自 {r.retry_of}</small>}
+          {r.status !== "succeeded" && <span>{r.error?.message || "查看任务进度"}</span>}
         </div><ChevronRight size={18} />
       </button>)}
     </div>}
