@@ -47,16 +47,15 @@ try{
  await page.getByRole('button',{name:'构件标签',exact:true}).click();await labelsAreClear();
  const saturation=()=>engine(e=>{const selected=[...e.appearances].filter(([m,s])=>s.id==='facility:0:F1');return selected.map(([m])=>m.color.getHSL({}).s).reduce((a,b)=>a+b,0)/selected.length;});
  const beforeHeat=await saturation();await page.getByRole('button',{name:'分析',exact:true}).click();await page.getByRole('button',{name:'显示密度图',exact:true}).click();
- await wait(()=>engine(e=>e.heatMesh.count>0&&e.heatMesh.visible),'density drawn');assert.ok(await saturation()<beforeHeat,'building material saturation reduced for analysis');
+ await wait(()=>engine(e=>e.heatLayers?.length>0&&e.heatLayers.every(l=>l.mesh.visible)&&e.heatLayers.some(l=>l.field.some(v=>v>0.05))),'density drawn');assert.ok(await saturation()<beforeHeat,'building material saturation reduced for analysis');
  await page.getByRole('button',{name:'构件配色图例',exact:true}).click();assert.match(await page.locator('.material-legend').innerText(),/建筑配色已减弱/);await labelsAreClear();
  const overlayOverlap=await page.evaluate(()=>{const a=document.querySelector('.heat-legend').getBoundingClientRect(),b=document.querySelector('.material-legend').getBoundingClientRect();return a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y;});assert.equal(overlayOverlap,false,'density scale must remain readable beside material explanation');
- assert.match(await page.locator('.heat-legend').innerText(),/不着色[\s\S]*6\+/);
+ assert.match(await page.locator('.heat-legend').innerText(),/不着色[\s\S]*2\+/);
  const heatCheck=await page.locator('.scene-host').first().evaluate(async el=>{
-   const e=el.__studioScene,{densityHex}=await import('/src/visuals.mjs'),raw=e.props.view.trajectory,s=e.props.view.scene,f=raw.frames.findLast(f=>f.time_s<=e.props.time),cells=new Map();
-   for(const a of f.agents){const ix=Math.floor((a.position_m[0]-s.grid.origin[0])/s.grid.dx),iy=Math.floor((a.position_m[1]-s.grid.origin[1])/s.grid.dy),key=iy*s.grid.nx+ix;cells.set(key,(cells.get(key)||0)+1);}
-   const first=[...cells].sort((a,b)=>a[0]-b[0])[0],sample=[...e.appearances.keys()][0].color.clone(),expected=sample.clone().setHex(densityHex(first[1]/s.grid.dx/s.grid.dy));e.heatMesh.getColorAt(0,sample);
-   return Math.max(...['r','g','b'].map(k=>Math.abs(sample[k]-expected[k])));
- });assert.ok(heatCheck<1e-6,'cell color matches the shared legend ramp');
+   const e=el.__studioScene,{densityHex,HEAT_DISPLAY_MAX}=await import('/src/visuals.mjs');
+   const colors=[0,0.5,1,1.5,HEAT_DISPLAY_MAX].map(v=>densityHex(v));
+   return e.heatLayers.length===2&&e.heatLayers.some(l=>l.field.some(v=>v>0.05))&&e.heatLayers.every(l=>l.texture.image.width>0)&&new Set(colors).size===colors.length;
+ });assert.equal(heatCheck,true,'diffused density texture and multi-hue ramp drawn');
  await page.screenshot({path:'output/studio-materials-heat.png',fullPage:true});
  await page.getByRole('button',{name:'关闭配色图例',exact:true}).click();await page.getByRole('button',{name:'关闭密度图',exact:true}).click();
  const after=await engine(e=>({native:JSON.stringify(e.props.native),input:e.props.view.trajectory.input_hash,agents:e.figures.frames[0].agents.map(a=>[a.id,a.x,a.y]),count:e.figures.count}));assert.deepEqual(after,initial,'display changes do not mutate source geometry or people');

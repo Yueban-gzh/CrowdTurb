@@ -28,6 +28,7 @@ try {
   assert.equal((await get("/api/workbench/runs")).runs.length, 0);
   for (const [people, horizon] of [[502, .16], [4, 300]]) {
     await page.goto(base);
+    await page.getByRole("button", { name: "修改布局", exact: true }).click();
     await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
     const scene = experimentScene(people, horizon);
     await page.locator('input[type="file"]').setInputFiles({ name: "experiment.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(scene)) });

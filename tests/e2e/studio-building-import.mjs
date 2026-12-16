@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 const base = process.env.CROWDTURB_STUDIO_URL || "http://127.0.0.1:8874";
-const legacyBase = process.env.CROWDTURB_STUDIO_API_URL || "http://127.0.0.1:8776";
 if (process.env.CROWDTURB_STUDIO_ALLOW_WRITES !== "1") throw new Error("Use an isolated DB and explicitly enable writes.");
 await fs.mkdir("output/import-review", { recursive: true });
 const browser = await chromium.launch({ channel: "chrome" });
@@ -78,7 +77,7 @@ try{
   template.meta.name="建筑图片导入功能核验";
   template.floors.forEach((f,i)=>{for(const k of ["walls","obstacles","facilities","passages"])f.geometry[k]=[];f.variable_parameters=[];f.params.T=.16;f.crowd.zones=[{id:"Z1",name:"测试人员",polygon:i?[[3,22],[10,22],[10,28],[3,28]]:[[3,3],[10,3],[10,9],[3,9]],count:2,profile:"standing"}];f.exits=[{id:"E1",name:"南侧出口",side:"S",offset:22,width:4}];});
   template.stair={x_m:24,lower_y_m:12,upper_y_m:20,width_m:2};
-  await page.goto(base);await page.getByTestId("scene-canvas").first().waitFor({timeout:30000});
+  await page.goto(base); await page.getByRole("button", { name: "修改布局", exact: true }).click(); await page.getByTestId("scene-canvas").first().waitFor({timeout:30000});
   await page.locator('input[accept=".json,application/json"]').setInputFiles({name:"import-test.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(template))});
   await page.getByText("导入校验通过，已打开为新的布局草稿。",{exact:true}).waitFor();
   await button("建筑").click();
@@ -190,7 +189,7 @@ try{
   await page.getByRole("dialog", { name: "检查与问题", exact: true }).waitFor();
   await button("关闭问题清单").click();
   const oldRevision=(await get("/api/workbench/scene/confirmed")).building?.meta.revision || 0;
-  await button("保存场景").click();await wait(async()=>((await get("/api/workbench/scene/confirmed")).building?.meta.revision || 0)>oldRevision,"new saved source links");
+  await button("保存布局").click();await wait(async()=>((await get("/api/workbench/scene/confirmed")).building?.meta.revision || 0)>oldRevision,"new saved source links");
   await wait(()=>Promise.resolve(new URL(page.url()).searchParams.has("layout")),"saved layout URL");
   const saved=(await get("/api/workbench/scene/confirmed")).building;assert.equal(saved.floorplan_sources.length,2);
   const original=await page.request.get(base+saved.floorplan_sources[0].image.original_url);assert.deepEqual(await original.body(),fixtureFirst.buffer);
@@ -220,8 +219,7 @@ try{
   await button("撤销修改").click();
   await button("三维").click();
   assert.deepEqual((await scene()).floors, preClear.floors);
-  await page.goto(new URL("/editor/index.html", legacyBase).href);await wait(()=>page.evaluate(()=>!!globalThis.Floorplan),"legacy shared calibration module");
   assert.deepEqual(errors,[]);
   await fs.writeFile("output/import-review/browser-evidence.json",JSON.stringify({run_id:run.run_id,saved_revision:saved.meta.revision,images:saved.floorplan_sources.map(s=>({file:s.image.file_name,sha256:s.image.image_sha256})),gallery_images:sampleUrls.length,layout_test_image_dimensions:[[1920,1280],[1600,1120]],people:4,horizon:trace.frames.at(-1).time_s,errors},null,2));
-  console.log("PASS: seven real example categories, eight accepted PNG/JPG files, import guide navigation, real image import, click calibration, 2D/3D, two floors, cancellation, re-calibration, undo, draw wall, save/reload/source bytes, four-person STDDN, mobile, legacy editor",run.run_id);
+  console.log("PASS: seven real example categories, eight accepted PNG/JPG files, import guide navigation, real image import, click calibration, 2D/3D, two floors, cancellation, re-calibration, undo, draw wall, save/reload/source bytes, four-person STDDN, mobile",run.run_id);
 }catch(error){await page.screenshot({path:"output/import-review/failure.png",fullPage:true}).catch(()=>{});console.error(await page.locator("body").innerText().catch(()=>""));throw error;}finally{await browser.close();}

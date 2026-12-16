@@ -60,18 +60,9 @@ test("放不下的低优先级标签隐藏，不强行覆盖选中标签", () =>
   assert.equal(items.length, 1);
   assert.equal(items[0].id, "selected");
 });
-test("密度色阶亮度连续递增，6 以上保持同一上限颜色", () => {
-  const luminance = (hex) =>
-    [16, 8, 0]
-      .map((s) => ((hex >> s) & 255) / 255)
-      .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
-  let previous = -1;
-  for (let value = 0; value <= 6; value += 0.1) {
-    const next = luminance(densityHex(value));
-    assert.ok(next >= previous - 1e-5);
-    previous = next;
-  }
-  assert.equal(densityHex(6), densityHex(10));
+test("密度色阶随扩散密度连续变化，2 以上保持同一上限颜色", () => {
+  const colors = [0, 0.5, 1, 1.5, 2].map((value) => densityHex(value));
+  assert.equal(new Set(colors).size, colors.length);
+  assert.equal(densityHex(2), densityHex(10));
   assert.equal(densityHex(-1), densityHex(0));
 });

@@ -5,15 +5,14 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { buildingProjection } from "../../workbench-building.js";
 import {
   adaptTrajectory,
-  trajectoryToField,
-} from "../../prototype/adapters.js";
+} from "./adapters.js";
 import {
   createTrajectoryFigures,
   updateTrajectoryFigures,
 } from "./trajectory-figures.js";
 import { planMesh } from "./floorplan.mjs";
 import { floorOf } from "./model.mjs";
-import { materials as palette, densityHex } from "./visuals.mjs";
+import { materials as palette, densityHex, HEAT_DISPLAY_MAX } from "./visuals.mjs";
 import { SceneAnnotations } from "./annotations";
 import { geometryDisplay, objectCenter } from "./layout-editor.mjs";
 
@@ -42,6 +41,7 @@ type Props = {
   hotspot?: any;
   hotspotFocus: number;
   geometryOnly?: boolean;
+  figureCapacity?: number;
   showFloorplan?: boolean;
   panMode?: boolean;
   floorplanOpacity?: number;
@@ -90,8 +90,8 @@ export class StudioScene {
   appearanceStamp = "";
   figures: any;
   projection: any;
-  heatMesh: any;
-  field: any;
+  heatLayers: any[] = [];
+  heatLut: Uint8Array = new Uint8Array(1024);
   lastHeat = -1;
   disposed = false;
   observer: ResizeObserver;
@@ -212,7 +212,7 @@ export class StudioScene {
     this.annotations = new SceneAnnotations(this);
     if (!props.geometryOnly && props.view) {
     const playback = adaptTrajectory(props.view.trajectory);
-    this.figures = createTrajectoryFigures(playback);
+    this.figures = createTrajectoryFigures(playback, props.figureCapacity);
     for (const k of [
       "torsoMesh",
       "headMesh",
@@ -223,19 +223,7 @@ export class StudioScene {
     ])
       this.scene.add(this.figures[k]);
     }
-    this.heatMesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(scene.grid.dx, scene.grid.dy),
-      new THREE.MeshBasicMaterial({
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-      scene.grid.nx * scene.grid.ny,
-    );
-    this.heatMesh.count = 0;
-    this.heatMesh.frustumCulled = false;
-    this.scene.add(this.heatMesh);
+    this.setupHeat();
     let down = [0, 0], transformingPointer = false;
     this.onDown = (e) => {
       down = [e.clientX, e.clientY];
@@ -274,6 +262,114 @@ export class StudioScene {
     this.resize();
     this.animate();
     (host as any).__studioScene = this;
+  }
+  setupHeat() {
+    if (this.props.geometryOnly || !this.props.view || !this.props.native?.floors) return;
+    const lut = this.heatLut;
+    lut.fill(0);
+    for (let i = 1; i < 256; i++) {
+      const ratio = i / 255;
+      const hex = densityHex(ratio * HEAT_DISPLAY_MAX);
+      lut[i * 4] = (hex >> 16) & 255;
+      lut[i * 4 + 1] = (hex >> 8) & 255;
+      lut[i * 4 + 2] = hex & 255;
+      lut[i * 4 + 3] = Math.round(Math.min(0.88, Math.pow(ratio, 0.65) * 0.9) * 255);
+    }
+    const ppm = 4;
+    this.heatLayers = this.roots.map((root, index) => {
+      const floor = this.props.native.floors[index];
+      const [w, d] = floor.geometry.size;
+      const width = Math.max(1, Math.round(w * ppm));
+      const height = Math.max(1, Math.round(d * ppm));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d")!;
+      const image = ctx.createImageData(width, height);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(w / 2, 0.045, -d / 2);
+      mesh.renderOrder = 2;
+      mesh.visible = Boolean(this.props.heat);
+      root.add(mesh);
+      return {
+        ctx, image, texture, material, mesh,
+        field: new Float32Array(width * height),
+        width, height, ppm, w, d,
+      };
+    });
+  }
+  renderHeat(agents: any[], s: any) {
+    if (!this.heatLayers.length || !s?.building) return;
+    const sigma = 0.55;
+    const twoSigma2 = 2 * sigma * sigma;
+    const norm = 1 / (Math.PI * twoSigma2);
+    const cutoff = 9 * sigma * sigma;
+    const floors = s.building.floors || [];
+    const dy = s.grid?.dy || 0.5;
+    for (const layer of this.heatLayers) layer.field.fill(0);
+    for (const agent of agents) {
+      const y = agent.position_m[1];
+      const floorIndex = floorOf(y, s);
+      if (floorIndex !== 0 && floorIndex !== 1) continue;
+      const layer = this.heatLayers[floorIndex];
+      const floor = floors[floorIndex];
+      if (!layer || !floor) continue;
+      const localX = agent.position_m[0];
+      const localY = y - floor.row * dy;
+      if (localY < 0 || localY > layer.d || localX < 0 || localX > layer.w) continue;
+      const cx = localX * layer.ppm;
+      const cy = (1 - localY / layer.d) * layer.height;
+      const reach = Math.ceil(3 * sigma * layer.ppm);
+      const minX = Math.max(0, Math.floor(cx) - reach);
+      const maxX = Math.min(layer.width - 1, Math.floor(cx) + reach);
+      const minY = Math.max(0, Math.floor(cy) - reach);
+      const maxY = Math.min(layer.height - 1, Math.floor(cy) + reach);
+      for (let py = minY; py <= maxY; py++) {
+        const yMeters = layer.d * (1 - (py + 0.5) / layer.height);
+        const ddy = yMeters - localY;
+        const rowOffset = py * layer.width;
+        for (let px = minX; px <= maxX; px++) {
+          const dxMeters = (px + 0.5) / layer.ppm - localX;
+          const r2 = dxMeters * dxMeters + ddy * ddy;
+          if (r2 > cutoff) continue;
+          layer.field[rowOffset + px] += norm * Math.exp(-r2 / twoSigma2);
+        }
+      }
+    }
+    const lut = this.heatLut;
+    for (const layer of this.heatLayers) {
+      const data = layer.image.data;
+      const field = layer.field;
+      for (let i = 0; i < field.length; i++) {
+        const value = field[i];
+        const offset = i * 4;
+        if (value <= 0.012) {
+          data[offset + 3] = 0;
+          continue;
+        }
+        const lutOffset =
+          Math.min(255, Math.round((value / HEAT_DISPLAY_MAX) * 255)) * 4;
+        data[offset] = lut[lutOffset];
+        data[offset + 1] = lut[lutOffset + 1];
+        data[offset + 2] = lut[lutOffset + 2];
+        data[offset + 3] = lut[lutOffset + 3];
+      }
+      layer.ctx.putImageData(layer.image, 0, 0);
+      layer.texture.needsUpdate = true;
+    }
   }
   isShown(obj: THREE.Object3D) {
     for (let p: any = obj; p; p = p.parent) if (!p.visible) return false;
@@ -1044,7 +1140,7 @@ export class StudioScene {
       JSON.stringify(props.pose) !== JSON.stringify(this.getPose())
     )
       this.setPose(props.pose);
-    this.heatMesh.visible = props.heat;
+    for (const layer of this.heatLayers) layer.mesh.visible = props.heat;
     this.updateHotspot();
     this.syncTransform();
   }
@@ -1070,7 +1166,7 @@ export class StudioScene {
           .filter((e) => e.time_s <= p.time)
           .map((e) => e.agent_id),
       );
-    const agents = sample.agents
+    const visibleAgents = sample.agents
       .filter(
         (a) =>
           !exited.has(a.agent_id) &&
@@ -1086,8 +1182,8 @@ export class StudioScene {
         vy: a.velocity_mps[1],
       }));
     // Single saved frame deliberately disables cross-frame linear interpolation.
-    this.figures.frames = [{ timeS: sample.time_s, agents }];
-    this.figures.idIndexPerFrame = [new Map(agents.map((a, i) => [a.id, i]))];
+    this.figures.frames = [{ timeS: sample.time_s, agents: visibleAgents }];
+    this.figures.idIndexPerFrame = [new Map(visibleAgents.map((a, i) => [a.id, i]))];
     updateTrajectoryFigures(this.figures, p.time, projection);
     for (const k of [
       "torsoMesh",
@@ -1099,46 +1195,14 @@ export class StudioScene {
     ])
       this.figures[k].visible = p.people;
     if (p.heat) {
-      const stamp = index * 10 + (p.floor + 1);
-      if (stamp === this.lastHeat) return;
-      this.lastHeat = stamp;
-      const savedFrame = adaptTrajectory({ ...raw, frames: [sample] })
-        .frames[0];
-      // B's existing cell aggregator, limited to the currently displayed saved
-      // frame. Avoid retaining a full dense 60-second field in browser memory.
-      const density = trajectoryToField({ frames: [savedFrame] }, s).frames[0]
-          .density,
-        matrix = new THREE.Matrix4(),
-        q = new THREE.Quaternion().setFromAxisAngle(
-          new THREE.Vector3(1, 0, 0),
-          -Math.PI / 2,
-        ),
-        color = new THREE.Color();
-      let n = 0;
-      for (let iy = 0; iy < s.grid.ny; iy++)
-        for (let ix = 0; ix < s.grid.nx; ix++) {
-          const value = density[iy][ix];
-          if (value <= 0) continue;
-          const x = s.grid.origin[0] + (ix + 0.5) * s.grid.dx,
-            y = s.grid.origin[1] + (iy + 0.5) * s.grid.dy,
-            f = floorOf(y, s);
-          if (p.floor !== -1 && f !== p.floor && f !== 2) continue;
-          const v = projection.point(x, y);
-          v[1] += 0.045;
-          matrix.compose(
-            new THREE.Vector3(...v),
-            q,
-            new THREE.Vector3(1, 1, 1),
-          );
-          this.heatMesh.setMatrixAt(n, matrix);
-          color.setHex(densityHex(value));
-          this.heatMesh.setColorAt(n, color);
-          n++;
-        }
-      this.heatMesh.count = n;
-      this.heatMesh.instanceMatrix.needsUpdate = true;
-      if (this.heatMesh.instanceColor)
-        this.heatMesh.instanceColor.needsUpdate = true;
+      // The live workspace reuses one stable trajectory object and replaces its
+      // single frame in place, so include sample time in the cache stamp.
+      const stamp = index * 1000000 + Math.round(sample.time_s * 1000);
+      if (stamp !== this.lastHeat) {
+        this.lastHeat = stamp;
+        const activeAgents = sample.agents.filter((a) => !exited.has(a.agent_id));
+        this.renderHeat(activeAgents, s);
+      }
     }
   }
   animate = () => {
@@ -1173,6 +1237,7 @@ export class StudioScene {
     this.annotations.dispose();
     this.renderer.domElement.removeEventListener("pointermove", this.onMove);
     this.renderer.domElement.removeEventListener("pointerleave", this.onLeave);
+    for (const layer of this.heatLayers) layer.texture.dispose();
     this.disposeObject(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();

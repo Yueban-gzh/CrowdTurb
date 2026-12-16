@@ -18,8 +18,8 @@ const setup = page.getByRole("dialog", { name: "本次计算设置", exact: true
 try {
   const before = await get("/api/workbench/runs"), savedBefore = await get("/api/workbench/scene/confirmed");
   if (writes) assert.equal(before.runs.length, 0, "use a fresh DB for real writes");
-  await page.goto(writes ? base : `${base}/?run=${runId}`); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: "建筑", exact: true }).click(); await page.getByRole("button", { name: "新建场馆", exact: true }).click();
+  await page.goto(writes ? base : `${base}/?run=${runId}`); if (writes) await page.getByRole("button", { name: "修改布局", exact: true }).click(); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "布局", exact: true }).click(); await page.getByRole("button", { name: "新建场馆", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "新建场馆", exact: true }); await modal.getByLabel("场馆名称").fill("旋转与修正功能检查"); await modal.getByRole("button", { name: "创建场馆草稿" }).click(); await modal.waitFor({ state: "detached" });
   await page.getByLabel("建筑工具", { exact: true }).selectOption("facility"); await field("放置方向（°）", 22.5);
   const placement = await point(8, 24); await page.mouse.click(placement.x, placement.y);
@@ -78,10 +78,10 @@ try {
   await page.getByRole("button", { name: "关闭问题清单", exact: true }).click();
   await page.locator(".tree-items button").filter({ hasText: "服务台 1" }).first().click(); await page.getByRole("button", { name: "编辑视图复位", exact: true }).click(); await page.screenshot({ path: "output/studio-rotation-settings.png", fullPage: true });
   if (!writes) {
-    await page.getByRole("button", { name: "比较", exact: true }).click(); await page.getByRole("button", { name: "检查与问题", exact: true }).click();
+    await page.getByRole("button", { name: "对比", exact: true }).click(); await page.getByRole("button", { name: "检查与问题", exact: true }).click();
     const run = await get(`/api/workbench/runs/${runId}`), candidate = run.run.comparison.candidates.find((c) => ["duplicate", "over_budget", "invalid", "pending"].includes(c.status)); assert.ok(candidate);
     assert.match(await issues.innerText(), new RegExp(candidate.candidate_id)); if (candidate.reasons.length) { const item = issues.locator(`[data-problem-id="candidate:${candidate.candidate_id}"]`); await item.locator("summary").click(); assert.ok((await item.innerText()).includes(candidate.reasons[0])); }
-    await page.getByRole("button", { name: "关闭问题清单", exact: true }).click(); await page.getByRole("button", { name: "建筑", exact: true }).click();
+    await page.getByRole("button", { name: "关闭问题清单", exact: true }).click(); await page.getByRole("button", { name: "布局", exact: true }).click();
   }
   for (const [width, height] of [[1024, 820], [390, 844]]) {
     await page.setViewportSize({ width, height }); assert.equal(await page.getByRole("button", { name: "撤销修改", exact: true }).isVisible(), true);

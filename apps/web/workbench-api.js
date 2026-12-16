@@ -30,16 +30,6 @@ export async function loadWorkbenchView(runId, view = "baseline", {includeField 
   return {manifest, ...loaded, timing: trajectoryTiming(trajectory)};
 }
 
-export function readWorkbenchPose(params) {
-  try {
-    const pose = JSON.parse(params.get("pose"));
-    const vector = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
-    return pose && vector(pose.position) && vector(pose.target) ? pose : {};
-  } catch {
-    return {};
-  }
-}
-
 export async function requestLiveWorkbench(id, action, payload) {
   const path = ["/api/workbench/live", id && encodeURIComponent(id), action].filter(Boolean).join("/");
   const response = await fetch(path, {

@@ -17,8 +17,8 @@ const scene = () => page.locator(".editor-three .scene-host").evaluate((el) => e
 const point = (x, y) => page.locator(".floor-plan").evaluate((svg, [x, y]) => { const p = svg.createSVGPoint(); p.x = x; p.y = 32 - y; const q = p.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y }; }, [x, y]);
 try {
   assert.equal((await get("/api/workbench/runs")).runs.length, 0);
-  await page.goto(base); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.goto(base); await page.getByRole("button", { name: "修改布局", exact: true }).click(); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await page.getByRole("button", { name: "新建场馆", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "新建场馆", exact: true });
   await modal.getByLabel("场馆名称").fill("初始人员分布与设施重叠检查");
@@ -74,7 +74,7 @@ try {
   await page.screenshot({ path: "output/studio-population-overview.png", fullPage: true });
   await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
   await wait(async () => /4 人/.test(await preview.innerText()), "updated population preview");
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   const finalScene = await scene();
   const expected = await (await page.request.post(base + "/api/workbench/scene/validate", { data: { scene: finalScene } })).json();
   for (const [width, height] of [[1024, 820], [390, 844]]) {

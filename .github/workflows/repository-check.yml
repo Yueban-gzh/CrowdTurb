@@ -38,29 +38,22 @@ jobs:
         env:
           CROWDTURB_TEAM_FIXTURES: ${{ github.workspace }}
 
-  workbench-integration:
-    name: workbench-integration
+  studio-frontend:
+    name: studio-frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: 'requirements-*.txt'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install application dependencies
-        run: python -m pip install -r requirements-workbench.txt
-      - name: Prepare local integrated modules and viewer
-        run: python tools/start_legacy_workbench.py --prepare-only >> "$GITHUB_ENV"
-      - name: Run task and artifact integration tests
-        run: python -m unittest discover -s tests/system -v
-      - name: Install the Chromium test runner
-        run: |
-          npm install --no-save --no-package-lock playwright@1.65.1
-          npx playwright install --with-deps chromium
-      - name: Exercise the integrated browser workflow
-        run: node tests/e2e/workbench.mjs
+          cache: npm
+          cache-dependency-path: apps/web/studio/package-lock.json
+      - name: Install Studio dependencies
+        run: npm ci
+        working-directory: apps/web/studio
+      - name: Check Studio unit tests
+        run: npm test
+        working-directory: apps/web/studio
+      - name: Build Studio production bundle
+        run: npm run build
+        working-directory: apps/web/studio

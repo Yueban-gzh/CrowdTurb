@@ -91,7 +91,7 @@ def main() -> int:
                                     cwd=STUDIO, env=env, creationflags=flags)
         children.append(frontend)
         print(f"ArchFlow Studio: http://127.0.0.1:{args.port}/", flush=True)
-        print("使用独立本地工作区；原工作台入口与源记录保留。Ctrl+C 停止本次启动的服务。", flush=True)
+        print("使用独立本地工作区；Ctrl+C 停止本次启动的服务。", flush=True)
         return frontend.wait()
     except KeyboardInterrupt:
         return 130

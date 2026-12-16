@@ -22,8 +22,8 @@ const draw = async (kind, a, b) => {
 };
 try {
   const before = await get("/api/workbench/runs"), confirmedBefore = await get("/api/workbench/scene/confirmed");
-  await page.goto(writes ? base : `${base}/?run=${runId}`); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
-  if (!writes) await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.goto(writes ? base : `${base}/?run=${runId}`); if (writes) await page.getByRole("button", { name: "修改布局", exact: true }).click(); await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
+  if (!writes) await page.getByRole("button", { name: "布局", exact: true }).click();
   await page.getByTestId("unified-editor").waitFor();
   assert.equal(await page.getByRole("dialog", { name: "编辑建筑布局", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "应用属性到平面", exact: true }).count(), 0);
@@ -78,7 +78,7 @@ try {
   assert.equal((await scene()).floors[0].crowd.zones[1].count, 3);
   await page.getByRole("button", { name: "全场人群", exact: true }).click();
   assert.equal(await page.getByLabel("一层初始人数", { exact: true }).inputValue(), "7");
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await choose("服务台 1");
   await page.getByRole("button", { name: "复制并放置", exact: true }).click();
   assert.equal((await scene()).floors[0].geometry.facilities.length, 1, "copy does not silently overlap source");
@@ -109,7 +109,7 @@ try {
     const draft = await scene(); await page.getByRole("button", { name: "分析", exact: true }).click();
     await page.locator(".analysis-panel").waitFor();
     assert.equal(await page.getByTestId("unified-editor").count(), 0); assert.match(await page.locator(".toast").innerText(), /上次计算/);
-    await page.getByRole("button", { name: "建筑", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
+    await page.getByRole("button", { name: "布局", exact: true }).click(); await page.getByTestId("unified-editor").waitFor();
     assert.deepEqual(await scene(), draft, "return to editing keeps the draft");
     await page.reload(); await page.getByRole("button", { name: "恢复布局草稿", exact: true }).click(); await page.getByTestId("unified-editor").waitFor(); assert.deepEqual(await scene(), draft);
     await choose("服务台 1");
@@ -122,7 +122,7 @@ try {
   for (const [width, height] of [[1024, 820], [390, 844]]) { await page.setViewportSize({ width, height }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.screenshot({ path: `output/unified-editor-${width}.png`, fullPage: true }); }
   await page.setViewportSize({ width: 1600, height: 1000 });
   if (writes) {
-    await page.getByRole("button", { name: "保存场景", exact: true }).click(); await page.getByText(/场景已保存到本地服务/).waitFor();
+    await page.getByRole("button", { name: "保存布局", exact: true }).click(); await page.getByText(/场景已保存到本地服务/).waitFor();
     await page.reload(); await page.getByTestId("unified-editor").waitFor();
     assert.equal((await scene()).floors[0].geometry.walls[0].b[0], 15);
     await page.getByRole("button", { name: "人群", exact: true }).click();

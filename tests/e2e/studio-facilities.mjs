@@ -19,8 +19,9 @@ try {
   const before = await get("/api/workbench/runs"), savedBefore = await get("/api/workbench/scene/confirmed");
   if (writes) assert.equal(before.runs.length, 0, "real branch requires a new isolated DB");
   await page.goto(writes ? base : `${base}/?run=preview-c4f8b2e83e624e72ac60ac86a86dd3a0`);
+  if (writes) await page.getByRole("button", { name: "修改布局", exact: true }).click();
   await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await page.getByRole("button", { name: "新建场馆", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "新建场馆", exact: true });
   await modal.getByLabel("场馆名称").fill("设施目录功能检查"); await modal.getByRole("button", { name: "创建场馆草稿" }).click(); await modal.waitFor({ state: "detached" });
@@ -73,7 +74,7 @@ try {
   await property("一层初始人数").fill("2"); await property("二层初始人数").fill("2"); await property("观察时长").fill("8"); await page.getByRole("button", { name: "预览后应用全场设置", exact: true }).click();
   await page.getByRole("button", { name: "运行仿真", exact: true }).click(); assert.equal(await setup.getByRole("button", { name: "检查并开始计算", exact: true }).isEnabled(), true);
   await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   for (const [width, height] of [[1024, 820], [390, 844]]) {
     await page.setViewportSize({ width, height }); await property("建筑工具").selectOption("facility");
     assert.equal(await page.getByLabel("设施目录", { exact: true }).getByRole("button").count(), 6);
@@ -86,7 +87,7 @@ try {
   assert.equal((await scene()).floors[0].geometry.facilities.at(-1).name, "中庭咨询台");
   assert.equal((await scene()).floors[1].geometry.facilities[0].kind, "info");
   if (writes) {
-    await page.getByRole("button", { name: "保存场景", exact: true }).click(); await page.getByText(/场景已保存到本地服务/).waitFor();
+    await page.getByRole("button", { name: "保存布局", exact: true }).click(); await page.getByText(/场景已保存到本地服务/).waitFor();
     await page.reload(); await page.getByTestId("unified-editor").waitFor();
     assert.equal((await scene()).floors[0].geometry.facilities.at(-1).name, "中庭咨询台");
     await page.getByRole("button", { name: "运行仿真", exact: true }).click(); await page.getByRole("button", { name: "检查并开始计算", exact: true }).click();

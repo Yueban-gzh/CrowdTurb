@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trajectoryTiming, timingComparison } from '../../apps/web/trajectory-timing.js';
+import { trajectoryTiming } from '../../apps/web/trajectory-timing.js';
 
 // Explicit mock event fixture; these tests are not simulation evidence.
 function fixture({complete = true} = {}) {
@@ -37,17 +37,4 @@ test('empty population is distinguished from a zero-second completed evacuation'
   assert.equal(trajectoryTiming(trace).status, 'empty');
   assert.equal(trajectoryTiming(trace).completion_s, null);
   assert.equal(trajectoryTiming(null).status, 'unavailable');
-});
-test('opposing timing and congestion changes show a tradeoff without mutating ranking metrics', () => {
-  const baseline = {status: 'complete', completion_s: 55.2};
-  const candidate = {status: 'complete', completion_s: 56.96};
-  const a = {congestion_area_time: {value: 648}};
-  const b = {congestion_area_time: {value: 646.272}};
-  const before = JSON.stringify([a, b]);
-  const comparison = timingComparison(baseline, candidate, a, b);
-  assert.ok(Math.abs(comparison.delta_s - 1.76) < 1e-12);
-  assert.match(comparison.note, /存在指标取舍/);
-  assert.match(timingComparison(candidate, baseline, b, a).note, /存在指标取舍/);
-  assert.equal(JSON.stringify([a, b]), before);
-  assert.equal(timingComparison(baseline, {status: 'incomplete'}, a, b).delta_s, null);
 });

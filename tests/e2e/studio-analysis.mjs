@@ -88,14 +88,14 @@ try {
   }
   await page.setViewportSize({ width: 1600, height: 1000 });
   if (await page.getByRole("button", { name: "打开属性面板", exact: true }).isVisible()) await page.getByRole("button", { name: "打开属性面板", exact: true }).click();
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await page.getByLabel("楼梯设计宽度", { exact: true }).fill("1.8");
   await page.getByLabel("楼梯设计宽度", { exact: true }).press("Enter");
   await page.getByRole("button", { name: "分析", exact: true }).click();
   assert.equal(await page.locator(".analysis-panel").count(), 1);
   assert.equal(await engine((e) => e.props.native.stair.width_m), 2);
   assert.match(await page.locator(".toast").innerText(), /上次计算/);
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   assert.equal(await engine((e) => e.props.native.stair.width_m), 1.8);
   assert.equal(await engine((e) => e.props.geometryOnly && !e.figures), true);
   await page.getByRole("button", { name: "撤销修改", exact: true }).click();

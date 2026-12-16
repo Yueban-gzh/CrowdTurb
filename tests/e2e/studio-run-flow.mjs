@@ -165,7 +165,7 @@ try {
     assert.deepEqual(comparison.run.comparison.candidates[0].changes, [{ stair_width_m: target }]);
     assert.deepEqual(await get(`/api/workbench/runs/${compareId}/views/baseline/trajectory`), await get(`/api/workbench/runs/${taskId}/views/baseline/trajectory`));
     await page.getByTestId("compared-change").waitFor();
-    assert.equal(await page.getByRole("button", { name: "比较", exact: true }).getAttribute("aria-current"), "page");
+    assert.equal(await page.getByRole("button", { name: "对比", exact: true }).getAttribute("aria-current"), "page");
     assert.equal(await page.getByTestId("scene-canvas").count(), 2);
     assert.deepEqual(await get(`/api/workbench/runs/${taskId}`), computed);
     await page.getByRole("button", { name: "查看原方案运行记录", exact: true }).click();

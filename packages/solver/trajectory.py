@@ -54,13 +54,26 @@ class Navigation:
         return np.array([self.ox + (x + 0.5) * self.dx, self.oy + (y + 0.5) * self.dy], dtype=np.float32)
 
     def permits(self, start, end):
-        divisions = max(1, ceil(max(abs(end[0] - start[0]) / self.dx, abs(end[1] - start[1]) / self.dy) * 2))
-        a = self.cell(start)
+        # Scalar bounds/cell checks keep the original sampled-cell and side-cell
+        # rule, but avoid the per-segment NumPy overhead that bottlenecked live.
+        ox, oy, dx, dy = self.ox, self.oy, self.dx, self.dy
+        nx, ny, walkable = self.nx, self.ny, self.walkable
+        sx, sy = float(start[0]), float(start[1])
+        ex, ey = float(end[0]), float(end[1])
+        divisions = max(1, ceil(max(abs(ex - sx) / dx, abs(ey - sy) / dy) * 2))
+        ax = floor((sx - ox) / dx)
+        ay = floor((sy - oy) / dy)
+        if not (0 <= ax < nx and 0 <= ay < ny and walkable[ay][ax]):
+            return False
+        step_x = (ex - sx) / divisions
+        step_y = (ey - sy) / divisions
         for part in range(1, divisions + 1):
-            b = self.cell(start + (end - start) * (part / divisions))
-            if not (self.free(a) and self.free(b) and self.free((a[0], b[1])) and self.free((b[0], a[1]))):
+            bx = floor((sx + step_x * part - ox) / dx)
+            by = floor((sy + step_y * part - oy) / dy)
+            if not (0 <= bx < nx and 0 <= by < ny and walkable[by][bx]
+                    and walkable[by][ax] and walkable[ay][bx]):
                 return False
-            a = b
+            ax, ay = bx, by
         return True
 
     def goal(self, position, lane_offset=0.0):

@@ -56,6 +56,8 @@ import NewBuilding from "./NewBuilding";
 import ImportBuilding from "./ImportBuilding";
 import IfcPreview from "./IfcPreview";
 import ProjectHome, { resultFragment } from "./ProjectHome";
+import LiveWorkspace from "./LiveWorkspace";
+import EmptyResults from "./EmptyResults";
 import { validPlan } from "./floorplan.mjs";
 import ProblemsPanel from "./ProblemsPanel";
 import useSceneCheck from "./useSceneCheck";
@@ -82,9 +84,10 @@ const modes = [
   ["analysis", "分析"],
   ["compare", "比较"],
 ] as const;
-const navigationPreview = import.meta.env.VITE_CROWDTURB_NAVIGATION === "1";
-const previewModes = [["building", "建筑"], ["scenario", "人群与运行"], ["playback", "结果"], ["compare", "方案对比"]] as const;
+const navigationPreview = import.meta.env.VITE_CROWDTURB_NAVIGATION !== "0";
+const previewModes = [["live", "实时"], ["building", "布局"], ["playback", "结果"], ["compare", "对比"]] as const;
 const resultModes = ["playback", "analysis", "compare"];
+const layoutModes = ["building", "scenario"];
 const format = (value: number | null) =>
   value == null ? "未完成" : value.toFixed(2);
 const number = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
@@ -247,7 +250,7 @@ export default function App() {
     [runs, setRuns] = useState<any[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState("playback"),
+  const [mode, setMode] = useState("live"),
     [dimension, setDimension] = useState("3d"),
     [floor, setFloor] = useState(-1),
     [selected, setSelected] = useState("stair");
@@ -272,7 +275,7 @@ export default function App() {
   const [hotspot, setHotspot] = useState<any>(null),
     [hotspotFocus, setHotspotFocus] = useState(0);
   const [leftOpen, setLeftOpen] = useState(!navigationPreview && innerWidth > 900),
-    [rightOpen, setRightOpen] = useState(innerWidth > 900),
+    [rightOpen, setRightOpen] = useState(!navigationPreview && innerWidth > 900),
     [projects, setProjects] = useState(false),
     [help, setHelp] = useState(false),
     [source, setSource] = useState(false);
@@ -447,7 +450,7 @@ export default function App() {
         "",
         `?run=${encodeURIComponent(id)}${viewKey !== "baseline" && b.views[viewKey] ? "&view=" + encodeURIComponent(viewKey) : ""}${taskId && taskId !== id ? "&task=" + encodeURIComponent(taskId) : ""}`,
       );
-      return true;
+      return b;
     } catch (e: any) {
       if (seq === requestSeq.current) setError(e.message);
       return false;
@@ -461,21 +464,46 @@ export default function App() {
       .then((d) => {
         if (stopped) return;
         setRuns(d.runs);
-        const id =
-          new URLSearchParams(location.search).get("run") ||
-          d.runs.find((r) => r.status === "succeeded")?.run_id;
-        const taskId = new URLSearchParams(location.search).get("task");
-        const layoutId = new URLSearchParams(location.search).get("layout");
+        const search = new URLSearchParams(location.search);
+        const runParam = search.get("run");
+        const id = runParam || d.runs.find((r) => r.status === "succeeded")?.run_id;
+        const taskId = search.get("task");
+        const layoutId = search.get("layout");
         const destination = navigationPreview && !layoutId ? resultFragment(location.hash) : "playback";
         if (id)
-          openRun(id, new URLSearchParams(location.search).get("view") || "baseline", false, destination).then(async () => {
-            if (taskId && !stopped) watchTask(taskId);
-            else if (layoutId && !stopped) {
+          openRun(id, search.get("view") || "baseline", false, destination).then(async (opened: any) => {
+            if (stopped || !opened) return;
+            if (taskId) watchTask(taskId);
+            else if (layoutId) {
               try {
                 if (!/^[1-9]\d*$/.test(layoutId)) throw new Error("布局版本编号无效。");
                 const d = await api(`/api/workbench/scene/confirmed/${layoutId}`);
                 if (!stopped) openVersion(d.building);
               } catch (e: any) { if (!stopped) setError("无法恢复布局版本：" + e.message); }
+            }
+            // Default home entry: keep the latest run available for 结果, but use
+            // the latest saved layout (not an older run snapshot) as current venue.
+            if (navigationPreview && !runParam && !taskId && !layoutId) {
+              let recovered = false;
+              try {
+                const key = `archflow.studio.draft.v1:${opened.run.run_id}`;
+                const record = JSON.parse(localStorage.getItem(key) || "null");
+                // Only keep recovery records that contain real edits; a pristine
+                // snapshot of an older saved version must not shadow a newer V #.
+                recovered = record?.scene?.version === "crowdturb-building-1"
+                  && !!record.base && !sameLayout(record.scene, record.base);
+              } catch { recovered = false; }
+              if (!recovered) try {
+                const saved = await api("/api/workbench/scene/confirmed");
+                const currentLayout = saved.building || (await api("/api/workbench/scene")).building;
+                if (stopped) return;
+                if (saved.building && sameLayout(currentLayout, opened.native)) setSaved(currentLayout);
+                else {
+                  setDraft(currentLayout); setDraftBase(currentLayout);
+                  setDraftFrom(saved.building ? `已保存 V${saved.building.meta.revision}` : "未保存的双层布局");
+                  setSaved(saved.building || null); restoreInputs(currentLayout); setSelected("stair");
+                }
+              } catch { /* Keep the opened run layout if saved layout cannot be read. */ }
             }
           });
         else {
@@ -899,6 +927,13 @@ export default function App() {
     setRunSetup({ scene: structuredClone(native), before: current?.native || draftBase || native,
       savedRevision: savedMatches ? saved.meta.revision : null });
   }
+  function beginEvaluation() {
+    if (!native || busy) return;
+    setHomeOpen(false);
+    setMode("scenario");
+    restoreInputs(native);
+    prepareRun();
+  }
   function prepareComparison(fromHotspot = false, retry?: any) {
     if (!bundle || dirty || busy) return;
     const scene = bundle.native;
@@ -1065,15 +1100,16 @@ export default function App() {
     }
   }
   function switchMode(next: string) {
-    if (["playback", "analysis", "compare"].includes(next) && dirty) {
-      if (!bundle) { notify("当前布局尚无计算结果，请先运行。"); return; }
+    if (["playback", "analysis", "compare"].includes(next) && dirty && bundle) {
       const recovery = { scene: native, base: draftBase, undo, saved_at: new Date().toISOString(), ...(navigationPreview ? { floor, selected } : {}) };
-      try { localStorage.setItem(`archflow.studio.draft.v1:${bundle.run.run_id}`, JSON.stringify(recovery)); }
+      if (!sameLayout(native, draftBase)) try {
+        localStorage.setItem(`archflow.studio.draft.v1:${bundle.run.run_id}`, JSON.stringify(recovery));
+      }
       catch { setDraftStorageError("草稿暂存在当前页，浏览器无法备份；请及时返回建筑保存。"); }
       setDraftRecovery(recovery); setDraft(null); setUndo([]); setRedo([]); setHeat(false);
-      notify("已保留编辑草稿，正在查看上次计算结果；返回建筑可继续编辑。");
+      if (!savedMatches) notify("已保留编辑草稿，正在查看上次计算结果；返回布局可继续编辑。");
     }
-    if ((next === "building" || navigationPreview && next === "scenario") && draftRecovery) {
+    if ((next === "building" || navigationPreview && ["scenario", "live"].includes(next)) && draftRecovery) {
       setDraft(draftRecovery.scene); setDraftBase(draftRecovery.base); setUndo(draftRecovery.undo || []); restoreInputs(draftRecovery.scene);
       if (navigationPreview) {
         setFloor(draftRecovery.floor === 1 ? 1 : 0);
@@ -1085,7 +1121,7 @@ export default function App() {
     else if (mode === "compare") setHeat(next === "analysis");
     if (navigationPreview && next === "scenario") openRight();
     setMode(next);
-    if (next === "building") setPlaying(false);
+    if (next === "building" || next === "live") setPlaying(false);
   }
   function switchKey(next: string) {
     if (busy) return;
@@ -1165,7 +1201,8 @@ export default function App() {
     const plan = resume?.floors.map((level: any) => level.meta.floorplan).find(validPlan);
     return <><ProjectHome current={resume?.meta.name} version={keepEditing ? "布局草稿" : savedMatches ? `已保存 V${saved.meta.revision}` : "双层场馆"}
       planUrl={plan?.data_url} runs={runs} loading={loading} busy={!!busy} error={error} keepEditing={keepEditing}
-      onResume={() => { if (draftRecovery) switchMode("building"); setHomeOpen(false); }}
+      onResume={() => { switchMode("live"); setHomeOpen(false); }}
+      onEdit={() => { switchMode("building"); setHomeOpen(false); }}
       onImport={() => openBuildingImport("new")} onIfc={openIfcImport} onEmpty={() => openLayoutEditor(true)}
       onExample={(id) => {
         if (keepEditing) { window.open(`?run=${encodeURIComponent(id)}#playback`, "_blank", "noopener"); return; }
@@ -1204,11 +1241,15 @@ export default function App() {
     if (navigationPreview) { setPlaying(false); setHomeOpen(true); }
     else setProjects(true);
   }
+  const modeActive = (id: string) => id === "building" ? layoutModes.includes(mode)
+    : id === "playback" ? ["playback", "analysis"].includes(mode) : mode === id;
+  const showEmptyResults = navigationPreview && !bundle && !loading && resultModes.includes(mode) && !!native;
 
   return (
     <div
       className={
         "app " + (navigationPreview ? "navigation-workspace " : "") +
+        (mode === "live" ? "live-mode " : "") +
         (!leftOpen ? "left-closed " : "") +
         (!rightOpen ? "right-closed" : "")
       }
@@ -1217,7 +1258,7 @@ export default function App() {
         <button
           className="wordmark"
           onClick={openProjectHome}
-          aria-label="打开项目"
+          aria-label="返回你的场馆"
         >
           <span className="logo-mark">
             <i />
@@ -1231,8 +1272,7 @@ export default function App() {
         <button className="project-name" onClick={openProjectHome}>
           {native?.meta.name || "双层场馆"} <ChevronDown size={13} />
         </button>
-        <span className="project-path">双层疏散研究</span>
-        <span className={"save-state " + (dirty ? "draft" : "")}>
+        <span className={"save-state " + (dirty && !savedMatches ? "draft" : "")}>
           <i />
           {dirty
             ? savedMatches
@@ -1243,27 +1283,11 @@ export default function App() {
               : "已归档结果"}
         </span>
         <div className="project-actions">
-          {!editing && <><IconButton
-            title="撤销修改"
-            disabled={!undo.length || !!busy}
-            onClick={undoDraft}
-          >
-            <RotateCcw size={16} />
-          </IconButton>
-          <IconButton
-            title="重做修改"
-            disabled={!redo.length || !!busy}
-            onClick={redoDraft}
-          >
-            <Redo2 size={16} />
-          </IconButton></>}
-          {!editing && native && <button className="problem-entry" onClick={() => setProblemsOpen(true)}>检查与问题</button>}
-          <span className="bar-divider" />
-          <button className="quiet" onClick={save} disabled={!native || !!busy}>
+          {(!navigationPreview || ["building", "scenario"].includes(mode)) && <button className="quiet" onClick={save} disabled={!native || !!busy}>
             <Save size={15} />
-            保存场景
-          </button>
-          {(!navigationPreview || mode === "scenario") && <button
+            保存布局
+          </button>}
+          {(!navigationPreview || ["building", "scenario"].includes(mode)) && <button
             className="run-button"
             aria-label="运行仿真"
             onClick={prepareRun}
@@ -1279,31 +1303,27 @@ export default function App() {
         </div>
       </header>
       <nav className="mode-bar" aria-label="工作模式">
-        <div className="mode-start">
-          <Workflow size={16} />
-          <span>工作台</span>
-        </div>
         {(navigationPreview ? previewModes : modes).map(([id, label]) => (
           <button
             key={id}
-            className={mode === id || navigationPreview && id === "playback" && mode === "analysis" ? "selected" : ""}
+            className={modeActive(id) ? "selected" : ""}
             onClick={() => switchMode(id)}
-            aria-current={mode === id || navigationPreview && id === "playback" && mode === "analysis" ? "page" : undefined}
+            aria-current={modeActive(id) ? "page" : undefined}
           >
             {label}
           </button>
         ))}
         <div className="mode-end">
-          <a href="http://127.0.0.1:8770/" target="_blank" rel="noopener">
-            原工作台
-            <ArrowUpRight size={12} />
-          </a>
-          <button onClick={() => setHelp(true)}>
+          <button onClick={() => setHelp(true)} title="使用帮助">
             <Info size={15} />
             使用帮助
           </button>
         </div>
       </nav>
+      {navigationPreview && layoutModes.includes(mode) && <nav className="result-navigation layout-navigation" aria-label="布局视图">
+        <button onClick={() => switchMode("building")} aria-current={mode === "building" ? "page" : undefined}>建筑</button>
+        <button onClick={() => switchMode("scenario")} aria-current={mode === "scenario" ? "page" : undefined}>人群与运行</button>
+      </nav>}
       {navigationPreview && ["playback", "analysis"].includes(mode) && <nav className="result-navigation" aria-label="结果视图">
         <button onClick={() => switchMode("playback")} aria-current={mode === "playback" ? "page" : undefined}>回放</button>
         <button onClick={() => switchMode("analysis")} aria-current={mode === "analysis" ? "page" : undefined}>分析</button>
@@ -1319,7 +1339,8 @@ export default function App() {
         </div>
       )}
       {(draftRecovery || draftStorageError) && <div className="draft-recovery" role="status">{draftStorageError || `发现本浏览器未保存的布局草稿：${draftRecovery.scene?.meta?.name || "双层场馆"}`} {draftRecovery && <><button onClick={() => { const recovery = draftRecovery; addDraft(recovery.scene); restoreInputs(recovery.scene); setUndo(recovery.undo || []); setDraftBase(recovery.base || native); setDraftRecovery(null); setMode("building"); }}>恢复布局草稿</button><button onClick={() => setDraftRecovery(null)}>使用当前布局</button></>}</div>}
-      <div className="main-layout">
+      {showEmptyResults && <EmptyResults mode={mode as "playback" | "analysis" | "compare"} onRun={beginEvaluation} onLive={() => switchMode("live")} onEdit={() => { switchMode("building"); setRightOpen(true); }} />}
+      <div className="main-layout" style={showEmptyResults ? { display: "none" } : undefined}>
         <aside className="object-panel" aria-label="对象管理器">
           <div className="panel-title">
             <b>项目结构</b>
@@ -1668,7 +1689,8 @@ export default function App() {
             aria-label="建筑工作区"
           >
             {["building", "scenario"].includes(mode) && native && <LayoutEditor navigationPreview={navigationPreview} intent={mode as "building" | "scenario"} scene={native} selected={selected} floor={floor === 1 ? 1 : 0} onSelect={selectedObject} onFloor={setFloor} onChange={(next) => { addDraft(next); restoreInputs(next); }} properties={mode === "building" || object?.kind === "crowd" ? editorProperties : null} disabled={!!busy} scope={`${bundle?.run.run_id || "new"}:${key}:${native.meta.name}`} onFieldIssues={(pending, fields) => { setLayoutInputIssues(pending); setFieldProblems(fields); }} check={sceneCheck} onCheck={checkNow} onProblems={() => setProblemsOpen(true)} onUndo={undoDraft} onRedo={redoDraft} canUndo={undo.length > 0} canRedo={redo.length > 0} focusRequest={editorFocus} lastPassedScene={lastPassedScene} onRepair={applyRepair} onImport={() => openBuildingImport()} onNew={() => openLayoutEditor(true)} onOpenProperties={openRight} onStair={() => { setMode("building"); setSelected("stair"); setEditorFocus((v) => v + 1); openRight(); }} onPeople={() => { setMode("scenario"); setSelected(`floor:${floor === 1 ? 1 : 0}`); setEditorFocus((v) => v + 1); openRight(); }} />}
-            {!["building", "scenario"].includes(mode) && <>
+            {mode === "live" && native && <LiveWorkspace scene={native} sceneName={native.meta.name || "当前场馆"} onOpenLayout={() => switchMode("building")} onOpenHistory={() => setProjects(true)} />}
+            {mode !== "live" && !["building", "scenario"].includes(mode) && <>
             {materialKey && (
               <div
                 className="material-legend"
@@ -1807,7 +1829,7 @@ export default function App() {
                   </div>
                   {heat && (
                     <div className="heat-legend">
-                      <span>当前帧密度 · 人/m²</span>
+                      <span>当前帧扩散密度 · 人/m²</span>
                       <i
                         style={{
                           background: `linear-gradient(90deg,${densityStops.join(",")})`,
@@ -1815,9 +1837,9 @@ export default function App() {
                       />
                       <div>
                         <b>0 · 不着色</b>
-                        <b>6+</b>
+                        <b>2+</b>
                       </div>
-                      <small>保存帧 {frameAt(mainView.trajectory, time).time_s.toFixed(2)} s · 格内计数</small>
+                      <small>保存帧 {frameAt(mainView.trajectory, time).time_s.toFixed(2)} s · 高斯扩散显示</small>
                     </div>
                   )}
                   {mode === "analysis" && activeHotspot && <div className="hotspot-focus-note"><b>已定位：{activeHotspot.label} · 网格 {activeHotspot.ix}, {activeHotspot.iy}</b><span>指示框标记所选网格，拖动时间轴查看过程。</span><button onClick={showHotspotDetails}>查看选中网格过程</button></div>}
@@ -2380,7 +2402,7 @@ export default function App() {
                     人员按保存帧显示，精确退出事件负责隐藏已离场人员。四肢动作仅为表现，不是行为模型或实测动作。
                   </p>
                   <p>
-                    Studio 是默认工作台。持续人流请从「原工作台」进入。研究结果不能用于建筑安全认证。
+                    Studio 是默认工作台：在「实时」中观察连续入场；固定人群评估先运行布局，再在「结果」与「对比」中查看。
                   </p>
                 </div>
               </>
@@ -2391,27 +2413,21 @@ export default function App() {
                 </p>
                 <ol className="help-list">
                   <li>
-                    <b>选中一个对象</b>
+                    <b>先看实时，再做评估</b>
                     <span>
-                      点击场馆中的楼梯、墙或出口，右侧查看对应属性；也可从左侧对象树定位。
+                      「实时」连续观察当前布局的逐帧人流；需要固定人群的回放、拥堵指标或方案对比时，先到「布局 → 人群与运行」运行一次评估。
                     </span>
                   </li>
                   <li>
-                    <b>调整观察方式</b>
+                    <b>选中一个对象</b>
                     <span>
-                      拖动旋转、右键平移、滚轮缩放。二维适合平面核对；展开楼层用于检查跨层关系。
+                      在「布局」中点击场馆里的楼梯、墙或出口，右侧查看对应属性；也可以从对象树定位。修改直接进入同一份草稿。
                     </span>
                   </li>
                   <li>
                     <b>回放与比较</b>
                     <span>
-                      空格播放/暂停，拖动时间轴或点击曲线定位；比较模式同步两方案视角与时刻。
-                    </span>
-                  </li>
-                  <li>
-                    <b>修改后重新验证</b>
-                    <span>
-                      建筑或人群修改会生成草稿并收起旧结果。校验、运行和保存均调用真实本地服务。
+                      在「结果」中回放真实保存帧并查看热点，在「对比」中同步两方案视角与时刻。
                     </span>
                   </li>
                 </ol>

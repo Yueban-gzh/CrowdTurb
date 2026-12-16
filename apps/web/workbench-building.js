@@ -1,22 +1,5 @@
-// Project the workbench raster and trajectories into B's display coordinates.
+// Project the workbench raster and trajectories into Studio's 3D display coordinates.
 import * as THREE from "three";
-
-export function drawBuildingLabels(ctx, scene, sourceGrid, x, y, cellSize) {
-  if (!scene.building) return;
-  const {floors, stair} = scene.building;
-  const sections = [["1F", floors[0]], ["楼梯", stair], ["2F", floors[1]]];
-  const gridHeight = scene.grid.ny * cellSize;
-  ctx.save();
-  ctx.fillStyle = "#c8dbea";
-  ctx.font = "12px sans-serif";
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  for (const [label, section] of sections) {
-    const fraction = (section.row + section.rows / 2) / sourceGrid.ny;
-    ctx.fillText(label, x - 7, y + (1 - fraction) * gridHeight);
-  }
-  ctx.restore();
-}
 
 export function buildingProjection(scene) {
   if (!scene.building) return null;

@@ -295,7 +295,7 @@ class ShellTests(unittest.TestCase):
             finally:
                 api.close()
 
-    def test_health_scene_and_static_shell_are_available(self):
+    def test_health_and_scene_are_available(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "shell.sqlite3", dummy_model(Path(directory)))
             try:
@@ -314,6 +314,9 @@ class ShellTests(unittest.TestCase):
                 self.assertEqual(status, 404)
                 status, _ = api.request("GET", "/api/review-runs")
                 self.assertEqual(status, 404)
+                for legacy_path in ("/", "/workbench", "/viewer/index.html", "/editor/index.html"):
+                    status, _ = api.request("GET", legacy_path)
+                    self.assertEqual(status, 404, legacy_path)
             finally:
                 api.close()
 
