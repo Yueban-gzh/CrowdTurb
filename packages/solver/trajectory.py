@@ -9,7 +9,7 @@ from time import monotonic
 import numpy as np
 
 from .stddn import HISTORY_STEPS
-from .population import agent_radius, validate_initial_agents, PLACEMENT_VERSION
+from .population import agent_radius, validate_initial_agents, PLACEMENT_VERSION, ZONED_PLACEMENT_VERSION
 from .resources import check_population_workspace, check_output_budget, runtime_budget_s, ResourceBudgetExceeded
 
 
@@ -21,14 +21,39 @@ DETOUR_ANGLES = np.deg2rad([0, 35, -35, 65, -65, 85, -85])
 DETOUR_ROTATIONS = tuple(zip(np.cos(DETOUR_ANGLES), np.sin(DETOUR_ANGLES)))
 
 
+def _crosses_opening(start, end, rects):
+    """Clip the complete step against open rectangles. An edge tangent is legal."""
+    x, y = map(float, start)
+    dx, dy = float(end[0]) - x, float(end[1]) - y
+    for left, bottom, right, top in rects:
+        enter, leave = 0.0, 1.0
+        for p, delta, lo, hi in ((x, dx, left, right), (y, dy, bottom, top)):
+            if delta == 0:
+                if not lo < p < hi:
+                    break
+                continue
+            a, b = (lo - p) / delta, (hi - p) / delta
+            enter = max(enter, min(a, b))
+            leave = min(leave, max(a, b))
+            if enter >= leave:
+                break
+        else:
+            return True
+    return False
+
+
 class Navigation:
-    def __init__(self, walkable, grid, exits, connections):
+    def __init__(self, walkable, grid, exits, connections, opening_rects=()):
         self.walkable = walkable
         self.ny, self.nx = len(walkable), len(walkable[0])
         self.dx, self.dy = grid["dx"], grid["dy"]
         self.ox, self.oy = grid["origin"]
         self.connections = connections
+        self.opening_rects = opening_rects
         self.exits = {(x, y): exit_id for exit_id, cells in sorted(exits.items(), reverse=True) for x, y in cells}
+        for cell, identifier in self.exits.items():
+            if not self.free(cell) or not self.clear_of_openings(self.center(cell)):
+                raise ValueError(f"出口或目的地 {identifier} 的目标格 {cell} 不可通行。")
         self.next_cell = dict.fromkeys(self.exits)
         pending = deque(self.exits)
         while pending:
@@ -37,9 +62,22 @@ class Navigation:
             if (x, y) in connections:
                 adjacent.append(connections[x, y])
             for cell in adjacent:
-                if cell not in self.next_cell and self.free(cell):
-                    self.next_cell[cell] = x, y
-                    pending.append(cell)
+                if cell in self.next_cell or not self.free(cell):
+                    continue
+                if opening_rects:
+                    # Connections jump between separate floor coordinate bands.
+                    # Test the landing, never the artificial gap between bands.
+                    point = self.center(cell)
+                    if connections.get((x, y)) == cell:
+                        if not self.clear_of_openings(point):
+                            continue
+                    elif _crosses_opening(self.center((x, y)), point, opening_rects):
+                        continue
+                self.next_cell[cell] = x, y
+                pending.append(cell)
+
+    def clear_of_openings(self, point):
+        return not self.opening_rects or not _crosses_opening(point, point, self.opening_rects)
 
     def free(self, cell):
         x, y = cell
@@ -54,6 +92,8 @@ class Navigation:
         return np.array([self.ox + (x + 0.5) * self.dx, self.oy + (y + 0.5) * self.dy], dtype=np.float32)
 
     def permits(self, start, end):
+        if self.opening_rects and _crosses_opening(start, end, self.opening_rects):
+            return False
         divisions = max(1, ceil(max(abs(end[0] - start[0]) / self.dx, abs(end[1] - start[1]) / self.dy) * 2))
         a = self.cell(start)
         for part in range(1, divisions + 1):
@@ -135,6 +175,8 @@ class CrowdMotion:
 
     def admit(self, identifier, position, velocity, route_id, speed):
         row = np.array([*position, *velocity, 0, 0], dtype=np.float32)
+        if not self.routes[route_id].clear_of_openings(row[:2]):
+            raise ValueError(f"行人 {identifier} 的位置落入楼板开洞。")
         # Stable per-agent lateral preference, derived from the id so replay,
         # comparison runs and live sessions use the same walking line.
         lane_offset = np.float32((_stable_unit(identifier) - 0.5) * 0.9 + 0.12)
@@ -254,7 +296,12 @@ class TrajectorySolver:
         check_population_workspace(len(request.initial_agents))
         deadline = monotonic() + runtime_budget_s()
         grid = request.grid
-        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections)
+        rects = getattr(request, "opening_rects", ())
+        if not rects and not request.connections:
+            # Direct single-floor requests do not go through building composition.
+            rects = tuple((o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"])
+                          for o in request.scene.get("geometry", {}).get("openings", ()))
+        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections, rects)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
         speed = float(request.scene["params"]["walk_speed"])
         radius = agent_radius(grid["dx"], grid["dy"])
@@ -282,13 +329,17 @@ class TrajectorySolver:
         initial_hash_rows = [{"agent_id": item["agent_id"],
                               "position_m": [float(v) if v else 0.0 for v in item["position_m"]],
                               "velocity_mps": [float(v) if v else 0.0 for v in item["velocity_mps"]]} for item in initial]
+        policy = getattr(request, "placement_version", None)
+        if policy is None:  # Direct single-floor solver callers have no building adapter.
+            zones = request.scene.get("crowd", {}).get("zones", ())
+            policy = ZONED_PLACEMENT_VERSION if len(zones) > 1 else PLACEMENT_VERSION
         return {
             "schema_version": "0.2.0", "result_id": request.result_id,
             "scene_id": request.scene_id, "scene_revision": request.revision, "input_hash": request.input_hash,
             "source": "stddn", "population_mode": "fixed_closed", "model_sha256": self.model.model_sha256,
             "initial_state_hash": _digest(initial_hash_rows),
             "behavior_hash": _digest({"initial": initial_hash_rows, "desired_speed": speed, "radius": radius,
-                                      "initial_placement_policy": PLACEMENT_VERSION,
+                                      "initial_placement_policy": policy,
                                       "lane_offset_policy": "id-hash-right-0.12-0.9",
                                       "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",

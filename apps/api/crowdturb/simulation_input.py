@@ -20,6 +20,8 @@ class SimulationInput:
     step_s: float
     variant: int = 0
     connections: dict = field(default_factory=dict)
+    placement_version: str | None = None
+    opening_rects: tuple = ()
 
 
 def initial_agents(raster, people, *, id_prefix="person"):

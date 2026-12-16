@@ -21,6 +21,31 @@ def straight_corridor():
 
 
 class NavigationTests(unittest.TestCase):
+    def test_blocked_or_out_of_grid_destination_never_seeds_a_route(self):
+        for target in ((1, 0), (-1, 0), (0, 1)):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "E1.*不可通行"):
+                Navigation([[True, False]], {"dx": .5, "dy": .5, "origin": [0, 0]},
+                           {"E1": [(0, 0), target]}, {})
+
+    def test_subcell_hole_rejects_crossing_but_allows_a_tangent_and_detour(self):
+        grid = {"dx": 1, "dy": 1, "origin": [0, 0]}
+        nav = Navigation([[True] * 3 for _ in range(2)], grid, {"E": [(2, 0)]}, {},
+                         [(1.02, 0, 1.04, .75)])
+        self.assertEqual(nav.next_cell[0, 0], (0, 1))
+        self.assertFalse(nav.permits(np.array([.99, .5]), np.array([1.06, .5])))
+        self.assertFalse(nav.permits(np.array([1.06, .5]), np.array([.99, .5])))
+        self.assertFalse(nav.permits(np.array([.99, .5]), np.array([1.03, .5])))
+        self.assertTrue(nav.permits(np.array([.99, .75]), np.array([1.06, .75])))
+        with self.assertRaisesRegex(ValueError, "开洞"):
+            CrowdMotion(ZeroModel(), {0: nav}, .15).admit("invalid", [1.03, .5], [0, 0], 0, 1.2)
+
+    def test_floor_transfer_does_not_interpolate_through_unrelated_space(self):
+        grid = {"dx": 1, "dy": 1, "origin": [0, 0]}
+        connections = {(0, 0): (0, 2), (0, 2): (0, 0)}
+        nav = Navigation([[True], [False], [True]], grid, {"E": [(0, 0)]}, connections, [(0, 1, 1, 2)])
+        self.assertEqual(nav.next_cell[0, 2], (0, 0))
+        np.testing.assert_allclose(nav.transition(np.array([.5, 2.5])), [.5, .5])
+
     def test_lane_offset_moves_goal_sideways_in_open_corridor(self):
         route = straight_corridor()
         position = np.array([1.2, 1.5], dtype=np.float32)

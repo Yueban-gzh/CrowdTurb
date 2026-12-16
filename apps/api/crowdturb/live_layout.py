@@ -134,5 +134,6 @@ def prepare_live_layout(raw, load_layout):
                   grid=grid, walkable=walkable, initial_density=density,
                   exits=[item for route in exit_routes for item in route])
     return {"scene": raw, "bundle": bundle, "speed": speed, "threshold": threshold,
+            "opening_rects": layout["opening_rects"],
             "agents": agents, "openings": openings, "destinations": destinations,
             "connections": connections, "stair_rows": list(stair_rows), "route_lanes": route_lanes}

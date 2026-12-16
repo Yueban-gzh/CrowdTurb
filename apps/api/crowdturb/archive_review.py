@@ -33,6 +33,11 @@ def _verify_view(key, entry, read):
     if native is not None:
         _, rasters, layout, _ = prepare_building(native, load_layout)
         mask_hash, input_hash = building_identity(layout, rasters)
+        # Read-only compatibility. A new solve must still match today's placement
+        # policy before it can reuse a saved baseline.
+        if trace["input_hash"] != input_hash and any(len(f["crowd"]["zones"]) > 1 for f in native["floors"]):
+            from packages.solver.population import PLACEMENT_VERSION
+            _, input_hash = building_identity(layout, rasters, version=PLACEMENT_VERSION)
         # A returns cell tuples in process. The stored worker result uses JSON arrays.
         exits = [{**e, "cells": [list(cell) for cell in e["cells"]]} for e in layout["exits"]]
         require(input_hash == trace["input_hash"] and mask_hash == view["scene"]["provenance"]["mask_hash"]

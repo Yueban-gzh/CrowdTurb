@@ -40,7 +40,7 @@ class LiveLayout:
                 for y in definition["stair_rows"]:
                     allowed[y] = [free and x in lanes for x, free in enumerate(allowed[y])]
             route = Navigation(allowed, grid, {identifier: [destination["cell"]]},
-                               {a: b for a, b in connections if a[0] in lanes})
+                               {a: b for a, b in connections if a[0] in lanes}, definition.get("opening_rects", ()))
             route.destination = destination
             route.is_exit = destination["kind"] == "exit"
             if not route.is_exit:
@@ -154,7 +154,8 @@ class LiveCrowd:
             offset = layout.sections[zone][0] * layout.dy - old.sections[zone][0] * old.dy
             point = (position[0], position[1] + offset)
             route = layout.routes[route_id]
-            if layout.zone(point) != zone or route.cell(point) not in route.next_cell:
+            if (layout.zone(point) != zone or route.cell(point) not in route.next_cell
+                    or not route.clear_of_openings(point)):
                 raise ValueError("新布局覆盖了行人或切断了行人的通行路径。")
             offsets.append(offset)
         self.motion.state[:, 1] += offsets
@@ -184,11 +185,17 @@ class LiveCrowd:
             for point in islice(cycle(cells), start, start + len(cells)):
                 distances = np.linalg.norm(self.motion.state[:, :2] - point, axis=1)
                 if np.all(distances >= layout.radius * 2):
-                    self.entered += 1
                     route_id = layout.pick_route(floor, self.random)
                     spawn = np.asarray(point, dtype=np.float32) + np.array(
                         [self.random.uniform(-0.18, 0.18), self.random.uniform(-0.18, 0.18)],
                         dtype=np.float32)
+                    route = layout.routes[route_id]
+                    if route.opening_rects:
+                        if route.cell(point) not in route.next_cell:
+                            continue
+                        if not route.permits(point, spawn):
+                            spawn = point
+                    self.entered += 1
                     self.motion.admit(f"live-{self.entered}", spawn, (0, 0), route_id,
                                       self._desired_speed())
                     self.credit[floor] -= 1

@@ -31,6 +31,23 @@ def default_building(floor):
     }
 
 
+def _without_landing(rect, landing):
+    """Subtract restored landing cells from an opening in local metres."""
+    left, bottom, right, top = rect
+    x1, y1, x2, y2 = landing
+    if right <= x1 or left >= x2 or top <= y1 or bottom >= y2:
+        yield rect
+        return
+    if bottom < y1:
+        yield left, bottom, right, y1
+    if top > y2:
+        yield left, y2, right, top
+    if left < x1:
+        yield left, max(bottom, y1), x1, min(top, y2)
+    if right > x2:
+        yield x2, max(bottom, y1), right, min(top, y2)
+
+
 def _layout(floors, stair, widths):
     import numpy as np
 
@@ -49,8 +66,12 @@ def _layout(floors, stair, widths):
     lower_cell = math.floor(lower_y / resolution)
     upper_cell = math.floor(upper_y / resolution)
     columns = [ix for ix in range(nx) if abs((ix + 0.5) * resolution - x) <= width / 2]
-    if not columns or not all(lower["walkable"][lower_cell, column] and upper["walkable"][upper_cell, column]
-                              for column in columns):
+    restored = [col for col in columns if upper["opening_mask"][upper_cell, col]
+                and not upper["wall_mask"][upper_cell, col] and not upper["obstacle_mask"][upper_cell, col]]
+    if any(lower["opening_mask"][lower_cell, col] for col in columns):
+        raise ValueError("一楼楼梯平台被开洞占用，请调整端点或宽度。")
+    if not columns or not all(lower["walkable"][lower_cell, col] and
+                              (upper["walkable"][upper_cell, col] or col in restored) for col in columns):
         raise ValueError("楼梯平台被墙或设施占用，请调整端点或宽度。")
 
     stair_rows = max(2, math.ceil(math.hypot(upper_y - lower_y, FLOOR_HEIGHT) / resolution))
@@ -65,9 +86,21 @@ def _layout(floors, stair, widths):
     density = np.zeros((total_rows, nx), dtype=float)
     walkable[:lower_rows] = lower["walkable"]
     walkable[upper_start:] = upper["walkable"]
+    walkable[upper_start + upper_cell, restored] = True
     walkable[stair_start:stair_start + stair_rows, columns] = True
     density[:lower_rows] = lower["rho0"]
     density[upper_start:] = upper["rho0"]
+
+    # Keep floor rasters and spawn areas intact. Only the composed route can
+    # use the restored deck. No continuous path may cross the rest of a hole.
+    upper_rects = upper["opening_rects"]
+    for col in restored:
+        landing = (col * resolution, upper_cell * resolution,
+                   (col + 1) * resolution, (upper_cell + 1) * resolution)
+        upper_rects = [part for rect in upper_rects for part in _without_landing(rect, landing)]
+    offset = upper_start * resolution
+    opening_rects = tuple(lower["opening_rects"]) + tuple(
+        (left, bottom + offset, right, top + offset) for left, bottom, right, top in upper_rects)
 
     connections = {}
     for column in columns:
@@ -79,6 +112,7 @@ def _layout(floors, stair, widths):
     return {
         "grid": {"nx": nx, "ny": total_rows, "dx": resolution, "dy": resolution, "origin": [0, 0]},
         "walkable": walkable.tolist(), "density": density.tolist(), "connections": connections,
+        "opening_rects": opening_rects,
         "exits": [{"exit_id": key, "cells": cells, "width_m": widths[key]}
                   for key, cells in sorted(lower["exit_cells"].items())],
         "building": {
@@ -91,6 +125,7 @@ def _layout(floors, stair, widths):
 
 
 def _validate_building_routes(floors, rasters, layout, *, crowd_policy="redistribute"):
+    import numpy as np
     from scene_io import _reachable, validate
 
     lower, upper = rasters
@@ -101,7 +136,9 @@ def _validate_building_routes(floors, rasters, layout, *, crowd_policy="redistri
     stair_cells = [(column, upper_row) for column in columns]
     # Run A's geometry and crowd checks with the real upper-floor destination.
     # Keep the original raster intact so stair targets are never exported as exits.
-    upper_validation = {**upper, "exit_cells": {"楼梯": stair_cells}, "exit_blocked_by_facility": {}}
+    upper_start = layout["building"]["floors"][1]["row"]
+    upper_validation = {**upper, "walkable": np.asarray(layout["walkable"][upper_start:], dtype=bool),
+                        "exit_cells": {"楼梯": stair_cells}, "exit_blocked_by_facility": {}}
     problems = []
     for label, floor, raster in (("一楼", floors[0], lower), ("二楼", floors[1], upper_validation)):
         validation_floor = floor
@@ -165,7 +202,7 @@ def check_building_agents(agents, scene, rasters, layout):
     from packages.solver.population import agent_radius, validate_initial_agents
     from packages.solver.trajectory import Navigation
     cells = {item["exit_id"]: item["cells"] for item in layout["exits"]}
-    nav = Navigation(layout["walkable"], layout["grid"], cells, layout["connections"])
+    nav = Navigation(layout["walkable"], layout["grid"], cells, layout["connections"], layout["opening_rects"])
     validate_initial_agents(agents, layout["walkable"], layout["grid"], support=layout["density"], reachable=nav.next_cell)
     radius = agent_radius(layout["grid"]["dx"], layout["grid"]["dy"])
     for index, raster in enumerate(rasters):
@@ -194,7 +231,7 @@ def building_initial_agents(scene, rasters, layout):
 
 
 def preview_initial_population(scene, load_layout):
-    from packages.solver.population import PLACEMENT_VERSION, agent_radius
+    from packages.solver.population import placement_version, agent_radius
     normalized, rasters, layout, problems = prepare_building(scene, load_layout)
     agents = building_initial_agents(normalized, rasters, layout)
     floors = []
@@ -204,24 +241,30 @@ def preview_initial_population(scene, load_layout):
         area = float(((raster["rho0"] > 0) & raster["walkable"]).sum()) * raster["res"] ** 2
         floors.append({"floor_index": index, "agents": local, "usable_area_m2": area})
     return {"scene": normalized, "problems": problems, "initial_population": {
-        "format": "crowdturb-initial-population-1", "placement_version": PLACEMENT_VERSION,
+        "format": "crowdturb-initial-population-1", "placement_version": placement_version(rasters),
         "model_spacing_m": agent_radius(layout["grid"]["dx"], layout["grid"]["dy"]) * 2,
         "count": len(agents), "floors": floors}}
 
 
-def building_identity(layout, floor_rasters):
+def building_identity(layout, floor_rasters, *, version=None):
     """Identity shared by new solves, baseline reuse and offline verification."""
-    from packages.solver.population import PLACEMENT_VERSION
+    from packages.solver.population import ZONED_PLACEMENT_VERSION, placement_version
     mask_hash = _hash(layout["walkable"])
     stair = layout["building"]["stair"]
-    digest = _hash({"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
-                    "initial_placement": PLACEMENT_VERSION,
-                    "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}})
-    return mask_hash, digest
+    policy = version or placement_version(floor_rasters)
+    inputs = {"floors": [r["input_hash"] for r in floor_rasters], "mask": mask_hash,
+              "initial_placement": policy,
+              "stair": {k: stair[k] for k in ("x_m", "lower_y_m", "upper_y_m", "row", "rows")}}
+    if policy == ZONED_PLACEMENT_VERSION:
+        # Aggregate density and the last zone label lose overlap and sub-cell boundaries.
+        inputs["zones"] = [list(zip(r["zone_counts"], r["zone_polygons"])) if r.get("zone_polygons") else []
+                           for r in floor_rasters]
+    return mask_hash, _hash(inputs)
 
 
 def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None,
                            baseline_only=False, saved_baseline=None, candidate=None):
+    from packages.solver.population import placement_version
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
 
@@ -255,7 +298,9 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         trajectory = simulate(SimulationInput(
             result_id=result_id, scene_id="workbench-building", revision=revision, input_hash=input_hash,
             scene=raw["floors"][0], grid=grid, walkable=layout["walkable"], exit_ids=tuple(cells), exit_cells=cells,
+            opening_rects=layout["opening_rects"],
             initial_agents=deepcopy(agents), seed=0, horizon_s=params["T"], step_s=params.get("dt", 0.08),
+            placement_version=placement_version(rasters),
             connections=layout["connections"],
         ))
         from packages.solver.resources import check_analysis_workspace, check_output_budget
