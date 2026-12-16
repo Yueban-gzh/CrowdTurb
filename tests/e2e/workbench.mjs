@@ -136,7 +136,13 @@ try {
     await enterDistrict("compare");
     await page.locator("#comparison-verdict .verdict-word").waitFor();
     await page.locator("#comparison-deltas .delta-table").waitFor();
-    assert.match(await page.locator("#comparison-verdict").innerText(), /未检出差异|持平|改善|变差/);
+    const { candidates, recommendation } = saved.run.comparison;
+    const selected = candidates.find(item => item.candidate_id === recommendation) || candidates.find(item => item.metrics);
+    const verdict = page.locator("#comparison-verdict .verdict-word");
+    const labels = { unchanged: "未检出差异", improved: "改善", worsened: "变差", tradeoff: "各有优劣" };
+    assert.ok(selected?.metrics && Object.hasOwn(labels, selected.status), "expected an evaluated comparison");
+    assert.equal(await verdict.getAttribute("data-state"), selected.status);
+    assert.equal(await verdict.innerText(), labels[selected.status]);
 
     await openCity();
     await enterDistrict("live");

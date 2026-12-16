@@ -10,6 +10,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-pr24-fixes.md",
         "docs/evidence/2026-11-27-DE-integration.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
         "docs/evidence/2026-12-02-restoration.md",
@@ -34,6 +35,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-pr24-fixes.md",
         "docs/evidence/2026-12-16-E-issue22-matrix.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-11-26-stddn-workbench.md",
@@ -49,6 +51,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-pr24-fixes.md",
         "docs/evidence/2026-12-16-E-studio.md",
         "docs/evidence/2026-12-15-E-building-910.md",
         "docs/evidence/2026-12-15-E-pr23-review.md",
@@ -203,6 +206,7 @@
       ],
       "status": "in_progress",
       "evidence": [
+        "docs/evidence/2026-12-16-E-pr24-fixes.md",
         "docs/evidence/2026-12-16-E-integration.md",
         "docs/evidence/2026-12-16-E-run-control.md",
         "docs/evidence/2026-12-16-E-issue22-matrix.md",
