@@ -356,6 +356,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     else:
         trajectory = saved_baseline["trajectory"]
         if (trajectory.get("simulation_settings", {}).get("collision_version") == "local-separation-2"
+                or trajectory.get("simulation_settings", {}).get("planner_version") == "grid-visible-turn-3"
                 or trajectory["input_hash"] != identity(baseline, rasters)[1]
                 or trajectory["scene_revision"] != scene["meta"]["revision"]
                 or trajectory["frames"][-1]["time_s"] != params["T"]):

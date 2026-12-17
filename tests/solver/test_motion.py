@@ -21,6 +21,16 @@ def straight_corridor():
 
 
 class NavigationTests(unittest.TestCase):
+    def test_float32_centre_stays_on_free_side_of_passage_boundary(self):
+        grid = {"dx": .6, "dy": .6, "origin": [0, 0]}
+        nav = Navigation([[True] * 12 for _ in range(4)], grid, {"E": [(8, 3)]}, {},
+                         [(5.5, 0, 5.7, 2.1)])
+        point = np.array([5.82835, 1.5964], dtype=np.float32)
+        self.assertGreaterEqual(float(nav.center((9, 2))[0]), 5.7)
+        self.assertIn(nav.cell(point), nav.next_cell)
+        self.assertTrue(nav.permits(point, nav.goal(point)))
+        self.assertFalse(nav.permits(point, np.array([5.69999, 1.6])))
+
     def test_bank_corner_lookahead_stays_visible_from_off_centre_position(self):
         grid = {"dx": .6, "dy": .6, "origin": [0, 0]}
         nav = Navigation([[True] * 15 for _ in range(30)], grid, {"E": [(0, 27)]}, {},

@@ -55,7 +55,7 @@ try {
     await page.waitForFunction(() => {
       const e = document.querySelector(".review-viewport .scene-host").__studioScene;
       return e.props.view.key === "V0001" && e.props.dimension === "2d" && e.props.floor === 0 &&
-        e.props.time === 75.12 && e.figures.count === 1 && e.heatMesh.visible;
+        e.props.time === 75.12 && e.figures.count === 1 && e.heatLayers[0].mesh.visible && e.heatLayers[0].field.some(v => v > 0);
     });
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await review.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "review exceeds mobile viewport");

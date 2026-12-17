@@ -264,7 +264,7 @@ document.addEventListener("click", event => {
     case "export": exportNote(); break;
     case "close-dialog": $("dialog").close(); break;
     case "observe": modal("持续人流观察是另一条路线", "<p>它观察不断进入、离开和跨层的人群，不用“全部离场时间”评价。</p><p>正式接入时提供暂停、继续、入场率和布局调整。本稿先检查它与固定人群比较的入口分工，不制造假的实时人流。</p>"); break;
-    case "3d": modal("3D 作为可选回放", '<p>编辑和分析默认留在 2D，3D 用于理解空间与展示。下面可以打开本机已有工作台的真实回放；它与此草图是独立页面。</p><p><a href="http://127.0.0.1:8770/viewer/index.html?run=preview-1fa5d9789bf049f392a38fa4549a74e4&view=baseline" target="_blank" rel="noopener">打开已有原方案回放</a></p><p class="small muted">需要原工作台仍在 8770 运行；本草图不会为回放启动新计算。</p>'); break;
+    case "3d": modal("3D 作为可选回放", '<p>编辑和分析默认留在 2D，3D 用于理解空间与展示。下面可以打开 Studio 中已有的一次真实回放；它与此草图是独立页面。</p><p><a href="http://127.0.0.1:8873/?run=preview-1fa5d9789bf049f392a38fa4549a74e4#playback" target="_blank" rel="noopener">在 Studio 打开原方案回放</a></p><p class="small muted">需要 Studio 在 8873 运行；本草图不会为回放启动新计算。</p>'); break;
     case "source": modal("数据来源与草图边界", `<p>场景、人员位置、退出事件来自此前真实 STDDN 归档；时间与人数已核对。研究检查复用相同轨迹，没有重新运行人群。</p><p>本稿只支持这组真实示例，其他人数、图纸导入和完整编辑仍需正式接入。图中的位置仅作显示精度缩减，原始轨迹未改。</p><p class="small muted">模型与建筑适用性仍需评审。原始记录校验摘要：</p><code class="small" style="overflow-wrap:anywhere">${D.meta.archive_sha256}</code>`); break;
   }
 });

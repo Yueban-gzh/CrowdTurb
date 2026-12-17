@@ -46,6 +46,7 @@ async function checkSlab(dimension) {
 
 try {
   await page.goto("/");
+  await button("修改布局").click();
   await page.getByTestId("scene-canvas").first().waitFor();
   assert.equal((await upload()).status(), 200);
   await page.locator(".toast").filter({ hasText: "导入校验通过" }).waitFor();
@@ -58,6 +59,7 @@ try {
   const trace = await (await page.request.get(path)).json();
   assert.equal(trace.frames[0].agents.length, 25);
   assert.equal(trace.exit_events.length, 25);
+  await button("3D").click();
   await checkSlab("3d");
   await button("2D").click();
   await page.getByLabel("查看楼层", { exact: true }).selectOption("1");

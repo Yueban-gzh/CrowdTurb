@@ -82,7 +82,7 @@ try {
   const baseline = await ready(["baseline"]);
   const single = await playWindow();
   const start = await page.evaluate(() => performance.now());
-  await button("比较").click();
+  await button("对比").click();
   const comparison = await ready(["baseline", "V0001"]);
   comparison.readyMs = Math.round(comparison.readyMs - start);
   const paired = await playWindow();

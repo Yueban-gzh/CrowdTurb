@@ -30,16 +30,3 @@ export function trajectoryTiming(trace) {
   const completion = Math.max(...exits.values());
   return {status: "complete", completion_s: completion, label: `${completion.toFixed(2)} s`};
 }
-
-export function timingComparison(baseline, candidate, baselineMetrics, candidateMetrics) {
-  if (baseline?.status !== "complete" || candidate?.status !== "complete") {
-    return {delta_s: null, note: "完成时间仅在双方全部离场时比较；未完成样本不以观测时长代替。"};
-  }
-  const delta = candidate.completion_s - baseline.completion_s;
-  const congestion = candidateMetrics?.congestion_area_time?.value - baselineMetrics?.congestion_area_time?.value;
-  const opposing = (delta > 0 && congestion < 0) || (delta < 0 && congestion > 0);
-  const note = opposing
-    ? `存在指标取舍：${congestion < 0 ? "拥堵面积时间下降，全部离场时间增加" : "全部离场时间下降，拥堵面积时间增加"}。当前排名未纳入完成时间。`
-    : "全部离场时间为补充展示，尚未纳入当前排名。";
-  return {delta_s: delta, note};
-}

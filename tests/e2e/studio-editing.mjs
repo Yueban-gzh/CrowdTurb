@@ -15,7 +15,7 @@ const wait = async (fn, label) => { for (let i = 0; i < 120; i++) { if (await fn
 try {
   const original = await get(`/api/workbench/runs/${runId}`), saved = await get("/api/workbench/scene/confirmed");
   await page.goto(`${base}/?run=${runId}`); await page.getByTestId("scene-canvas").waitFor({ timeout: 45000 });
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await choose("南侧主入口"); await field("开口宽度（m）", 10);
   await wait(async () => /需要修正/.test(await page.getByTestId("layout-check").innerText()), "existing comparison range still enforced by A");
   assert.match(await page.getByTestId("layout-check").innerText(), /range|范围|allowed_range/i);
@@ -45,7 +45,7 @@ try {
   const options = await page.getByLabel("本次比较参数", { exact: true }).innerText();
   assert.match(options, /中庭服务台.*横向位置/); assert.doesNotMatch(options, /中庭服务台.*纵向位置|北侧休息凳/);
   await page.getByRole("button", { name: "关闭计算设置", exact: true }).click();
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   assert.equal((await scene()).floors[0].geometry.facilities[0].center[0], 25, "draft survives visiting old result");
   assert.deepEqual(await get(`/api/workbench/runs/${runId}`), original); assert.deepEqual(await get("/api/workbench/scene/confirmed"), saved);
   assert.deepEqual(mutations, []); assert.deepEqual(errors, []);

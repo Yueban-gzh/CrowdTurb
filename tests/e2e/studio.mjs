@@ -41,7 +41,7 @@ try{
  assert.equal(await page.locator('.connector-row.active').count(),1);
  assert.equal(await page.getByTestId('current-time').innerText(),'20.00');
  await page.getByRole('button',{name:'显示密度图',exact:true}).click();
- await wait(()=>engine(e=>e.heatMesh.visible&&e.heatMesh.count>0),'real position heat aggregation');
+ await wait(()=>engine(e=>e.heatLayers.some(l=>l.mesh.visible && l.field.some(v=>v>0))),'real position heat aggregation');
  assert.equal(requests.some(r=>r.url.endsWith('/field')),false);
  await page.getByRole('button',{name:'3D',exact:true}).click();
  await page.getByLabel('查看楼层',{exact:true}).selectOption('-1');
@@ -127,7 +127,7 @@ try{
   await page.getByRole('button',{name:'人群',exact:true}).click();
   await page.getByLabel('一层初始人数',{exact:true}).fill('2');await page.getByLabel('二层初始人数',{exact:true}).fill('2');await page.getByLabel('观察时长',{exact:true}).fill('8');
   await page.getByRole('button',{name:'预览后应用全场设置'}).click();
-  await page.getByRole('button',{name:'保存场景',exact:true}).click();
+  await page.getByRole('button',{name:'保存布局',exact:true}).click();
   await wait(async()=>/场景已保存到本地服务/.test(await page.locator('.toast').innerText()),'real save');
   const saved=await (await page.request.get(`${base}/api/workbench/scene/confirmed`)).json();
   assert.equal(saved.building.floors.reduce((n,f)=>n+f.crowd.zones.reduce((n,z)=>n+z.count,0),0),4);

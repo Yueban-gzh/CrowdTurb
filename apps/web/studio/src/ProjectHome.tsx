@@ -26,9 +26,9 @@ export function archiveHref(id: string) {
   return `?run=${encodeURIComponent(id)}#analysis`;
 }
 
-export default function ProjectHome({ current, version, planUrl, runs, loading, busy, error, keepEditing, onResume, onImport, onIfc, onEmpty, onExample, onArchive, onHistory, onRename }: {
+export default function ProjectHome({ current, version, planUrl, runs, loading, busy, error, keepEditing, onResume, onEdit, onImport, onIfc, onEmpty, onExample, onArchive, onHistory, onRename }: {
   current?: string; version: string; planUrl?: string; runs: Archive[]; loading: boolean; busy: boolean; error: string; keepEditing: boolean;
-  onResume: () => void; onImport: () => void; onIfc: () => void; onEmpty: () => void; onExample: (id: string) => void;
+  onResume: () => void; onEdit: () => void; onImport: () => void; onIfc: () => void; onEmpty: () => void; onExample: (id: string) => void;
   onArchive: (id: string) => void; onHistory: () => void; onRename: (name: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false), [name, setName] = useState(current || "");
@@ -48,8 +48,8 @@ export default function ProjectHome({ current, version, planUrl, runs, loading, 
       <div className="navigation-home-title">
         <h1 id="projects-title">你的场馆</h1>
         <div className="navigation-import-actions">
-          <button className="navigation-primary" onClick={onImport} disabled={busy || loading}><FileImage size={17} />从图纸新建</button>
-          <button className="navigation-primary" onClick={onIfc} disabled={busy || loading}><Box size={17} />导入 IFC</button>
+          <button className="outlined" onClick={onImport} disabled={busy || loading}><FileImage size={17} />从图纸新建</button>
+          <button className="outlined" onClick={onIfc} disabled={busy || loading}><Box size={17} />导入 IFC</button>
         </div>
       </div>
       {error && <p className="parameter-error" role="alert">{error}</p>}
@@ -64,7 +64,10 @@ export default function ProjectHome({ current, version, planUrl, runs, loading, 
             </form> : <h2 id="resume-title">{loading ? "正在读取…" : current || "准备第一个场馆"}</h2>}
             {current ? <span className="navigation-resume-status">{version}</span> : <p>导入一张楼层图，或打开双层场馆示例。</p>}
             {current && !renaming && <button className="navigation-rename-trigger" disabled={busy || loading} onClick={() => { setName(current); setRenaming(true); }}>改场馆名</button>}
-            {current && <button className="navigation-primary" disabled={loading || busy} onClick={onResume}>继续工作 <ArrowRight size={15} /></button>}
+            {current && <div className="navigation-resume-actions">
+              <button className="navigation-primary" disabled={loading || busy} onClick={onResume}>进入实时观察 <ArrowRight size={15} /></button>
+              <button className="navigation-edit" disabled={loading || busy} onClick={onEdit}>修改布局</button>
+            </div>}
           </div>
           {planUrl && <figure className="navigation-plan"><img src={planUrl} alt="当前场馆平面底图" /><figcaption>当前底图</figcaption></figure>}
         </section>

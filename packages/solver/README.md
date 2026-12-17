@@ -2,6 +2,8 @@
 
 ## STDDN 双层与实时
 
+2026-12-17 · `grid-visible-turn-4` 在格心从双精度转为单精度、舍入跨入洞口或隔挡边界时，将该坐标移回可走侧相邻的单精度值。保留实际几何边界和线段碰撞检查。旧版运行可回放，重新比较前需重算基准。
+
 2026-12-16 · `grid-visible-turn-3` 与 `local-separation-3-banks` 在格心掩码之外检查通道实体隔挡。楼层组合后保留两层的米制矩形，楼梯平台只从洞口扣除。存在连续边界时，转角允许瞄准可直达的下一格，远目标穿过矩形时退回相邻格。受阻时追加四分之一和八分之一步长，沿用原有间距检查。约束对象是人员中心。双层输入摘要计入隔挡坐标。旧结果可回放，比较前重新运行基准。仅离线历史复算及归档重建使用旧版隔挡规则。见[专项复验](../../docs/evidence/2026-12-16-E-passage-turn.md)。
 
 `stddn.py` 管理独立 ONNX CPU 推理，`trajectory.py` 消费 A 的双层通行栅格、楼梯连接和出口，输出 D 契约要求的版本化轨迹与退出事件，`live.py` 管理实时人流状态。E 在双层异步评估或实时会话中调用；两条路径共用同一份 `StddnModel`。实时人员在本层展台、人群区和一楼出口之间随机选择目的地，到达后换点，避免所有人只追一个出口。
@@ -39,7 +41,7 @@ python -m unittest discover -s tests/solver -v
 
 ```powershell
 $env:CROWDTURB_RUN_TIMEOUT_S = '1800'
-python tools/start_legacy_workbench.py --onnx-model data/models/eth-hotel-joint.onnx
+python tools/start_workbench.py --onnx-model data/models/eth-hotel-joint.onnx
 ```
 
 调整工作空间预算前应确认机器资源。当前不自动减少人数、不缩短观察时段、不修改采样间隔/指标/比较规则。达到资源预算的任务没有完整结果，不伪装成正常疏散记录；输入仍保留，目前需要从头重算，不支持断点续算。完成整个观察期且有残留人员则属于有效结果，保留其人数和轨迹。默认导出完整场的API可因存储估算拒绝过大请求，已有轨迹、分析和前端热力仍可查看。

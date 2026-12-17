@@ -71,7 +71,7 @@ try {
   await checkViews(["baseline"], 40.16, 0);
   await page.waitForFunction(() => {
     const engine = document.querySelector(".scene-host")?.__studioScene;
-    return engine.heatMesh.visible && engine.heatCells.some(([x, y]) => x === 2 && y === 24);
+    return engine.heatLayers[0].mesh.visible && engine.savedCells.has(24 * engine.props.view.scene.grid.nx + 2);
   });
   // Use the rendered world-to-canvas projection, then send a real pointer click.
   const point = await page.locator(".scene-host").evaluate(host => {
@@ -89,7 +89,7 @@ try {
   await button("回到这段记录起点").click();
   await checkViews(["baseline"], 40, 0);
 
-  await button("回放").click();
+  await button("结果").click();
   await floors.selectOption("1");
   await seek(66);
   await choice.selectOption("V0001");
@@ -100,11 +100,11 @@ try {
   await button("重试读取").click();
   await checkViews(["V0001"], 66, 1);
   assert.equal(await choice.inputValue(), "V0001");
-  await button("比较").click();
+  await button("对比").click();
   await checkViews(["baseline", "V0001"], 66, 1);
   assert.match(await page.locator(".comparison-changes").innerText(), /P1[\s\S]*1\.2 → 2 m/);
   assert.equal(paths.filter(p => p.endsWith(candidate + "/trajectory")).length, 2, "failure + retry only");
-  await button("回放").click();
+  await button("结果").click();
   await choice.selectOption("baseline");
   await checkViews(["baseline"], 66, 1);
   assert.equal(paths.filter(p => p.endsWith("/views/baseline/trajectory")).length, 1);
@@ -116,7 +116,7 @@ try {
   assert.equal(await requestNote.count(), 0);
   assert.equal(new URL(page.url()).searchParams.has("view"), false);
   failOnce = true;
-  await button("比较").click();
+  await button("对比").click();
   await button("重试读取").waitFor();
   await checkViews(["baseline"], 20, -1);
   assert.equal(await page.locator(".delta-list").count(), 0);

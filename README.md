@@ -28,7 +28,9 @@ npm --prefix apps/web/studio ci
 
 日常双击 [Start-Studio.cmd](Start-Studio.cmd)，就绪后打开 [Studio](http://127.0.0.1:8873/)。优先用 `.venv-studio`，未创建时尝试 `.venv`。`--check` 只检查依赖、端口与模型加载。带参数启动时可加 `--open-browser`，用 Ctrl+C 停止。已有可用 Python 环境也可直接执行 `python tools/start_workbench.py`，通过 `--onnx-model` 指定其他模型。IFC 预览另装 `requirements-ifc.txt`。
 
-首次创建 Studio 数据库时，可加 `--seed-db data/workbench.sqlite3` 复制原工作台中的场景和运行记录。已有 Studio 数据库时，可同时指定新目标，例如 `--db data/studio-from-legacy.sqlite3`，以保留当前 Studio 记录。[Studio 启动说明](apps/web/studio/README.md)
+首次创建 Studio 数据库时，可加 `--seed-db data/studio-review.sqlite3` 复制已有评审记录；已有 Studio 数据库时，可同时指定新目标，例如 `--db data/studio-copy.sqlite3`，以保留当前 Studio 记录。[Studio 启动说明](apps/web/studio/README.md)
+
+实时观察、布局编辑、固定人群评估、回放与方案对比全部由 Studio 提供。
 
 从「项目与运行记录」打开一次成功的计算，在「数据与版本」点击「导出运行归档」，可下载当时的双层布局、网格、轨迹、离场事件、分析和复现信息。支持从原库离线批量导出，也支持直接验证 Building 910 专项 ZIP 和生成独立回放库。详见[运行归档说明](contracts/run-archive.md)。
 
@@ -62,7 +64,7 @@ $env:CROWDTURB_TEAM_FIXTURES = (Get-Location).Path
 .\.venv\Scripts\python.exe -m unittest discover -s tests/system -v
 ```
 
-macOS / Linux 使用 `.venv/bin/python`，并设置 `export CROWDTURB_TEAM_FIXTURES="$PWD"`。真实双层系统和浏览器用例还需 `requirements-stddn.txt` 与 `CROWDTURB_ONNX_MODEL`；未设置时明确跳过真实推理，只执行外壳检查。CI 执行 Windows / Ubuntu 回归及 Chromium 浏览器联调，不包含模型权重或真实模型适用性实验。
+macOS / Linux 使用 `.venv/bin/python`，并设置 `export CROWDTURB_TEAM_FIXTURES="$PWD"`。真实双层系统和浏览器用例还需 `requirements-stddn.txt` 与 `CROWDTURB_ONNX_MODEL`；未设置时明确跳过真实推理，只执行外壳检查。CI 执行 Windows / Ubuntu 检查与 Studio 前端构建、单测，不包含模型权重或真实模型适用性实验。
 
 如需检查轨迹时间与原工作台的回放、点选和方案对比，使用 Node.js 22 执行以下命令。Building 910 的浏览器实测步骤见 [PR #23 复验记录](docs/evidence/2026-12-15-E-pr23-review.md)。
 
@@ -73,7 +75,7 @@ node --test tests/system/test_trajectory_timing.mjs tests/system/test_pr23_viewe
 ## 目录
 
 ```text
-apps/web/             E 双层工作台、A 场景编辑器、B 3D / 俯视回放
+apps/web/             Studio 前端、A 场景配置与共享渲染辅助模块
 apps/api/             E：双层场景、运行编排、实时会话与产物 API
 packages/solver/      C：ONNX 推理、双层求解、实时状态
 packages/analysis/    D：轨迹聚合、指标 / 热点、候选采样与公平比较

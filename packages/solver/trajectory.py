@@ -53,6 +53,10 @@ class Navigation:
         self.ox, self.oy = grid["origin"]
         self.connections = connections
         self.opening_rects = opening_rects
+        # Raster centres are double precision. Round boundary coordinates
+        # toward the free side when storing them in the model's float32 state.
+        self._xs = self._axis_centres(self.nx, self.ox, self.dx, 0)
+        self._ys = self._axis_centres(self.ny, self.oy, self.dy, 1)
         self.exits = {(x, y): exit_id for exit_id, cells in sorted(exits.items(), reverse=True) for x, y in cells}
         for cell, identifier in self.exits.items():
             if not self.free(cell) or not self.clear_of_openings(self.center(cell)):
@@ -90,20 +94,45 @@ class Navigation:
         x, y = xy
         return floor((x - self.ox) / self.dx), floor((y - self.oy) / self.dy)
 
+    def _axis_centres(self, count, origin, step, axis):
+        centres = []
+        for i in range(count):
+            exact = origin + (i + 0.5) * step
+            value = np.float32(exact)
+            for rect in self.opening_rects:
+                if exact <= rect[axis] < float(value) or float(value) < rect[axis + 2] <= exact:
+                    value = np.nextafter(value, np.float32(-np.inf if exact < float(value) else np.inf))
+                    break
+            centres.append(value)
+        return centres
+
     def center(self, cell):
         x, y = cell
-        return np.array([self.ox + (x + 0.5) * self.dx, self.oy + (y + 0.5) * self.dy], dtype=np.float32)
+        return np.array([self._xs[x], self._ys[y]], dtype=np.float32)
 
     def permits(self, start, end):
         if self.opening_rects and _crosses_opening(start, end, self.opening_rects):
             return False
-        divisions = max(1, ceil(max(abs(end[0] - start[0]) / self.dx, abs(end[1] - start[1]) / self.dy) * 2))
-        a = self.cell(start)
+        # Scalar bounds/cell checks keep the original sampled-cell and side-cell
+        # rule, but avoid the per-segment NumPy overhead that bottlenecked live.
+        ox, oy, dx, dy = self.ox, self.oy, self.dx, self.dy
+        nx, ny, walkable = self.nx, self.ny, self.walkable
+        sx, sy = float(start[0]), float(start[1])
+        ex, ey = float(end[0]), float(end[1])
+        divisions = max(1, ceil(max(abs(ex - sx) / dx, abs(ey - sy) / dy) * 2))
+        ax = floor((sx - ox) / dx)
+        ay = floor((sy - oy) / dy)
+        if not (0 <= ax < nx and 0 <= ay < ny and walkable[ay][ax]):
+            return False
+        step_x = (ex - sx) / divisions
+        step_y = (ey - sy) / divisions
         for part in range(1, divisions + 1):
-            b = self.cell(start + (end - start) * (part / divisions))
-            if not (self.free(a) and self.free(b) and self.free((a[0], b[1])) and self.free((b[0], a[1]))):
+            bx = floor((sx + step_x * part - ox) / dx)
+            by = floor((sy + step_y * part - oy) / dy)
+            if not (0 <= bx < nx and 0 <= by < ny and walkable[by][bx]
+                    and walkable[by][ax] and walkable[ay][bx]):
                 return False
-            a = b
+            ax, ay = bx, by
         return True
 
     def goal(self, position, lane_offset=0.0):
@@ -368,7 +397,7 @@ class TrajectorySolver:
                                       "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
-                                    "planner_version": "grid-four-neighbor-2-lane" if legacy else "grid-visible-turn-3",
+                                    "planner_version": "grid-four-neighbor-2-lane" if legacy else "grid-visible-turn-4",
                                     "collision_version": "local-separation-2" if legacy else "local-separation-3-banks"},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,

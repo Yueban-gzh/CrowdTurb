@@ -100,11 +100,12 @@ async function checkFrame(time, expected, { heat = false, floor = -1, dimension 
     return engines.length === target.length && engines.every((e, i) =>
       e?.props.view.key === target[i].key && e.props.floor === floor && e.props.dimension === dimension &&
       e.props.time === time && e.figures.frames[0].timeS === target[i].sampleTime &&
-      e.figures.count === target[i].people && (!heat || e.heatMesh.visible && e.heatMesh.count === target[i].heatCells));
+      e.figures.count === target[i].people && (!heat || e.heatLayers[0].mesh.visible && e.savedCells.size === target[i].heatCells &&
+        e.heatLayers[0].field.some(v => v > 0) === (target[i].people > 0)));
   }, { target, floor, dimension, time, heat });
   assert.equal(await page.getByTestId("current-time").innerText(), time.toFixed(2));
   const results = await page.locator(".scene-host").evaluateAll(hosts => hosts.map(host => {
-    const { props, figures, camera, objectGroups, heatMesh } = host.__studioScene;
+    const { props, figures, camera, objectGroups, heatLayers, savedCells } = host.__studioScene;
     const trace = props.view.trajectory, sample = trace.frames.findLast(f => f.time_s <= props.time);
     const exited = new Set(trace.exit_events.filter(e => e.time_s <= props.time).map(e => e.agent_id));
     const active = new Map(sample.agents.filter(a => !exited.has(a.agent_id)).map(a => [a.agent_id, a.position_m]));
@@ -116,7 +117,7 @@ async function checkFrame(time, expected, { heat = false, floor = -1, dimension 
     });
     const passage = objectGroups.get("passage:0:P1").map(mesh => mesh.geometry.parameters.width);
     return { matched, passage, hash: trace.input_hash, orthographic: !!camera.isOrthographicCamera,
-      people: figures.torsoMesh.count, sampled: sample.agents.length, cells: heatMesh.visible ? heatMesh.count : null };
+      people: figures.torsoMesh.count, sampled: sample.agents.length, cells: heatLayers[0].mesh.visible ? savedCells.size : null };
   }));
   for (const [i, { key, people }] of target.entries()) {
     const result = results[i];
@@ -157,10 +158,10 @@ try {
   await checkFrame(75.12, { V0001: 1 });
   await checkFrame(75.2, { V0001: 0 });
   assert.match(await page.locator(".primary-metric").innerText(), /75\.20/);
-  await button("比较").click();
+  await button("对比").click();
   assert.match(await page.locator(".comparison-changes").innerText(), /P1[\s\S]*1\.2 → 2 m/);
   assert.match(await page.locator(".delta-list").innerText(), /108 → 300 人[\s\S]*192 → 0 人/);
-  // An exit can fall between samples: figures use the event, heat uses the labeled saved frame.
+  // An exit can fall between samples: figures use the event, diffusion follows events while grid counts use the saved frame.
   await checkFrame(65.68, { baseline: 192, V0001: 22 }, { heat: true });
   await checkFrame(66, { baseline: 192, V0001: 22 }, { heat: true });
   await checkFrame(100, { baseline: 192, V0001: 0 }, { heat: true });

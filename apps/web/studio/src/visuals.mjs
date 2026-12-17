@@ -27,19 +27,21 @@ export const materialLegend = [
   { label: "出口标记", color: materials.exit },
 ];
 
-// One sequential display ramp shared by the actual cell renderer and legend.
-// Zero-valued cells remain unpainted; 6+ is the fixed comparison display ceiling.
+// Sequential blue→cyan→green→yellow→orange→red ramp for the diffused heat overlay.
+// Zero cells stay unpainted; the overlay uses a smoothed 0–2+ people/m² display scale.
 export const densityStops = [
-  "#140b34",
-  "#5c126e",
-  "#a52c60",
-  "#df6045",
-  "#f7a83b",
-  "#fcffa4",
+  "#2f5fd0",
+  "#18a8d8",
+  "#22c78a",
+  "#b8d943",
+  "#ffd84a",
+  "#ff9838",
+  "#e93c3c",
 ];
+export const HEAT_DISPLAY_MAX = 2;
 export function densityHex(value) {
   const position =
-      Math.max(0, Math.min(1, value / 6)) * (densityStops.length - 1),
+      Math.max(0, Math.min(1, value / HEAT_DISPLAY_MAX)) * (densityStops.length - 1),
     index = Math.min(densityStops.length - 2, Math.floor(position)),
     fraction = position - index;
   const a = parseInt(densityStops[index].slice(1), 16),

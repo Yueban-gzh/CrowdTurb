@@ -1,15 +1,17 @@
-// Reused from B prototype/main.js, with the same building projection hook as team_assets.py.
+// Studio 3D view's articulated crowd renderer (instanced torso, head, limbs).
 import * as THREE from "three";
-export function createTrajectoryFigures(playback) {
+export function createTrajectoryFigures(playback, capacity = 0) {
   const frames = playback.frames;
-  const maxAgents = frames.reduce((m, f) => Math.max(m, f.agents.length), 0);
+  const maxAgents = frames.reduce((m, f) => Math.max(m, f.agents.length), capacity || 0);
 
   // 人形由躯干、头、双臂和双腿组成。四肢用实例矩阵做步态摆动，
   // 朝向跟随速度；不是把同一个胶囊整体平移，因此不会出现“滑行人偶”。
-  const torsoGeo = new THREE.CapsuleGeometry(0.16, 0.42, 4, 10);
-  const headGeo = new THREE.SphereGeometry(0.115, 10, 8);
-  const legGeo = new THREE.CapsuleGeometry(0.055, 0.46, 3, 8);
-  const armGeo = new THREE.CapsuleGeometry(0.045, 0.34, 3, 8);
+  // Width is kept within the solver's ~0.30 m person clearance so dense queues
+  // do not render limbs and torsos passing through neighbours.
+  const torsoGeo = new THREE.CapsuleGeometry(0.105, 0.44, 4, 10);
+  const headGeo = new THREE.SphereGeometry(0.1, 10, 8);
+  const legGeo = new THREE.CapsuleGeometry(0.045, 0.47, 3, 8);
+  const armGeo = new THREE.CapsuleGeometry(0.028, 0.32, 3, 8);
   const torsoMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.62,
@@ -136,7 +138,7 @@ export function updateTrajectoryFigures(holder, timeS, projection) {
         (agent.vy || 0) + ((hiAgents[j]?.vy || 0) - (agent.vy || 0)) * a;
       const speed = Math.hypot(vx, vy);
       const seed = figureIdSeed(agent);
-      const scale = 0.92 + (((seed >>> 8) % 100) / 100) * 0.15;
+      const scale = 0.93 + (((seed >>> 8) % 100) / 100) * 0.08;
       const phase = timeS * (2.5 + speed * 1.8) + (seed % 628) / 100;
       const swing = Math.sin(phase) * Math.min(0.58, 0.16 + speed * 0.26);
       const bob = Math.abs(Math.sin(phase)) * 0.016;
@@ -155,7 +157,7 @@ export function updateTrajectoryFigures(holder, timeS, projection) {
         holder.torsoMesh,
         n,
         0,
-        1.02,
+        1.05,
         0,
         -Math.min(0.12, speed * 0.06),
         0,
@@ -165,41 +167,41 @@ export function updateTrajectoryFigures(holder, timeS, projection) {
         holder,
         holder.leftLegMesh,
         n,
-        -0.085,
+        -0.06,
         0.68,
         0,
         swing,
-        0.57,
+        0.56,
       );
       setFigurePart(
         holder,
         holder.rightLegMesh,
         n,
-        0.085,
+        0.06,
         0.68,
         0,
         -swing,
-        0.57,
+        0.56,
       );
       setFigurePart(
         holder,
         holder.leftArmMesh,
         n,
-        -0.205,
+        -0.12,
         1.28,
         0,
         -swing * 0.9,
-        0.43,
+        0.38,
       );
       setFigurePart(
         holder,
         holder.rightArmMesh,
         n,
-        0.205,
+        0.12,
         1.28,
         0,
         swing * 0.9,
-        0.43,
+        0.38,
       );
 
       holder.torsoMesh.setColorAt(

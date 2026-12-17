@@ -1,4 +1,4 @@
-// Project the workbench raster and trajectories into B's display coordinates.
+// Project the workbench raster and trajectories into Studio's 3D display coordinates.
 import * as THREE from "three";
 
 export function drawBuildingLabels(ctx, scene, sourceGrid, x, y, cellSize) {

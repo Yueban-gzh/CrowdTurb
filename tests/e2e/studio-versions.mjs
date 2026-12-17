@@ -19,14 +19,14 @@ async function open(view = "") {
 }
 async function history() { await page.getByRole("button", { name: "打开项目", exact: true }).click(); await page.locator(".version-card").first().waitFor(); }
 async function edit(width) {
-  await page.getByRole("button", { name: "建筑", exact: true }).click();
+  await page.getByRole("button", { name: "布局", exact: true }).click();
   await page.getByLabel("楼梯设计宽度", { exact: true }).fill(String(width));
   await page.getByLabel("楼梯设计宽度", { exact: true }).press("Enter");
   await wait(async () => (await scene()).stair.width_m === width, "edit width");
 }
 async function compare() {
   await page.getByTestId("scene-canvas").first().waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: "比较", exact: true }).click();
+  await page.getByRole("button", { name: "对比", exact: true }).click();
   await page.locator('[data-candidate-result="S0002"] .candidate-card-details').click();
   await page.getByRole("button", { name: "选择修改方案 B", exact: true }).waitFor();
 }
@@ -61,7 +61,7 @@ try {
   await history();
   await page.getByRole("tab", { name: /计算记录/ }).click();
   await page.locator(".run-list > button").filter({ hasText: runId }).click();
-  assert.match(await page.locator(".toast").innerText(), /先保存场景或撤销/);
+  assert.match(await page.locator(".toast").innerText(), /先保存布局或撤销/);
   await page.getByRole("button", { name: "关闭窗口", exact: true }).click();
 
   await open(); await compare();
@@ -126,7 +126,7 @@ try {
     const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const otherPage = await other.newPage();
     await otherPage.goto(`${base}/?run=${runId}`); await otherPage.getByTestId("scene-canvas").waitFor();
-    await otherPage.getByRole("button", { name: "比较", exact: true }).click();
+    await otherPage.getByRole("button", { name: "对比", exact: true }).click();
     assert.equal(await otherPage.getByTestId("decision-receipt").count(), 0); // browser scope is explicit
     await otherPage.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("Test storage unavailable", "QuotaExceededError"); }; });
     await otherPage.getByRole("button", { name: "保留原方案 A", exact: true }).click();
@@ -138,7 +138,7 @@ try {
     await other.close();
 
     await open(); await edit(1.8);
-    await page.getByRole("button", { name: "保存场景", exact: true }).click();
+    await page.getByRole("button", { name: "保存布局", exact: true }).click();
     await wait(async () => /已保存 V/.test(await version.innerText()), "saved draft state");
     const savedDraft = (await get("/api/workbench/scene/confirmed")).building;
     await edit(1.6); assert.match(await version.innerText(), /未保存草稿/);
