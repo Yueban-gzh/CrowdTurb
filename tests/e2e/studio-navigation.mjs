@@ -71,6 +71,10 @@ try {
   await button("进入实时观察").waitFor();
   await page.getByRole("heading", { name: "你的场馆" }).waitFor();
   assert.ok(await button("修改布局").isVisible());
+  await page.getByRole("button", { name: /查看示例回放/ }).click();
+  await button("播放归档").waitFor();
+  await button("关闭归档回放").click();
+  assert.deepEqual((await get("/api/workbench/runs")).runs, beforeRuns);
   await render("projects-1440");
   await page.setViewportSize({ width: 390, height: 900 });
   assert.ok(await button("从图纸新建").isVisible());
@@ -95,9 +99,19 @@ try {
   await page.getByTestId("floorplan-overlay").waitFor();
   assert.equal(await currentFloor().inputValue(), "0");
   assert.equal(await button("二维").getAttribute("aria-pressed"), "true");
-  await page.getByText("实验工具", { exact: true }).click();
-  await button("试用墙线候选").click();
+  await button("自动识别墙线").click();
   await page.getByRole("dialog", { name: "核对识别墙线" }).getByRole("checkbox", { name: /^候选墙线 1\s/ }).waitFor();
+  const dialog = page.getByRole("dialog", { name: "核对识别墙线" });
+  const target = dialog.locator("line[data-wall]").first();
+  const center = await target.evaluate(line => {
+    const pt = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM());
+    return [pt.x, pt.y];
+  });
+  await page.mouse.click(...center);
+  const marked = dialog.locator('label[data-active="true"] input');
+  assert.ok(await marked.isChecked());
+  await page.mouse.click(...center);
+  assert.equal(await marked.isChecked(), false);
   await button("返回编辑").click();
   const tools = page.getByLabel("建筑工具", { exact: true });
   await button("沿底图画墙").click();

@@ -92,6 +92,7 @@ try{
   const sampleUrls = [];
   for (const type of exampleTypes) {
     await openImport(0);
+    await gallery.locator('img[alt*="McCabe College 一层"]').waitFor();
     await gallery.getByRole("button", { name: type, exact: true }).click();
     await gallery.getByRole("img").evaluate((image) => image.decode());
     sampleUrls.push(await gallery.getByRole("img").getAttribute("src"));
@@ -144,8 +145,7 @@ try{
   await button("放大编辑区").click();
   assert.equal(await page.locator(".object-panel").isVisible(), false);
   await button("恢复工作区").click();
-  await page.getByText("实验工具", { exact: true }).click();
-  await button("试用墙线候选").click();
+  await button("自动识别墙线").click();
   const review = page.getByRole("dialog", { name: "核对识别墙线", exact: true });
   await review.getByRole("checkbox").first().check();
   await review.getByRole("button", { name:"加入 1 段墙", exact: true }).click();

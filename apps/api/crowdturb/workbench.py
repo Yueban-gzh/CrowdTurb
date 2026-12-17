@@ -23,6 +23,7 @@ def _read_json(path: Path) -> dict:
 
 def initial_building(team_root: Path) -> dict:
     floor = _read_json(team_root / "apps/web/scene-config/scenes/mall_demo.json")
+    floor["params"]["T"] = 66
     floor["meta"]["name"] = "楼层模板"
     floor["meta"]["notes"] = "中庭商场双层工作台的楼层输入；合成演示场景，不作为实测疏散结论。"
     return default_building(floor)

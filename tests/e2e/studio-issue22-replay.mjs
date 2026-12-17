@@ -1,7 +1,7 @@
 // Read-only. Point Studio at the isolated Building 910 V6 / V11 comparison.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adaptTrajectory, trajectoryToField } from "../../apps/web/prototype/adapters.js";
+import { adaptTrajectory, trajectoryToField } from "../../apps/web/studio/src/adapters.js";
 import { countsAt, isComparable, timing } from "../../apps/web/studio/src/model.mjs";
 
 const base = process.env.CROWDTURB_STUDIO_URL || "http://127.0.0.1:8873";

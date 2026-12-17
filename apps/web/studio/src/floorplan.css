@@ -24,12 +24,14 @@
 .wall-review { width: min(1080px, calc(100% - 32px)); max-height: 92dvh; overflow: auto; border: 1px solid #cfdaeb; border-radius: 10px; padding: 18px; color: #243446; }
 .wall-review::backdrop { background: #16284066; }
 .wall-review header, .wall-review footer { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.wall-review footer { justify-content: flex-end; margin-top: 14px; }
+.wall-review footer label { margin-right: auto; font-size: 13px; }
+.wall-review footer { flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
 .wall-review h2 { margin: 0; font-size: 18px; }
 .wall-review p { color: #566981; margin: 8px 0; line-height: 1.5; }
 .wall-review-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 30%); gap: 14px; }
 .wall-review-body svg { width: 100%; height: min(57dvh, 540px); background: #f5f7fa; border: 1px solid #d7e2ef; border-radius: 5px; }
-.wall-review-body svg g { cursor: pointer; }
+.wall-review-body svg line { cursor: pointer; }
+.wall-review-options label[data-active="true"] { background: #e5efff; outline: 2px solid #3464c5; border-radius: 4px; color: #133e88; font-weight: 600; }
 .wall-review-options { max-height: 46dvh; overflow: auto; border-block: 1px solid #e4eaf3; }
 .wall-review-options label { display: flex; margin: 4px; align-items: center; gap: 7px; padding: 5px 0; cursor: pointer; }
 .wall-review-options small { margin-left: auto; color: #596b82; }

@@ -295,7 +295,7 @@ class ShellTests(unittest.TestCase):
             finally:
                 api.close()
 
-    def test_health_scene_and_static_shell_are_available(self):
+    def test_api_serves_scene_without_legacy_pages(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "shell.sqlite3", dummy_model(Path(directory)))
             try:
@@ -310,6 +310,9 @@ class ShellTests(unittest.TestCase):
                 self.assertEqual(configuration["building"]["version"], "crowdturb-building-1")
                 self.assertEqual(len(configuration["building"]["floors"]), 2)
 
+                for path in ("/", "/workbench", "/workbench.js", "/viewer/index.html", "/editor/index.html"):
+                    with self.subTest(path=path):
+                        self.assertEqual(api.request("GET", path)[0], 404)
                 status, _ = api.request("GET", "/api/projects")
                 self.assertEqual(status, 404)
                 status, _ = api.request("GET", "/api/review-runs")
@@ -392,6 +395,7 @@ class OnnxWorkbenchTests(unittest.TestCase):
             api = ApiServerHarness(Path(directory) / "parameters.sqlite3", MODEL_PATH)
             try:
                 scene = api.request("GET", "/api/workbench/scene")[1]["building"]
+                self.assertEqual([floor["params"]["T"] for floor in scene["floors"]], [66, 66])
                 scene["meta"]["revision"] = 7
                 baseline_passage_width = scene["floors"][0]["geometry"]["passages"][0]["width"]
                 options = {"parameter": {"type": "passage_width", "floor_index": 0, "target_id": "P1"}, "max_runs": 2}
@@ -410,7 +414,9 @@ class OnnxWorkbenchTests(unittest.TestCase):
                     trajectory = api.request("GET", manifest["artifacts"]["trajectory"])[1]
                     self.assertEqual(manifest["scene_revision"], 7)
                     self.assertEqual(trajectory["scene_revision"], 7)
-                    field = api.request("GET", manifest["artifacts"]["field"])[1]
+                    status, field = api.request("GET", manifest["artifacts"]["field"])
+                    self.assertEqual(status, 200)
+                    self.assertEqual(len(field["frames"]), len(trajectory["frames"]))
                     self.assertEqual(field["input_hash"], trajectory["input_hash"])
                     self.assertEqual(field["derived_from"], trajectory["result_id"])
                     self.assertEqual(trajectory["initial_state_hash"], baseline["initial_state_hash"])

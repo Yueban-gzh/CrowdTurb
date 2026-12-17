@@ -18,52 +18,17 @@ from .ifc_preview import MAX_IFC_BYTES
 from .live_workbench import LiveWorkbench
 from .service import ApiError, AppService
 from .store import DatabaseInUse
-from .team_assets import B_FILES, embedded_policy
-
-WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 # Each floor can carry A's compressed preview in base64.
 MAX_BUILDING_BODY_BYTES = 4 * 1024 * 1024
-STATIC_FILES = {
-    "/scene-preview.html": ("scene-preview.html", "text/html; charset=utf-8"),
-    "/scene-preview.js": ("scene-preview.js", "text/javascript; charset=utf-8"),
-    "/scene-preview.css": ("scene-preview.css", "text/css; charset=utf-8"),
-    "/prototype/lib/three.module.js": ("prototype/lib/three.module.js", "text/javascript; charset=utf-8"),
-    "/prototype/lib/OrbitControls.js": ("prototype/lib/OrbitControls.js", "text/javascript; charset=utf-8"),
-    "/scene-config/scenes/floorplan_review_demo.json": (
-        "scene-config/scenes/floorplan_review_demo.json", "application/json; charset=utf-8",
-    ),
-    "/": ("landing.html", "text/html; charset=utf-8"),
-    "/index.html": ("landing.html", "text/html; charset=utf-8"),
-    "/landing": ("landing.html", "text/html; charset=utf-8"),
-    "/landing.html": ("landing.html", "text/html; charset=utf-8"),
-    "/landing.css": ("landing.css", "text/css; charset=utf-8"),
-    "/landing.js": ("landing.js", "text/javascript; charset=utf-8"),
-    "/lib/three.module.js": ("prototype/lib/three.module.js", "text/javascript; charset=utf-8"),
-    "/workbench": ("workbench.html", "text/html; charset=utf-8"),
-    "/workbench.html": ("workbench.html", "text/html; charset=utf-8"),
-    "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
-    "/workbench-floorplans.js": ("workbench-floorplans.js", "text/javascript; charset=utf-8"),
-    "/workbench-files.js": ("workbench-files.js", "text/javascript; charset=utf-8"),
-    "/workbench-optimization.js": ("workbench-optimization.js", "text/javascript; charset=utf-8"),
-    "/workbench-entry.js": ("workbench-entry.js", "text/javascript; charset=utf-8"),
-    "/workbench-city.js": ("workbench-city.js", "text/javascript; charset=utf-8"),
-    "/workbench-sound.js": ("workbench-sound.js", "text/javascript; charset=utf-8"),
-    "/workbench-api.js": ("workbench-api.js", "text/javascript; charset=utf-8"),
-    "/trajectory-timing.js": ("trajectory-timing.js", "text/javascript; charset=utf-8"),
-    "/workbench-building.js": ("workbench-building.js", "text/javascript; charset=utf-8"),
-    "/workbench-live.js": ("workbench-live.js", "text/javascript; charset=utf-8"),
-    "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
-    "/editor-bridge.js": ("editor-bridge.js", "text/javascript; charset=utf-8"),
-}
 
 
 def _reject_nonfinite(value: str) -> None:
     raise ValueError(f"Non-finite JSON number: {value}")
 
 
-def make_handler(service: AppService, static_root: Path, viewer_root: Path | None = None):
+def make_handler(service: AppService):
     live = LiveWorkbench(service.team_fixtures, service.model_path)
     analyze_field = None
     if service.team_fixtures is not None:
@@ -88,12 +53,6 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             try:
                 url = urlsplit(self.path)
                 path = url.path
-                if method == "GET" and path.startswith(("/editor/", "/viewer/")):
-                    self._team_asset(path)
-                    return
-                if path in STATIC_FILES and method == "GET":
-                    self._static(path)
-                    return
                 if path == "/favicon.ico" and method == "GET":
                     self._send_bytes(HTTPStatus.NO_CONTENT, b"", "image/x-icon")
                     return
@@ -268,11 +227,11 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                         from packages.solver.resources import check_analysis_workspace, ResourceBudgetExceeded
                         grid = view["trajectory"]["grid"]
                         try:
-                            check_analysis_workspace(grid["nx"] * grid["ny"], len(view["trajectory"]["frames"]), include_field=True)
+                            check_analysis_workspace(grid["nx"] * grid["ny"], len(view["trajectory"]["frames"]), include_field=True, array_field=True)
                         except ResourceBudgetExceeded as error:
                             raise ApiError(413, "resource_budget_exceeded", str(error)) from error
                         threshold = view["analysis"]["threshold"]
-                        field, _ = analyze_field(view["trajectory"], threshold["value"], threshold["basis"])
+                        field, _ = analyze_field(view["trajectory"], threshold["value"], threshold["basis"], array_field=True)
                         return field, HTTPStatus.OK
                     if len(parts) == 7 and parts[6] in view:
                         return view[parts[6]], HTTPStatus.OK
@@ -306,46 +265,15 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                 raise ApiError(400, "invalid_request", "请求体必须是 JSON 对象。")
             return payload
 
-        def _static(self, path: str) -> None:
-            filename, content_type = STATIC_FILES[path]
-            file_path = static_root / filename
-            try:
-                content = file_path.read_bytes()
-            except OSError as exc:
-                raise ApiError(500, "static_asset_missing", f"缺少页面资源 {filename}。") from exc
-            policy = embedded_policy(content.decode("utf-8")) if path == "/scene-preview.html" else None
-            self._send_bytes(HTTPStatus.OK, content, content_type, policy=policy)
-
-        def _team_asset(self, path: str) -> None:
-            policy = None
-            try:
-                if path == "/editor/index.html" and service.team_fixtures:
-                    source = service.team_fixtures / "apps/web/scene-config/editor/editor.html"
-                    html = source.read_text(encoding="utf-8").replace(
-                        "</body>", '<script src="/editor-bridge.js"></script></body>', 1
-                    )
-                    content_type = "text/html; charset=utf-8"
-                    content = html.encode("utf-8")
-                    policy = embedded_policy(html)
-                elif path == "/editor/floorplan-core.js" and service.team_fixtures:
-                    source = service.team_fixtures / "apps/web/scene-config/editor/floorplan-core.js"
-                    content_type = "text/javascript; charset=utf-8"
-                    content = source.read_bytes()
-                elif viewer_root and path.startswith("/viewer/") and path[8:] in B_FILES:
-                    name = path[8:]
-                    source = viewer_root / "apps/web/prototype" / name
-                    content_type = B_FILES[name]
-                    content = source.read_bytes()
-                    if name == "index.html":
-                        policy = embedded_policy(content.decode("utf-8"))
-                else:
-                    raise ApiError(404, "team_asset_not_found", "未配置团队模块资源。")
-            except (OSError, ValueError) as error:
-                raise ApiError(503, "team_asset_unavailable", str(error)) from error
-            self._send_bytes(HTTPStatus.OK, content, content_type, policy=policy)
-
         def _json(self, status: int, payload: dict) -> None:
-            content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if "density_estimator" in payload and "frames" in payload:
+                from numpy import ndarray
+                # Encode each grid on demand, retaining neither full nested
+                # float lists nor a wide Unicode copy of the entire field.
+                content = json.dumps(payload, default=ndarray.tolist, ensure_ascii=True,
+                                     separators=(",", ":")).encode("ascii")
+            else:
+                content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             encoding = None
             if len(content) >= 64 * 1024:
                 for entry in self.headers.get("Accept-Encoding", "").split(","):
@@ -362,12 +290,12 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
                         break
             self._send_bytes(status, content, "application/json; charset=utf-8", encoding=encoding)
 
-        def _send_bytes(self, status: int, content: bytes, content_type: str, *, policy=None, encoding=None) -> None:
-            self._headers(status, len(content), content_type, policy=policy, encoding=encoding)
+        def _send_bytes(self, status: int, content: bytes, content_type: str, *, encoding=None) -> None:
+            self._headers(status, len(content), content_type, encoding=encoding)
             if content:
                 self.wfile.write(content)
 
-        def _headers(self, status, size, content_type, *, policy=None, encoding=None, attachment=None):
+        def _headers(self, status, size, content_type, *, encoding=None, attachment=None):
             self.send_response(int(status))
             self.send_header("Content-Type", content_type)
             if attachment:
@@ -378,11 +306,11 @@ def make_handler(service: AppService, static_root: Path, viewer_root: Path | Non
             self.send_header("Content-Length", str(size))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("X-Frame-Options", "SAMEORIGIN" if policy else "DENY")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header(
                 "Content-Security-Policy",
-                policy or "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                 "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
             )
             self.send_header("Connection", "close")
@@ -406,16 +334,14 @@ class ApiServer:
         host: str = "127.0.0.1",
         port: int = 8000,
         database_path: str | Path = "data/workbench.sqlite3",
-        static_root: Path = WEB_ROOT,
         team_fixtures: Path | None = None,
-        viewer_root: Path | None = None,
         model_path: Path | None = None,
     ) -> None:
         if model_path is None or not Path(model_path).is_file():
             raise ValueError("双层工作台需要本地 STDDN ONNX 权重。")
         self.service = AppService(database_path, team_fixtures=team_fixtures, model_path=model_path)
         try:
-            self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service, static_root, viewer_root))
+            self.httpd = ThreadingHTTPServer((host, port), make_handler(self.service))
         except BaseException:
             self.service.close()
             raise
@@ -447,7 +373,6 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", default="data/workbench.sqlite3")
     parser.add_argument("--team-fixtures", type=Path, help="Repository root containing A scenes and D analysis.")
-    parser.add_argument("--viewer-root", type=Path, help="B checkout root containing apps/web/prototype/.")
     parser.add_argument("--onnx-model", "--stddn-model", dest="stddn_model", type=Path, required=True,
                         help="Path to the workbench STDDN ONNX model.")
     args = parser.parse_args()
@@ -461,13 +386,11 @@ def main() -> int:
             port=args.port,
             database_path=args.db,
             team_fixtures=args.team_fixtures,
-            viewer_root=args.viewer_root,
             model_path=args.stddn_model,
         )
     except DatabaseInUse as exc:
         parser.exit(73, f"启动失败：{exc}\n")
-    print(f"CrowdTurb workbench: {server.url}")
-    print(f"Entry: open {server.url} and choose Enter Workbench; direct /workbench visits return here.")
+    print(f"CrowdTurb workbench API: {server.url}")
     print(f"SQLite: {Path(args.db).resolve()}")
     print("Workbench source: STDDN ONNX")
     try:

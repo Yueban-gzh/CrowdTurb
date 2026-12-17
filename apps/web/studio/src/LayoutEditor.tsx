@@ -33,6 +33,11 @@ export default function LayoutEditor({ scene, selected, floor, intent, onSelect,
   const plan = scene.floors[floor].meta.floorplan;
   const tracingPlan = tool === "wall" && validPlan(plan);
   const planSnap = tracingPlan ? wallTraceSnap : snap;
+  const recognize = intent === "building" && validPlan(plan) && (
+    <button className="recognize-walls" disabled={disabled || interacting} onClick={() => setReviewWalls(true)}>
+      自动识别墙线
+    </button>
+  );
   const showImportNext = navigationPreview && intent === "building" && validPlan(plan)
     && !scene.floors[floor].geometry.walls.length && !canvasFocus && tool === "select";
   const planStamp = plan?.imported_at || plan?.data_url;
@@ -131,9 +136,10 @@ export default function LayoutEditor({ scene, selected, floor, intent, onSelect,
     {legacy && !sameLayout(legacy.scene, scene) && <div className="editor-recovery"><span>发现上次未应用的编辑草稿。</span><button onClick={() => { onChange(legacy.scene); choose(legacy.selected || `floor:${legacy.floor || 0}`); onFloor(legacy.floor === 1 ? 1 : 0); setLegacy(null); localStorage.removeItem(editorBackupKey); }}>恢复旧编辑草稿</button><button onClick={() => { setLegacy(null); localStorage.removeItem(editorBackupKey); }}>保留当前布局</button></div>}
     {error && <div className="editor-feedback error" role="alert">{error}<button aria-label="关闭编辑提示" onClick={() => setError("")}>×</button></div>}
     {tool === "facility" && intent === "building" && <div className="facility-catalog" aria-label="设施目录"><div className="facility-catalog-heading"><label className="placement-angle">放置方向<input aria-label="放置方向（°）" type="number" step="any" value={placementAngle} onChange={(e) => setPlacementAngle(e.target.value)} onBlur={() => { try { setPlacementAngle(String(angleDegrees(placementAngle))); setError(""); } catch (e: any) { setError(e.message); } }} />°</label><strong>选择设施，点击平面放置</strong><span>尺寸为可修改的示例；目前不包含排队、服务或就座行为。</span></div><div className="facility-catalog-items">{facilityCatalog.map((p) => <button key={p.kind} aria-pressed={facilityKind === p.kind} disabled={disabled} onClick={() => setFacilityKind(p.kind)} aria-label={`添加${p.label}`}><FacilityGlyph kind={p.kind} /><span><b>{p.label}</b><small>{p.length} × {p.width} m</small></span></button>)}</div></div>}
-    {validPlan(plan) && <div className="floorplan-tools" aria-label="底图设置"><label><input type="checkbox" checked={showPlan} onChange={(e) => setShowPlan(e.target.checked)} />显示本层底图</label><label>透明度<input aria-label="底图透明度" type="range" min=".1" max="1" step=".05" value={planOpacity} onChange={(e) => setPlanOpacity(Number(e.target.value))} /></label>{validPlan(scene.floors[1-floor].meta.floorplan) && <label><input type="checkbox" checked={ghostPlan} onChange={(e) => setGhostPlan(e.target.checked)} />叠看另一层底图（二维）</label>}<small title={plan.file_name}>{plan.file_name}</small>{intent === "building" && <>{!navigationPreview && <button disabled={disabled} onClick={onImport}>调整底图</button>}<button disabled={disabled} onClick={() => onChange(removeFloorplan(scene, floor))}>移除底图</button></>}</div>}
+    {validPlan(plan) && <div className="floorplan-tools" aria-label="底图设置">{!showImportNext && recognize}<label><input type="checkbox" checked={showPlan} onChange={(e) => setShowPlan(e.target.checked)} />显示本层底图</label><label>透明度<input aria-label="底图透明度" type="range" min=".1" max="1" step=".05" value={planOpacity} onChange={(e) => setPlanOpacity(Number(e.target.value))} /></label>{validPlan(scene.floors[1-floor].meta.floorplan) && <label><input type="checkbox" checked={ghostPlan} onChange={(e) => setGhostPlan(e.target.checked)} />叠看另一层底图（二维）</label>}<small title={plan.file_name}>{plan.file_name}</small>{intent === "building" && <>{!navigationPreview && <button disabled={disabled} onClick={onImport}>调整底图</button>}<button disabled={disabled} onClick={() => onChange(removeFloorplan(scene, floor))}>移除底图</button></>}</div>}
     {showImportNext && <div className="import-next" aria-label="从图纸开始建模">
-      <p>沿实体墙描绘，走廊和门洞留空。</p>
+      <p>底图已导入。识别后请勾选实体墙，门洞和走廊留空。出口需在蓝色场地边界上设置。</p>
+      {recognize}
       <button disabled={disabled || interacting} onClick={() => startTracing("wall")}>沿底图画墙</button>
     </div>}
     <div className={`unified-canvases ${dimension}`}>
@@ -141,11 +147,6 @@ export default function LayoutEditor({ scene, selected, floor, intent, onSelect,
       {dimension !== "2d" && <div className="editor-three viewports"><div className="editor-three-caption">{tool === "pan" ? "拖动平移 · 滚轮缩放" : "拖动旋转 · 右键平移 · 滚轮缩放"}</div><SceneView view={null} native={scene} geometryOnly panMode={tool === "pan"} showFloorplan={showPlan} floorplanOpacity={planOpacity} initialPopulation={showPopulation ? population : null} time={0} floor={floor} selected={selected} onSelect={choose} dimension="3d" exploded={false} cutaway labels legend={false} heat={false} people={false} grid={false} reset={reset} focus={focus} hotspotFocus={0} editing pose={pose} onPose={setPose} transformMode={transform} transformSnap={snap} rotationSnap={rotationSnap} onInteraction={setInteracting} onTransform={disabled || !editable ? undefined : (id, change) => { try { commitDrag(transformLayout(nativeRef.current, id, change)); } catch (e: any) { setError(e.message); } }} label="建筑编辑" /></div>}
     </div><div className="editor-footnote">{copy ? "正在放置副本，点击二维平面确定位置。" : check.state === "invalid" ? "布局有待修正项，可继续编辑或撤销；保存和运行前须通过检查。" : "修改直接进入同一份草稿 · 可撤销 · 不会套用旧计算结果"}</div>
     {intent === "building" && <ImportGuide scene={scene} floor={floor} check={check} disabled={disabled || interacting} onPlan={onImport} onDraw={startTracing} onStair={onStair} onPeople={onPeople} onCheck={onCheck} onProblems={onProblems} />}
-    {intent === "building" && validPlan(plan) && <details className="editor-reference-details">
-      <summary>实验工具</summary>
-      <p>线段候选可能包含通道标记、图框、比例尺或同一面墙的两侧。加入前请逐段核对。</p>
-      <button className="outlined" disabled={disabled || interacting} onClick={() => setReviewWalls(true)}>试用墙线候选</button>
-    </details>}
     <details className="editor-reference-details"><summary>人员起点与检查说明</summary>
     <div className="initial-crowd-note">淡蓝区域是开始时的人员分布范围；新设计允许设施占用其中一部分，人数保持不变。比较候选固定基准起点，不会自动搬动人员。</div>
     <section className="population-preview" aria-label="初始起点预览"><label><input type="checkbox" aria-label="显示初始起点" checked={showPopulation} onChange={(e) => setShowPopulation(e.target.checked)} />显示真实初始起点{population && <b> · {population.count} 人 · 本层 {population.floors[floor].agents.length} 人</b>}</label>{population ? <><p>蓝色圆点为当前草稿检查通过的起点，正式新计算使用相同生成方法；不是运动轨迹。模型最小间距 {population.model_spacing_m.toFixed(3)} m，不代表人体标准或安全容量。</p><p>本层分布涉及的可走栅格面积 {population.floors[floor].usable_area_m2.toFixed(2)} m²；{(check.problems || []).length} 条提示。<button onClick={onProblems}>查看说明</button></p></> : <p>{check.state === "invalid" ? "起点未通过检查，请查看问题并修正。" : "当前草稿尚无有效起点预览，检查完成前不显示旧位置。"}</p>}</section>

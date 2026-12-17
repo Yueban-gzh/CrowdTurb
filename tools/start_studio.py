@@ -149,7 +149,7 @@ def main() -> int:
         if args.open_browser:
             import webbrowser
             webbrowser.open(address)
-        print("使用独立本地工作区；原工作台入口与源记录保留。Ctrl+C 停止本次启动的服务。", flush=True)
+        print("使用独立本地工作区。Ctrl+C 停止本次启动的服务。", flush=True)
         return frontend.wait()
     except KeyboardInterrupt:
         return 130

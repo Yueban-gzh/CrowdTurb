@@ -29,7 +29,7 @@ Windows 11、Python 3.12.14、Node.js 26.9.0、Chrome 142，使用本地 ONNX、
 | Python | 契约 10、求解器 18、场景 48、分析 47、系统 94，合计 217 项通过。系统完整执行 90 项后扩充报告检查，再执行该文件全部 12 项，其中 8 项重复，合计按用例去重 |
 | 前端 | Studio 83 项、Node 回放和时间轴 15 项通过。TypeScript 检查与 Vite 生产构建通过。把 Three.js 拆为独立静态资源，构建的主脚本 545.65 kB、Three.js 557.36 kB，均低于原 850 kB 单文件提示值。两者均需加载，未据此推断首屏提速 |
 | 历史复算 | [原轨迹复算](../../tests/system/test_issue22_replay.py) 300 人、100 秒，两条各 251 帧，最后一轮分别耗时 185.82 秒和 51.93 秒，逐值匹配。另有 13 案复跑与[修复前后对照基线](2026-12-16-E-issue22-matrix.json) |
-| 原工作台 | [完整用户流程](../../tests/e2e/workbench.mjs)实跑 ONNX、比较、实时及归档。[PR #23 回放](../../tests/e2e/legacy-pr23-viewer.mjs)复核了 P1 双向比较、坐标、出口、楼梯和热点 |
+| 原工作台 | [完整用户流程](https://github.com/Yueban-gzh/CrowdTurb/blob/ca1ed3e78ea2504b1283fbdc53720297d6d68e25/tests/e2e/workbench.mjs)实跑 ONNX、比较、实时及归档。[PR #23 回放](https://github.com/Yueban-gzh/CrowdTurb/blob/ca1ed3e78ea2504b1283fbdc53720297d6d68e25/tests/e2e/legacy-pr23-viewer.mjs)复核了 P1 双向比较、坐标、出口、楼梯和热点 |
 | 默认 Studio | [逐帧复核](../../tests/e2e/studio-issue22-replay.mjs)、[按需加载与故障恢复](../../tests/e2e/studio-view-loading.mjs)、[性能观测](../../tests/e2e/studio-performance.mjs)通过。隔离库重启前后记录相同，两次逐帧复核均通过。生产构建另用 Vite preview 实测两方案回放通过。[测试方法与局限](2026-12-16-E-studio.md) |
 | 归档 | [标准下载](../../tests/e2e/studio-run-archive.mjs)和[两类 ZIP 只读回放](../../tests/e2e/studio-archive-review.mjs)通过。核对 390 像素宽屏幕、损坏包、旧编号、事件时刻和原记录不变。后端另测无效数值及资源预算不足 |
 | 任务 | [真实取消、重试和历史过滤](../../tests/e2e/studio-task-control.mjs)、[真实小场计算、刷新与单候选对比](../../tests/e2e/studio-run-flow.mjs)通过。用模拟 HTTP 响应检查断连、失败、候选版本缺失及恢复。模拟响应仅用于界面检查 |

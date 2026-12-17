@@ -92,9 +92,10 @@ def validate_trajectory(data):
     return events
 
 
-def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidth_m=None, include_field=True):
+def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidth_m=None, include_field=True, array_field=False):
     """Return (derived field, analysis); omit field lists when include_field=False.
 
+    array_field keeps dense field grids in NumPy until HTTP serialization.
     Aggregation, sampling, metrics and hotspots are identical in both paths.
     """
     require(isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
@@ -112,7 +113,9 @@ def analyze(data, threshold, threshold_basis, *, density_method="cell", bandwidt
         density, velocity = aggregate(frame["agents"], grid, data["walkable"], estimation)
         require(np.isfinite(density).all() and np.isfinite(velocity).all(), "Aggregation overflow")
         if include_field:
-            frames.append({"time_s": frame["time_s"], "density": density.tolist(), "velocity": velocity.tolist()})
+            frames.append({"time_s": frame["time_s"],
+                           "density": density if array_field else density.tolist(),
+                           "velocity": velocity if array_field else velocity.tolist()})
         times.append(frame["time_s"])
         remaining.append(len(frame["agents"]))
         congested.append(float(np.count_nonzero(density > threshold) * area))

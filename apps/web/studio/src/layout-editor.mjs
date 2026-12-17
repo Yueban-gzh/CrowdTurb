@@ -131,6 +131,7 @@ export function blankBuilding(input) {
   scene.meta = { name: "新建双层场馆", revision: 1 };
   delete scene.floorplan_sources; delete scene.floorplan_hashes; delete scene.applied_from;
   scene.floors.forEach((f, fi) => {
+    f.params.T = 66;
     f.meta = { name: `${fi + 1} 层`, revision: 1 };
     clearComponents(f.geometry);
     f.variable_parameters = [];

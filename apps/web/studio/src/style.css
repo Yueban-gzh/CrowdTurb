@@ -2992,3 +2992,23 @@ small {
 
 .project-actions .history-shortcut { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; }
 .project-actions .history-shortcut:hover { background: #e6edf5; }
+
+.evacuation-status, .admission-status {
+  background: #f1f6fd;
+  color: #244464;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 8px 14px;
+}
+.evacuation-status {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.evacuation-status > div { display: flex; flex: 1 1 300px; gap: 2px 14px; flex-wrap: wrap; }
+.evacuation-status small, .admission-status small { display: block; color: #495d72; font-size: 11px; }
+.motion-warning { color: #984509; overflow-wrap: anywhere; }
+.admission-status { display: grid; gap: 5px; border-radius: 8px; margin-bottom: 12px; }

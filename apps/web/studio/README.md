@@ -8,15 +8,15 @@ Windows 可按[仓库说明](../../../README.md)准备本地环境。用 `.\Star
 
 首次安装前端依赖：在本目录执行 `npm ci`。
 
-从仓库根目录启动，推荐复制已有记录到独立评审库：
+从仓库根目录启动，首次需要复制已有旧库时可执行以下命令。没有旧库时省略 `--seed-db` 及其参数：
 
 ```powershell
-python tools/start_workbench.py --seed-db data/D-review.sqlite3
+python tools/start_workbench.py --seed-db data/workbench.sqlite3
 ```
 
 默认网页为 <http://127.0.0.1:8873/>，独立 API 为 8775，数据库为 `data/studio-review.sqlite3`。提供 `--seed-db` 时，首次使用 SQLite 在线备份复制源记录；目标库已存在时不会覆盖它。也可不提供源数据库，直接执行 `python tools/start_studio.py --db data/my-studio.sqlite3`：新库可以直接进入默认双层布局的实时观察，也可以修改、保存和运行固定人群评估。
 
-启动脚本只启动独立 API 与 Studio 前端；`vite.config.js` 代理 `/api`。Studio 的「实时」工作区直接使用 Studio 自己的 3D 场景渲染（与布局、结果共用 `SceneView` 建模视图和工具栏），实时会话走 `/api/workbench/live` STDDN 接口，保留暂停/继续、两层入场率、重置人流、在场趋势与可选密度热力。旧工作台和查看器保留兼容入口，Studio 实时页面独立运行。
+启动脚本只启动独立 API 与 Studio 前端；`vite.config.js` 代理 `/api`。Studio 的「实时」工作区直接使用 Studio 自己的 3D 场景渲染（与布局、结果共用 `SceneView` 建模视图和工具栏），实时会话走 `/api/workbench/live` STDDN 接口，保留暂停/继续、两层入场率、重置人流、在场趋势与可选密度热力。Studio 是唯一产品入口，旧页面及查看器静态路由已移除。
 
 如果源记录在其他文件中，指定它自己的 `--seed-db`。使用本地模型 `data/models/eth-hotel-joint.onnx`，也可指定 `--onnx-model`。权重不进入版本管理。
 

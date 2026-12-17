@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { wallSuggestions } from "./floorplan.mjs";
+import { mergeWallSegments, wallSuggestions } from "./floorplan.mjs";
 
 async function json(path: string, signal: AbortSignal, start = false) {
   const response = await fetch(path, start ? { method: "POST", body: "{}", headers: { "Content-Type": "application/json" }, signal } : { signal });
@@ -13,6 +13,7 @@ export default function RecognizeFloorplan({ scene, floor, onApply, onClose }: a
   const dialog = useRef<HTMLDialogElement>(null);
   const [lines, setLines] = useState<any[]>([]), [chosen, setChosen] = useState(new Set<string>());
   const [active, setActive] = useState(""), [error, setError] = useState(""), [loading, setLoading] = useState(true);
+  const [merge, setMerge] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const crop = plan.crop_px || [0, 0, plan.width_px, plan.height_px];
 
@@ -69,25 +70,54 @@ export default function RecognizeFloorplan({ scene, floor, onApply, onClose }: a
       return next;
     });
   }
+  const options = useRef<HTMLDivElement>(null);
+  function locate(index: number) {
+    setActive(lines[index].id);
+    options.current?.children[index]?.scrollIntoView({ block: "nearest" });
+  }
+  const selectedLines = lines.filter(line => chosen.has(line.id));
+  const walls = merge ? mergeWallSegments(selectedLines) : selectedLines;
+  const current = lines.findIndex(line => line.id === active);
   const markerWidth = Math.max(crop[2] - crop[0], crop[3] - crop[1]) / 650;
   return <dialog ref={dialog} className="wall-review" aria-label="核对识别墙线" onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <header><div><h2>核对识别墙线</h2><p>L{floor + 1} · {plan.file_name}</p></div><button onClick={onClose} aria-label="关闭墙线核对">×</button></header>
     <div className="wall-review-body">
       <svg role="img" aria-label="图纸与候选墙线" viewBox={[crop[0], crop[1], crop[2] - crop[0], crop[3] - crop[1]].join(" ")}>
         <image href={plan.data_url} width={plan.width_px} height={plan.height_px} opacity=".65" preserveAspectRatio="none" />
-        {lines.map((line, index) => {
+        {/* Wide targets below the strokes keep close parallel lines individually clickable. */}
+        {[true, false].map(hit => lines.map((line, index) => {
           const [[x1, y1], [x2, y2]] = line.pixels;
-          return <g key={line.id} onClick={() => toggle(line.id)}>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={markerWidth * 8} />
-            <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={markerWidth * (active === line.id ? 4 : 2)}
-              stroke={chosen.has(line.id) ? "#175bd5" : "#b76b13"}><title>{`候选墙线 ${index + 1}`}</title></line>
+          const selected = chosen.has(line.id);
+          return <line key={line.id} data-wall={hit ? undefined : index + 1}
+            x1={x1} y1={y1} x2={x2} y2={y2} vectorEffect="non-scaling-stroke"
+            strokeWidth={hit ? 15 : current === index ? 5 : selected ? 3.5 : 2}
+            stroke={hit ? "transparent" : selected ? "#175bd5" : "#bd6107"}
+            onPointerEnter={() => locate(index)}
+            onClick={() => { locate(index); toggle(line.id); }} />;
+        }))}
+        {current >= 0 && (() => {
+          const line = lines[current];
+          const [[x1, y1], [x2, y2]] = line.pixels;
+          const x = Math.max(crop[0] + 19 * markerWidth, Math.min(crop[2] - 19 * markerWidth, (x1 + x2) / 2));
+          const mid = (y1 + y2) / 2;
+          const y = mid + (mid < crop[1] + 40 * markerWidth ? 23 : -23) * markerWidth;
+          const color = chosen.has(line.id) ? "#175bd5" : "#a84b00";
+          return <g pointerEvents="none" aria-hidden="true">
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="white" strokeDasharray="5 5"
+              vectorEffect="non-scaling-stroke" strokeWidth="1.5" />
+            {line.pixels.map(([cx, cy]: number[], i: number) =>
+              <circle key={i} cx={cx} cy={cy} r={5 * markerWidth} fill={color} stroke="white" strokeWidth={markerWidth * 2} />)}
+            <g transform={`translate(${x} ${y}) scale(${markerWidth})`}>
+              <rect x="-18" y="-12" width="36" height="24" rx="6" fill={color} stroke="white" />
+              <text textAnchor="middle" y="5" fontSize="15" fontWeight="bold" fill="white">{current + 1}</text>
+            </g>
           </g>;
-        })}
+        })()}
       </svg>
       <div className="wall-review-list">
-        <p>只选能确认的实体墙段。走廊和门洞留空，疏散箭头、文字和比例尺保留在底图上。</p>
+        <p>{!loading && !error && <strong>检测到 {lines.length} 条候选线。<br /></strong>}点橙线选中，再点蓝线取消。图上编号对应列表高亮项。跳过图框、标注和门洞。</p>
         {loading ? <p role="status">正在分析原图…</p> : error ? <><p role="alert">{error}</p><button onClick={() => setAttempt((n) => n + 1)}>重新识别</button></> : lines.length === 0 ? <p>本层范围内没有可加入的墙线，可回去手动描绘。</p> : <>
-          <div className="wall-review-options">{lines.map((line, index) => <label key={line.id} onMouseEnter={() => setActive(line.id)}>
+          <div ref={options} className="wall-review-options">{lines.map((line, index) => <label key={line.id} data-active={active === line.id} onMouseEnter={() => setActive(line.id)} onFocus={() => setActive(line.id)}>
             <input type="checkbox" checked={chosen.has(line.id)} onChange={() => toggle(line.id)} />
             <span>候选墙线 {index + 1}</span><small>{Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]).toFixed(2)} m</small>
           </label>)}</div>
@@ -95,6 +125,8 @@ export default function RecognizeFloorplan({ scene, floor, onApply, onClose }: a
         </>}
       </div>
     </div>
-    <footer><button className="outlined" onClick={onClose}>返回编辑</button><button className="run-button" disabled={loading || !chosen.size} onClick={() => onApply(lines.filter((line) => chosen.has(line.id)))}>加入 {chosen.size} 段墙</button></footer>
+    <footer>
+      <label><input type="checkbox" role="switch" checked={merge} onChange={e => setMerge(e.target.checked)} /> 合并共线且相接或重叠的墙段</label>
+      <button className="outlined" onClick={onClose}>返回编辑</button><button className="run-button" disabled={loading || !chosen.size} onClick={() => onApply(walls)}>加入 {walls.length} 段墙</button></footer>
   </dialog>;
 }

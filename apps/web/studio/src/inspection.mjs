@@ -1,4 +1,4 @@
-import { adaptTrajectory, crossFloorStats, exitSegmentStats } from "../../prototype/adapters.js";
+import { adaptTrajectory, crossFloorStats, exitSegmentStats } from "./adapters.js";
 import { mapHotspots } from "./analysis-model.mjs";
 
 // Reuse B's display statistics, adapting just the current frame at a time.

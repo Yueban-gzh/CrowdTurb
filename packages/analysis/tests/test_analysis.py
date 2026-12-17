@@ -24,6 +24,9 @@ class AnalysisTests(unittest.TestCase):
             if method == "gaussian_visible":
                 kwargs["bandwidth_m"] = 1.0
             field, expected = analyze(self.data, 1.5, "same", **kwargs)
+            compact, metrics = analyze(self.data, 1.5, "same", array_field=True, **kwargs)
+            self.assertEqual(json.loads(json.dumps(compact, default=np.ndarray.tolist)), field)
+            self.assertEqual(metrics, expected)
             absent, result = analyze(self.data, 1.5, "same", include_field=False, **kwargs)
             self.assertIsNone(absent)
             self.assertTrue(field["frames"])

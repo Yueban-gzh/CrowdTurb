@@ -48,8 +48,11 @@ def check_output_budget(agent_records, frames):
             "可调整 CROWDTURB_MAX_AGENT_RECORDS / CROWDTURB_MAX_RESULT_FRAMES 后重算。")
 
 
-def check_analysis_workspace(cells, frames, *, include_field=False):
-    estimated_bytes = cells * frames * (256 if include_field else 32)
+def check_analysis_workspace(cells, frames, *, include_field=False, array_field=False):
+    # Three float64 values per cell (24 bytes) plus analysis, encoded JSON
+    # and compression buffers. Only one grid becomes Python objects at a time.
+    field_bytes = 128 if array_field else 256
+    estimated_bytes = cells * frames * (field_bytes if include_field else 32)
     setting = "CROWDTURB_FIELD_WORKSPACE_MB" if include_field else "CROWDTURB_ANALYSIS_WORKSPACE_MB"
     limit = budget(setting, 512) * 1024**2
     if estimated_bytes > limit:

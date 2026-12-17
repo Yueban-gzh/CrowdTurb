@@ -34,19 +34,7 @@ npm --prefix apps/web/studio ci
 
 从「项目与运行记录」打开一次成功的计算，在「数据与版本」点击「导出运行归档」，可下载当时的双层布局、网格、轨迹、离场事件、分析和复现信息。支持从原库离线批量导出，也支持直接验证 Building 910 专项 ZIP 和生成独立回放库。详见[运行归档说明](contracts/run-archive.md)。
 
-收到 ZIP 可用「打开项目 → 打开运行归档」只读回放，支持标准包与 Building 910 专项包。「计算记录」支持按编号、名称、版本和状态检索。取消计算后可按原输入重试，保留原记录。数据库备份与恢复、演示和合并前检查见 [E 集成验收清单](docs/evidence/2026-12-16-E-integration.md)。持续人流使用下方的原工作台入口。
-
-## 启动原双层工作台
-
-启动直接使用当前 checkout 的 A/B/D 模块，不下载其他分支快照。ONNX 接入、参数选择与产物 API 见 [工作台联调接口](docs/workbench-interfaces.md)。
-
-当前只用 Python 标准库 HTTP 服务、SQLite 和原生 HTML / CSS / JavaScript，避免在 BOOT-08 技术评审前锁定产品框架。完整边界见 [W1 系统底座 ADR](docs/decisions/0002-w1-system-bootstrap.md)。
-
-```powershell
-.\.venv-studio\Scripts\python.exe tools/start_legacy_workbench.py
-```
-
-打开 `http://127.0.0.1:8770` 进入着陆页，必须点「进入工作台」后再进入城市首页；直接访问 `/workbench` 会自动返回着陆页。进入过的同标签页内，刷新或 `?run=` / `?live=` 深链仍可继续使用。默认数据库为 `data/workbench.sqlite3`。启动器默认读取 `data/models/eth-hotel-joint.onnx`；没有权重时必须用 `--onnx-model "<本地 ONNX 路径>"` 指定，否则拒绝启动。模型权重不入库。
+收到 ZIP 可用「打开项目 → 打开运行归档」只读回放，支持标准包与 Building 910 专项包。「计算记录」支持按编号、名称、版本和状态检索。取消计算后可按原输入重试，保留原记录。数据库备份与恢复、演示和合并前检查见 [E 集成验收清单](docs/evidence/2026-12-16-E-integration.md)。持续人流请在 Studio 首页点击「进入实时观察」。历史数据库可通过上面的 `--seed-db` 复制，旧版页面地址已停用。详见[工作台接口](docs/workbench-interfaces.md)。
 
 ## 本地检查
 
@@ -64,9 +52,9 @@ $env:CROWDTURB_TEAM_FIXTURES = (Get-Location).Path
 .\.venv\Scripts\python.exe -m unittest discover -s tests/system -v
 ```
 
-macOS / Linux 使用 `.venv/bin/python`，并设置 `export CROWDTURB_TEAM_FIXTURES="$PWD"`。真实双层系统和浏览器用例还需 `requirements-stddn.txt` 与 `CROWDTURB_ONNX_MODEL`；未设置时明确跳过真实推理，只执行外壳检查。CI 执行 Windows / Ubuntu 检查与 Studio 前端构建、单测，不包含模型权重或真实模型适用性实验。
+macOS / Linux 使用 `.venv/bin/python`，并设置 `export CROWDTURB_TEAM_FIXTURES="$PWD"`。真实双层系统和浏览器用例还需 `requirements-stddn.txt` 与 `CROWDTURB_ONNX_MODEL`；未设置时明确跳过真实推理，只执行外壳检查。CI 执行 Windows / Ubuntu 检查与 Studio 前端构建、单测与浏览器导航检查，不包含模型权重或真实模型适用性实验。
 
-如需检查轨迹时间与原工作台的回放、点选和方案对比，使用 Node.js 22 执行以下命令。Building 910 的浏览器实测步骤见 [PR #23 复验记录](docs/evidence/2026-12-15-E-pr23-review.md)。
+如需检查轨迹时间与 Studio 的回放、点选和方案对比，使用 Node.js 22 执行以下命令。Building 910 的浏览器实测步骤见 [PR #23 复验记录](docs/evidence/2026-12-15-E-pr23-review.md)。
 
 ```powershell
 node --test tests/system/test_trajectory_timing.mjs tests/system/test_pr23_viewer.mjs

@@ -2,6 +2,12 @@
 
 2026-11-30：产品范围收口为双层工作台。单层评估、单层实时、W1 项目/任务、Mock/PDE/FNO 回退和 B 独立单层演示已移除；工作台必须提供本地 STDDN ONNX 权重。产品整体验收仍未执行，未实际验收的需求保持未验证状态。
 
+## 当前 Studio 回归
+
+- CI 使用 `tests/e2e/studio-shell.mjs` 和本地场景样例检查建模入口与空结果导航，不执行推理。
+- 本地用真实模型和独立临时库启动 Studio，设置 `CROWDTURB_STUDIO_URL` 指向该服务并设置 `CROWDTURB_DISPOSABLE_DB=1` 后执行 `node tests/e2e/studio-live-heat.mjs` 与 `node tests/e2e/studio-openings.mjs`。
+- Building 910 历史回放和热点定位分别使用 `studio-issue22-replay.mjs` 和 `studio-view-loading.mjs`，传入专用回放库中的 `CROWDTURB_STUDIO_RUN`。下方旧页面与城市转场记录只适用于历史提交。
+
 ## 已有检查
 
 2026-12-16 · [Issue #22 隔挡及转角复验](evidence/2026-12-16-E-passage-turn.md)覆盖两组起点、四个布局及五个小场。新结果与旧归档分别验证，仍待团队复核。

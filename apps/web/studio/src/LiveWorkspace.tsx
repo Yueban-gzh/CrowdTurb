@@ -1,3 +1,5 @@
+import { MotionNote } from "./EvacuationStatus";
+import { sampleLive } from "./evacuation.mjs";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -111,6 +113,8 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
   const [layout, setLayout] = useState<any>(null);
   const [frame, setFrame] = useState<any>(null);
   const [running, setRunning] = useState(true);
+  const [motion, setMotion] = useState<string[] | null>(null);
+  const [confirmedRates, setConfirmedRates] = useState<number[]>([]);
   const [rates, setRates] = useState<number[]>([]);
   const [dt, setDt] = useState(0.08);
   const [capacity, setCapacity] = useState(120);
@@ -136,6 +140,9 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
     let pendingRates = 0;
     let previewRates: number[] | null = null;
     let history: TrendPoint[] = [];
+    const samples: any[] = [];
+    setMotion(null);
+    setConfirmedRates([]);
 
     setStarting(true);
     setError("");
@@ -158,6 +165,7 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
       setDt(packet.dt);
       if (previous && packet.version !== previous.version) {
         history = [];
+        samples.length = 0;
         previewRates = packet.rates;
       }
       const time = Number(packet.frame?.time_s || 0);
@@ -169,6 +177,9 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
       setTrend([...history]);
       if (trajectory.current) trajectory.current.frames = [packet.frame];
       setFrame(packet.frame);
+      setConfirmedRates(packet.rates);
+      const ids = sampleLive(samples, packet.frame);
+      if (ids !== undefined) setMotion(ids);
       if (pendingRates === 0) {
         previewRates = packet.rates;
         setRates(packet.rates);
@@ -232,11 +243,12 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
       reset() {
         if (activeId) send("controls", () => ({ reset: true }));
       },
-      setRate(index: number, value: number) {
+      setRate(index: number | null, value: number) {
         if (!activeId) return;
         const base = previewRates || latest?.rates || [];
         const next = [...base];
-        next[index] = value;
+        if (index === null) next.fill(0);
+        else next[index] = value;
         previewRates = next;
         setRates(next);
         pendingRates += 1;
@@ -287,6 +299,7 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
   }, [scene, retry]);
 
   const counts = frame?.counts || [];
+  const closed = confirmedRates.length > 0 && confirmedRates.every(rate => rate === 0);
   const present = presentCount(frame);
   const view = layout
     ? {
@@ -304,7 +317,7 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
         <div className="live-workspace-title">
           <span className="live-kicker"><Radio size={13} /> 实时观察</span>
           <h1>{sceneName || "当前场馆"}</h1>
-          <p>连续入场 · STDDN 逐帧计算 · 当前布局</p>
+          <p>{closed ? "已停止入场" : "动态入场"} · 实时客流观察 · 非固定疏散</p>
         </div>
         <div className="live-workspace-actions">
           <button type="button" className="quiet" onClick={onOpenHistory}>
@@ -487,6 +500,13 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
                 <span className={"live-state " + (running ? "ok" : "warn")}>{running ? "LIVE" : "PAUSED"}</span>
               </div>
               <div className="live-panel-scroll">
+                <div className="admission-status">
+                  <button type="button" className="outlined full" disabled={!rates.some(rate => rate > 0) || !!sessionError}
+                    onClick={() => controls.current?.setRate(null, 0)}>停止入场</button>
+                  <span>{closed ? "两层已停止入场，调高下方速率可恢复。" : "持续补充人员，场内有人不代表疏散失败。"}
+                    {closed && (running ? "场内人员继续移动。" : "继续播放后场内人员才会移动。")}</span>
+                  {present > 0 && <MotionNote ids={motion} />}
+                </div>
                 <div className="live-metrics">
                   <div>
                     <span>仿真时间</span>
@@ -541,7 +561,7 @@ export default function LiveWorkspace({ scene, sceneName, onOpenLayout, onOpenHi
                   <RotateCcw size={13} /> 重置人流
                 </button>
                 <p className="live-panel-hint">
-                  实时帧由 STDDN 逐帧计算；暂停与继续在左侧底部控制，重置会清空当前人流并重新开始入场。
+                  实时帧由 STDDN 逐帧计算；暂停与继续在左侧底部控制，重置后请核对两层入场速率。
                 </p>
               </div>
             </aside>

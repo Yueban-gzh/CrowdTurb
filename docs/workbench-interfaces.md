@@ -54,23 +54,17 @@ B 的 `scene` 产物在场景包内包含 `building`。`floors` 每项的 `row` 
 
 ```powershell
 python -m pip install -r requirements-stddn.txt
-python tools/start_legacy_workbench.py --port 8773 --db data/workbench.sqlite3 --onnx-model "<本地路径>/eth-hotel-joint.onnx"
+npm --prefix apps/web/studio ci
+python tools/start_workbench.py --onnx-model "<本地 ONNX 权重路径>"
 ```
 
-打开 [着陆页](http://127.0.0.1:8773/)，点「进入工作台」到 `/workbench`；确认顶栏显示 `STDDN / ONNX`，点击「评估当前布局」。运行详情和轨迹会记录 `source: stddn` 及模型 SHA-256，权重从本地读取。ONNX 运行失败时会记录失败状态和错误信息。
+打开 [Studio](http://127.0.0.1:8873/)，在「你的场馆」选择实时观察或修改布局。运行详情及轨迹保留 STDDN 来源和模型哈希。旧静态页面已移除。
 
 ## E 平面图与多候选联调
 
-联调版从同一检出目录加载 A 的导图编辑器、B 的查看器和 D 的多候选分析模块。
-
-```powershell
-python -m pip install -r requirements-stddn.txt
-python tools/start_legacy_workbench.py --port 8774 --onnx-model "<本地 ONNX 权重路径>"
-```
-
 在布局编辑页按楼层保存 PNG/JPG，识别墙线，送入编辑器标定并校正后，确认保存双层场景。可调参数来源于 A 的声明，评估时从基准和预算内候选逐项运行。进度、超预算和失败状态随任务保存。一个已评估且可比较的候选可以应用为新版本；该操作保留原运行快照。真实权重、原图、测试库和运行记录保存在本地。
 
-保存后，在布局编辑页可预览当前选中的楼层。在比较页打开候选的同屏对比，可进一步进入 B 的整页同步回放。
+保存后，在布局编辑页可预览当前选中的楼层。在比较页打开候选的同屏对比，可在 Studio 同步回放。
 
 ## 回归入口
 
@@ -81,4 +75,4 @@ python -m unittest discover -s tests/system -v
 python -m unittest discover -s tests/solver -v
 ```
 
-系统测试在设置 `CROWDTURB_TEAM_FIXTURES` 和 `CROWDTURB_ONNX_MODEL` 后执行真实双层评估与实时会话；未设置权重时只执行不加载模型的外壳检查。浏览器用例见 `tests/e2e/workbench.mjs`，有真实权重时覆盖完整评估与 B 回放，无权重时只检查双层外壳。
+系统测试在设置 `CROWDTURB_TEAM_FIXTURES` 和 `CROWDTURB_ONNX_MODEL` 后执行真实双层评估与实时会话；未设置权重时只执行不加载模型的外壳检查。浏览器检查见[验证计划](verification.md)。

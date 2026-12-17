@@ -1,5 +1,6 @@
 import { ArrowRight, Box, FileImage, Layers, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import ArchiveReview from "./ArchiveReview";
 import samplePlan from "./assets/floorplans/archive-first.jpg?url";
 import "./navigation-preview.css";
 
@@ -26,14 +27,13 @@ export function archiveHref(id: string) {
   return `?run=${encodeURIComponent(id)}#analysis`;
 }
 
-export default function ProjectHome({ current, version, planUrl, runs, loading, busy, error, keepEditing, onResume, onEdit, onImport, onIfc, onEmpty, onExample, onArchive, onHistory, onRename }: {
+export default function ProjectHome({ current, version, planUrl, runs, loading, busy, error, keepEditing, onResume, onEdit, onImport, onIfc, onEmpty, onArchive, onHistory, onRename }: {
   current?: string; version: string; planUrl?: string; runs: Archive[]; loading: boolean; busy: boolean; error: string; keepEditing: boolean;
-  onResume: () => void; onEdit: () => void; onImport: () => void; onIfc: () => void; onEmpty: () => void; onExample: (id: string) => void;
+  onResume: () => void; onEdit: () => void; onImport: () => void; onIfc: () => void; onEmpty: () => void;
   onArchive: (id: string) => void; onHistory: () => void; onRename: (name: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false), [name, setName] = useState(current || "");
   const completed = runs.filter((run) => run.status === "succeeded");
-  const example = completed.find((run) => run.run_id === "preview-1fa5d9789bf049f392a38fa4549a74e4") || completed[0];
   function confirmName(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
@@ -73,7 +73,7 @@ export default function ProjectHome({ current, version, planUrl, runs, loading, 
         </section>
         <div className="navigation-start-actions">
           <button className="navigation-action" onClick={onEmpty} disabled={busy || loading}><Plus size={19} /><span><b>建立空场馆</b><small>从空白布局开始绘制</small></span><ArrowRight size={15} /></button>
-          <button className="navigation-action" disabled={!example || loading || busy} onClick={() => example && onExample(example.run_id)}><Box size={19} /><span><b>使用示例</b><small>查看双层场馆与已有仿真</small></span><ArrowRight size={15} /></button>
+          <ArchiveReview sample />
           <figure className="navigation-example"><img src={samplePlan} alt="" /><figcaption>测绘图示例 · McCabe College</figcaption></figure>
         </div>
       </div>

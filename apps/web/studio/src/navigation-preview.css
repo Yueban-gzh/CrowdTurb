@@ -100,7 +100,14 @@
   color: #344b67;
 }
 .import-next p { flex: 1 1 250px; line-height: 1.45; }
-.import-next button:not(.outlined) { padding: 5px 8px; color: #315cdd; }
+.import-next .recognize-walls, .floorplan-tools .recognize-walls {
+  background: #2456cb;
+  color: white;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+.import-next button:not(.outlined):not(.recognize-walls) { padding: 5px 8px; color: #315cdd; }
 .navigation-import {
   max-width: 1550px;
   min-height: 100dvh;

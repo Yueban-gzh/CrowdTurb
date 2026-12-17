@@ -1,3 +1,5 @@
+import EvacuationStatus from "./EvacuationStatus";
+import { extendedScene } from "./evacuation.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
@@ -985,6 +987,13 @@ export default function App() {
     setRunSetup({ scene: structuredClone(native), before: current?.native || draftBase || native,
       savedRevision: savedMatches ? saved.meta.revision : null });
   }
+  function extendObservation() {
+    if (!current?.native || dirty || busy || loading) return;
+    setPlaying(false);
+    setRunSuspended(false); setRunError(""); setRunPhase(""); setRunUncertain(false);
+    setRunSetup({ scene: extendedScene(current.native, current.stats.horizon),
+      before: current.native, extendedFrom: current.stats.horizon, savedRevision: null });
+  }
   function beginEvaluation() {
     if (!native || busy) return;
     setHomeOpen(false);
@@ -1336,10 +1345,6 @@ export default function App() {
       onResume={() => { switchMode("live"); setHomeOpen(false); }}
       onEdit={() => { switchMode("building"); setHomeOpen(false); }}
       onImport={() => openBuildingImport("new")} onIfc={openIfcImport} onEmpty={() => openLayoutEditor(true)}
-      onExample={(id) => {
-        if (keepEditing) { window.open(`?run=${encodeURIComponent(id)}#playback`, "_blank", "noopener"); return; }
-        openRun(id).then((opened) => { if (opened) setHomeOpen(false); });
-      }}
       onArchive={(id) => openRun(id, "baseline", false, "analysis").then((opened) => { if (opened) setHomeOpen(false); })}
       onHistory={() => { setHomeOpen(false); setProjects(true); }}
       onRename={(name) => {
@@ -1993,6 +1998,9 @@ export default function App() {
             )}
           </>}
           </section>
+          {!dirty && !loading && current && (mode === "playback" || mode === "analysis") &&
+            <EvacuationStatus view={current} present={counts!.present}
+              disabled={!current.native || !!busy} onExtend={extendObservation} />}
           <div className="scene-status">
             <span>
               <span className="status-dot" />

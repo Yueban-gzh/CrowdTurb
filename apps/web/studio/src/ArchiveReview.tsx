@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { FileArchive, LoaderCircle, Pause, Play, X } from "lucide-react";
+import { ArrowRight, Box, FileArchive, LoaderCircle, Pause, Play, X } from "lucide-react";
 import SceneView from "./SceneView";
 import { countsAt, timing } from "./model.mjs";
 import { candidateLabels } from "./run-model.mjs";
 import "./archive-review.css";
 
 // Keep the review independent of the editor, local draft storage and the live run ID.
-export default function ArchiveReview({ onOpen }: { onOpen: () => void }) {
+export default function ArchiveReview({ onOpen, sample = false }: { onOpen?: () => void; sample?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController>(null);
   const [busy, setBusy] = useState(false);
@@ -14,17 +14,22 @@ export default function ArchiveReview({ onOpen }: { onOpen: () => void }) {
   const [review, setReview] = useState<any>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  async function open(zip: File) {
+  async function open(zip?: File) {
     setError("");
-    if (zip.size > 32 * 1024 ** 2) {
+    if (zip && zip.size > 32 * 1024 ** 2) {
       setError("ZIP 超过 32 MiB，请在命令行使用 tools/run_archive.py verify 校验。");
       return;
     }
-    onOpen();
+    onOpen?.();
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     try {
+      if (!zip) {
+        const asset = await fetch(new URL("./assets/two-floor-demo.zip", import.meta.url), { signal: controller.signal });
+        if (!asset.ok) throw new Error("示例归档加载失败，请重试。");
+        zip = new File([await asset.blob()], "two-floor-demo.zip", { type: "application/zip" });
+      }
       const response = await fetch("/api/workbench/archives/inspect", {
         method: "POST", body: zip, headers: { "Content-Type": "application/zip" }, signal: controller.signal,
       });
@@ -43,6 +48,14 @@ export default function ArchiveReview({ onOpen }: { onOpen: () => void }) {
       if (request.current === controller) { setBusy(false); request.current = null; }
     }
   }
+  if (sample) return <>
+    <button className="navigation-action" disabled={busy} onClick={() => void open()}>
+      <Box size={19} /><span><b>{busy ? "正在加载示例…" : "查看示例回放"}</b>
+      <small>双层展厅 · 72 人全部离场 · 只读</small></span><ArrowRight size={15} />
+    </button>
+    {error && <p className="parameter-error" role="alert">{error}</p>}
+    {review && <Player review={review} onClose={() => setReview(null)} />}
+  </>;
   return <div className="archive-action review-open">
     <div>
       <strong>只读回放 · 打开收到的 ZIP</strong>

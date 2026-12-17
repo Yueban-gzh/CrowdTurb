@@ -60,7 +60,10 @@ export function applyFloorplan(input, { floor, plan, hash, clear = false, fresh 
     layer.exits = []; layer.crowd.zones = []; layer.variable_parameters = [];
   }
   if (fresh) {
-    for (const layer of next.floors) delete layer.meta.floorplan;
+    for (const layer of next.floors) {
+      layer.params.T = 66;
+      delete layer.meta.floorplan;
+    }
     next.floorplan_hashes = [null, null];
     const [width, depth] = target.geometry.size;
     const lowerY = Math.min(depth, next.floors[1 - floor].geometry.size[1]) / 2 - 2;
@@ -103,6 +106,34 @@ export function wallSuggestions(draft, plan, size, walls) {
   return suggestions;
 }
 
+// Merge only the current selection. No snapping across an opening or to a parallel wall.
+export function mergeWallSegments(selected) {
+  const result = [];
+  for (const item of selected) {
+    let segment = { ...item, sources: [item] };
+    for (let i = 0; i < result.length;) {
+      const other = result[i];
+      const [x, y] = segment.a;
+      const dx = segment.b[0] - x, dy = segment.b[1] - y;
+      const length = Math.hypot(dx, dy);
+      const distance = ([u, v]) => Math.abs(dx * (v - y) - dy * (u - x)) / length;
+      if (!length || distance(other.a) > 0.0002 || distance(other.b) > 0.0002) { i++; continue; }
+      const axis = Math.abs(dx) >= Math.abs(dy) ? 0 : 1;
+      const byAxis = (a, b) => a[axis] - b[axis];
+      const [a, b] = [segment.a, segment.b].sort(byAxis);
+      const [c, d] = [other.a, other.b].sort(byAxis);
+      if (b[axis] < c[axis] || d[axis] < a[axis]) { i++; continue; }
+      segment.a = byAxis(a, c) <= 0 ? a : c;
+      segment.b = byAxis(b, d) >= 0 ? b : d;
+      segment.sources.push(...other.sources);
+      result.splice(i, 1);
+      i = 0;
+    }
+    result.push(segment);
+  }
+  return result;
+}
+
 export function addSuggestedWalls(input, floor, suggestions) {
   const scene = structuredClone(input), target = scene.floors[floor];
   const walls = target.geometry.walls ||= [];
@@ -113,7 +144,7 @@ export function addSuggestedWalls(input, floor, suggestions) {
     while (ids.has(`W${i}`)) i++;
     const id = `W${i++}`;
     walls.push({ id, name: `图纸墙 ${id}`, a: item.a, b: item.b });
-    map.push({ draft_id: item.id, scene_type: "wall", scene_id: id, scene_ref: { kind: "wall", ids: [id] }, confidence: .5, needs_review: false, source_region_px: item.region });
+    for (const source of item.sources || [item]) map.push({ draft_id: source.id, scene_type: "wall", scene_id: id, scene_ref: { kind: "wall", ids: [id] }, confidence: .5, needs_review: false, source_region_px: source.region });
   }
   return scene;
 }
