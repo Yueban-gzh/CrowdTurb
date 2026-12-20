@@ -17,6 +17,25 @@ def _hash(data):
     return sha256(json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
+def building_geometry(scene):
+    return {"stair": scene["stair"], "floors": [{key: floor[key] for key in ("geometry", "exits")}
+                                              for floor in scene["floors"]]}
+
+
+def changed_components(baseline, candidate):
+    result = ["楼梯"] if baseline["stair"] != candidate["stair"] else []
+    for index, (old, new) in enumerate(zip(baseline["floors"], candidate["floors"]), 1):
+        prefix = "一层" if index == 1 else "二层"
+        for key, label in (("exits", "出口"), ("passages", "通道"), ("facilities", "设施"), ("openings", "洞口")):
+            before = {item["id"]: item for item in (old if key == "exits" else old["geometry"]).get(key, [])}
+            after = {item["id"]: item for item in (new if key == "exits" else new["geometry"]).get(key, [])}
+            result.extend(f"{prefix}{label} {identifier}" for identifier in sorted(before.keys() | after.keys())
+                          if before.get(identifier) != after.get(identifier))
+        if any(old["geometry"].get(key) != new["geometry"].get(key) for key in ("walls", "obstacles", "size", "resolution")):
+            result.append(prefix + "墙体或楼板")
+    return result
+
+
 def default_building(floor):
     width, depth = floor["geometry"]["size"]
     lower = deepcopy(floor)
@@ -276,7 +295,10 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     from crowdturb_analysis.core import analyze
 
     scene, rasters, baseline, problems = prepare_building(scene, load_layout)
-    if candidate is not None:
+    if isinstance(candidate, list):
+        options = {"candidate_revisions": [layout["meta"]["revision"] for layout in candidate],
+                   "max_runs": len(candidate), "limits": {}}
+    elif candidate is not None:
         options = {"candidate_revision": candidate["meta"]["revision"], "max_runs": 1, "limits": {}}
     else:
         options = None if baseline_only else optimization_settings(
@@ -371,8 +393,15 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     if candidate is None:
         plans = building_candidates(scene, options)
     else:
-        plans = [{"candidate_id": "V0001", "scene": candidate, "candidate_revision": options["candidate_revision"],
-                  "changes": [], "costs": {}, "status": "pending", "reasons": []}]
+        plans = [{"candidate_id": f"V{index:04d}", "scene": layout, "candidate_revision": layout["meta"]["revision"],
+                  "layout_changes": changed_components(scene, layout), "changes": [], "costs": {},
+                  "status": "pending", "reasons": []}
+                 for index, layout in enumerate(candidate if isinstance(candidate, list) else [candidate], 1)]
+    complete_layouts = candidate is not None or "combination" in options
+    if complete_layouts:
+        for plan in plans:
+            if plan["status"] == "pending":
+                plan["geometry_key"] = _hash(building_geometry(plan["scene"]))
     report("candidates")
     seen = {identity(baseline, rasters)[1]}
     for plan in plans:
@@ -402,7 +431,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             report("candidates", plan["candidate_id"])
             views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
             editable_scenes[plan["candidate_id"]] = raw
-            if candidate is not None:
+            if complete_layouts:
                 views[plan["candidate_id"]]["layout"] = raw
         except (RuntimeError, ValueError, ValidationError) as error:
             plan.update(status="failed" if started else "invalid", reasons=[str(error)])
@@ -410,6 +439,8 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             report("candidates")
     report("comparing")
     comparison = compare_building(views, plans, options, threshold, basis)
+    if complete_layouts:
+        comparison["baseline_geometry_key"] = _hash(building_geometry(scene))
     plans = comparison["candidates"]
     report("complete")
     applied = {row["candidate_id"]: editable_scenes[row["candidate_id"]]

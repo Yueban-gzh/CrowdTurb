@@ -51,6 +51,14 @@
         }
       ]
     },
+    "combination": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "$ref": "#/properties/parameter" },
+      "description": "Declared parameters to vary together in a bounded grid search."
+    },
     "max_runs": {
       "type": "integer",
       "minimum": 1,
@@ -102,6 +110,14 @@
       "additionalProperties": false
     }
   },
-  "not": { "required": ["target_value", "target_values"] },
+  "allOf": [
+    { "not": { "required": ["target_value", "target_values"] } },
+    {
+      "if": { "required": ["combination"] },
+      "then": {
+        "not": { "anyOf": [{ "required": ["parameter"] }, { "required": ["target_value"] }, { "required": ["target_values"] }] }
+      }
+    }
+  ],
   "additionalProperties": false
 }

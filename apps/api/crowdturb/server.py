@@ -174,6 +174,13 @@ def make_handler(service: AppService):
                                                           baseline_only=payload.get("baseline_only", False))}, HTTPStatus.ACCEPTED
                 return {"runs": service.list_previews()}, HTTPStatus.OK
 
+            if parts == ["api", "workbench", "paired-review"]:
+                from .paired_review import options, review_runs
+
+                if method == "POST":
+                    return review_runs(service, payload.get("run_ids")), HTTPStatus.OK
+                return options(service), HTTPStatus.OK
+
             if method == "POST" and len(parts) == 5 and parts[:3] == ["api", "workbench", "runs"]:
                 if parts[4] == "compare":
                     return {"run": service.compare_preview(parts[3], payload)}, HTTPStatus.ACCEPTED
@@ -202,10 +209,16 @@ def make_handler(service: AppService):
                 record, artifacts = service.get_preview(parts[3])
                 if len(parts) == 4:
                     return {"run": record, "scene": artifacts["scene"], "source": "stddn"}, HTTPStatus.OK
+                if len(parts) == 5 and parts[4] == "exit-times":
+                    if record["status"] != "succeeded" or record.get("source") != "stddn":
+                        raise ApiError(409, "preview_unavailable", "这次评估还没有可读取的离场记录。")
+                    return {"completion_s": service.preview_exit_times(artifacts)}, HTTPStatus.OK
                 if len(parts) in (6, 7) and parts[4] == "views":
                     if record["status"] != "succeeded":
                         raise ApiError(409, "preview_unavailable", "这次评估还没有可播放的结果。")
                     view = artifacts["views"].get(parts[5], {})
+                    if view and len(parts) == 7 and parts[6] == "diagnostics":
+                        return service.preview_diagnostics(artifacts, parts[5], view), HTTPStatus.OK
                     if view and len(parts) == 6:
                         prefix = f"/api/workbench/runs/{parts[3]}/views/{parts[5]}"
                         manifest = {

@@ -56,6 +56,7 @@ import SceneView, { Pose } from "./SceneView";
 import ScenarioSettings from "./ScenarioSettings";
 import VersionBar from "./VersionBar";
 import CandidateOverview from "./CandidateOverview";
+import PairedReview from "./PairedReview";
 import VersionHistory from "./VersionHistory";
 import DecisionPanel from "./DecisionPanel";
 import RunSetup from "./RunSetup";
@@ -391,6 +392,8 @@ export default function App() {
   const comparison = bundle?.run.comparison;
   const comparedParameter = comparing && comparison ? comparisonParameter(bundle.native, comparison.policy) : undefined;
   const comparedRow = comparing && comparison ? comparison.candidates.find((row) => row.candidate_id === candidate) : undefined;
+  const savedLayoutChanges = candidateView && (comparedRow?.candidate_revision || comparison?.policy?.combination)
+    ? sceneChanges(bundle.native, candidateView.native) : undefined;
   const comparable = !!(
     current &&
     candidateView &&
@@ -1024,7 +1027,7 @@ export default function App() {
     setMode("building"); setSelected(id); setFloor(item.floor === 1 ? 1 : 0);
     setEditorFocus((n) => n + 1); openRight();
   }
-  async function run(optimization: any, revision?: number) {
+  async function run(optimization: any, revisions?: number[]) {
     if (!runSetup || busy) return;
     setBusy("run");
     setRunError(""); setRunUncertain(false);
@@ -1034,7 +1037,8 @@ export default function App() {
       let endpoint = "/api/workbench/runs", payload: any;
       if (runSetup.sourceRun) {
         endpoint += `/${encodeURIComponent(runSetup.sourceRun)}/compare`;
-        payload = revision === undefined ? { optimization } : { candidate_revision: revision };
+        payload = !revisions ? { optimization } : revisions.length === 1
+          ? { candidate_revision: revisions[0] } : { candidate_revisions: revisions };
       } else {
         setRunPhase("正在保存输入版本…");
         let snapshot = sameLayout(runSetup.scene, saved) ? saved : null;
@@ -1701,7 +1705,7 @@ export default function App() {
               </span>
               <h1>
                 {comparing
-                  ? "并排看清每一处变化"
+                  ? "比较布局方案"
                   : dirty
                     ? "修改布局，验证新的方案"
                     : native?.meta.name || "双层场馆"}
@@ -1731,6 +1735,12 @@ export default function App() {
             </div>
           </div>
           {native && <VersionBar native={comparing ? candidateView?.native || bundle.native : native} draft={draft} saved={saved} run={bundle?.run} viewKey={comparing ? candidate || "baseline" : key} before={dirty ? draftBase || current?.native || native : bundle.native} draftFrom={draftFrom} unavailable={comparing && !candidateView} loading={comparing && !!pendingView} failed={!!viewFailure} onHistory={() => setProjects(true)} />}
+          {comparing && !loading && comparison && <CandidateOverview key={bundle.run.run_id} runId={bundle.run.run_id}
+            comparison={comparison} parameter={comparedParameter} selected={candidate} baselineTime={bundle.views.baseline.stats.complete}
+            horizon={bundle.views.baseline.stats.horizon} selectedChanges={savedLayoutChanges?.length}
+            disabled={!!busy} onSelect={(id) => { setPlaying(false); setCandidate(id); }} onRetry={(row) => prepareComparison(false, row)}>
+            <PairedReview currentRunId={bundle.run.run_id} onOpen={() => setPlaying(false)} />
+          </CandidateOverview>}
           {!["building", "scenario"].includes(mode) && <div className="canvas-toolbar">
             <div className="segmented" aria-label="视图类型">
               <button
@@ -2203,13 +2213,11 @@ export default function App() {
                           {bundle.run.baseline_run_id && <button className="text-action" disabled={!!busy} onClick={() => openRun(bundle.run.baseline_run_id, "baseline", false, "analysis")}>查看原方案运行记录</button>}
                           <button className="text-action" disabled={!!busy} onClick={() => prepareComparison()}>基于原方案再建对比</button>
                         </div>
-                        <CandidateOverview comparison={comparison} parameter={comparedParameter} selected={candidate} disabled={!!busy}
-                          onSelect={(id) => { setPlaying(false); setCandidate(id); }} onRetry={(row) => prepareComparison(false, row)} />
                         {comparedParameter && comparedRow && comparisonTarget(comparedRow, comparedParameter) != null &&
                           <p className="property-note" data-testid="compared-change">{comparedParameter.label} · {number(comparedParameter.value)} → {number(comparisonTarget(comparedRow, comparedParameter))} {comparedParameter.unit}</p>}
-                        {candidateView && comparedRow?.candidate_revision && <div className="property-section comparison-changes">
-                          <h3>布局 V{comparedRow.candidate_revision} 的改动</h3>
-                          {sceneChanges(bundle.native, candidateView.native).map((change, i) => <p key={i}>{change.label}<span>{change.before} → {change.after} {change.unit}</span></p>)}
+                        {savedLayoutChanges && <div className="property-section comparison-changes">
+                          <h3>{comparedRow.candidate_revision ? `布局 V${comparedRow.candidate_revision}` : "组合方案"}的改动</h3>
+                          {savedLayoutChanges.map((change, i) => <p key={i}>{change.label}<span>{change.before} → {change.after} {change.unit}</span></p>)}
                         </div>}
                         {candidateView && comparable ? (
                           <>
@@ -2223,10 +2231,11 @@ export default function App() {
                                   bundle.views.baseline.stats.complete &&
                                 candidateView.stats.t90 <
                                   bundle.views.baseline.stats.t90
-                                  ? "多数人略早离开，末段更晚。"
-                                  : "查看各项指标的变化"}
+                                  ? "90% 的人离场更早，最后一人离场更晚"
+                                  : "两案的离场和拥堵"}
                               </h2>
-                              <p>各项指标分别比较，不用单个总分概括。</p>
+                              {(bundle.views.baseline.stats.remaining > 0 || candidateView.stats.remaining > 0) &&
+                                <p>到 {number(bundle.views.baseline.stats.horizon)} 秒，原方案还剩 {bundle.views.baseline.stats.remaining} 人，修改后还剩 {candidateView.stats.remaining} 人。</p>}
                             </div>
                             <div className="delta-list">
                               <div>
@@ -2303,7 +2312,7 @@ export default function App() {
                         )}
                       </>
                     ) : mode === "analysis" ? (
-                      <AnalysisPanel key={`${bundle.run.run_id}:${key}`} view={current} time={time} heat={heat} selected={activeHotspot} onHeat={loadHeat} onLocate={locateHotspot} onClear={() => setHotspot(null)} onTime={(value) => { setTime(value); setPlaying(false); }} views={bundle.run.views} viewKey={key} onView={switchKey} onCompare={() => switchMode("compare")} onNewComparison={prepareComparison} busy={!!busy} />
+                      <AnalysisPanel key={`${bundle.run.run_id}:${key}`} runId={bundle.run.run_id} view={current} time={time} heat={heat} selected={activeHotspot} onHeat={loadHeat} onLocate={locateHotspot} onClear={() => setHotspot(null)} onTime={(value) => { setTime(value); setPlaying(false); }} views={bundle.run.views} viewKey={key} onView={switchKey} onCompare={() => switchMode("compare")} onNewComparison={prepareComparison} busy={!!busy} />
                     ) : (
                       <>
                         <div className="primary-metric">
@@ -2524,6 +2533,7 @@ export default function App() {
                 </div>
                 {archive}
                 <ArchiveReview onOpen={() => setPlaying(false)} />
+                <PairedReview currentRunId={bundle?.run.run_id} onOpen={() => setPlaying(false)} />
                 <VersionHistory runs={runs} currentRevision={savedMatches ? saved.meta.revision : null} currentRun={bundle?.run.run_id} disabled={!!busy} onOpenVersion={openVersion} onOpenRun={openRun}
                   onTask={id => {
                     if (dirty && !savedMatches && !sameLayout(native, draftBase)) { notify("请先保存或撤销草稿，再打开历史任务。"); return; }

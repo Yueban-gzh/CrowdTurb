@@ -10,7 +10,7 @@ from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
-from threading import Event, RLock
+from threading import BoundedSemaphore, Event, RLock
 from time import monotonic
 
 from jsonschema import Draft7Validator
@@ -25,6 +25,7 @@ from .workbench import _run_workbench_worker, initial_building, run_live_layout,
 from packages.solver.resources import ResourceBudgetExceeded, execution_resources
 
 LOGGER = logging.getLogger(__name__)
+_diagnostics_slot = BoundedSemaphore(1)
 
 
 class ApiError(Exception):
@@ -224,7 +225,8 @@ class AppService:
         scene = artifacts.get("editable_scenes", {}).get(candidate_id)
         if record["status"] != "succeeded" or scene is None:
             raise ApiError(409, "candidate_unavailable", "此方案没有可以应用的已评估场景。")
-        base_revision = record.get("candidate_revision") or record.get("confirmed_scene_revision")
+        row = next((row for row in record["comparison"]["candidates"] if row["candidate_id"] == candidate_id), {})
+        base_revision = row.get("candidate_revision") or record.get("confirmed_scene_revision")
         original = self.store.get_confirmed_building(base_revision) if base_revision else None
         return self.confirm_building(
             scene, source_run=run_id, source_candidate=candidate_id,
@@ -279,14 +281,26 @@ class AppService:
         optimization = request.get("optimization")
         revision = request.get("candidate_revision")
         candidate = None
-        if "candidate_revision" in request:
-            if type(revision) is not int or "optimization" in request:
-                raise ApiError(400, "invalid_comparison", "请选择一个已保存的布局版本。")
-            candidate = self.get_confirmed_building(revision)
-            for old, new in zip(artifacts["scene"]["floors"], candidate["floors"]):
-                if old["crowd"] != new["crowd"] or old["params"] != new["params"]:
-                    raise ApiError(422, "different_run_conditions", "所选版本的人群设置或运行参数与原方案不同。请从原布局复制并仅修改建筑。")
-        elif not isinstance(optimization, dict) or not isinstance(optimization.get("parameter"), dict):
+        if "candidate_revision" in request or "candidate_revisions" in request:
+            batch = "candidate_revisions" in request
+            revisions = request["candidate_revisions"] if batch else [revision]
+            if ("optimization" in request or batch and "candidate_revision" in request
+                    or not isinstance(revisions, list) or not (2 if batch else 1) <= len(revisions) <= 6
+                    or any(type(value) is not int or not 1 <= value <= 2**63 - 1 for value in revisions)
+                    or len(set(revisions)) != len(revisions)):
+                raise ApiError(400, "invalid_comparison", "请选择 1 至 6 个不同的已保存布局版本。")
+            layouts = [self.get_confirmed_building(value) for value in revisions]
+            for layout in layouts:
+                for old, new in zip(artifacts["scene"]["floors"], layout["floors"]):
+                    if old["crowd"] != new["crowd"] or old["params"] != new["params"]:
+                        if batch:
+                            new.update(crowd=old["crowd"], params=old["params"])
+                            continue
+                        revision = layout["meta"]["revision"]
+                        raise ApiError(422, "different_run_conditions", f"V{revision} 的人群设置或运行参数与原方案不同。请从原布局复制并仅修改建筑。")
+            candidate = layouts if batch else layouts[0]
+        elif not isinstance(optimization, dict) or not ("combination" in optimization
+                                                          or isinstance(optimization.get("parameter"), dict)):
             raise ApiError(400, "comparison_parameter_required", "请选择要调整的构件参数。")
         origin = artifacts.get("baseline_execution") if record.get("baseline_run_id") else artifacts.get("execution")
         return self.create_preview(artifacts["scene"], optimization, source=record, baseline_execution=origin,
@@ -330,7 +344,9 @@ class AppService:
             record["retry_of"] = retry_of
         if source is not None:
             record["baseline_run_id"] = source["run_id"]
-        if candidate is not None:
+        if isinstance(candidate, list):
+            record["candidate_revisions"] = [layout["meta"]["revision"] for layout in candidate]
+        elif candidate is not None:
             record["candidate_revision"] = candidate["meta"]["revision"]
         revision = meta.get("revision")
         if type(revision) is int and 1 <= revision <= 2**63 - 1:
@@ -391,8 +407,9 @@ class AppService:
             if source:
                 # Reapply the same preconditions as a new comparison. Never
                 # substitute the latest layout for an unavailable revision.
-                request = ({"candidate_revision": record["candidate_revision"]}
-                           if "candidate_revision" in record else {"optimization": record.get("optimization")})
+                request = {key: record[key] for key in ("candidate_revision", "candidate_revisions") if key in record}
+                if not request:
+                    request = {"optimization": record.get("optimization")}
                 try:
                     return self.compare_preview(source, request, retry_of=run_id)
                 except ApiError as exc:
@@ -518,6 +535,35 @@ class AppService:
             raise ApiError(422, "invalid_archive", "归档记录损坏，无法导出。") from exc
         except (sqlite3.Error, OSError) as exc:
             raise ApiError(503, "archive_io_error", "暂时无法读取或打包运行记录，请检查磁盘空间后重试。") from exc
+
+    @staticmethod
+    def preview_exit_times(artifacts):
+        """Summarize saved exit events without transferring every view's frames."""
+        completion = {}
+        for key, view in artifacts["views"].items():
+            trace = view["trajectory"]
+            frames, events = trace.get("frames"), trace.get("exit_events")
+            if trace.get("population_mode") != "fixed_closed" or not frames or not isinstance(events, list):
+                continue
+            initial = len(frames[0]["agents"])
+            if len(events) + len(frames[-1]["agents"]) == initial:
+                completion[key] = max(event["time_s"] for event in events) if events and len(events) == initial else None
+        return completion
+
+    @staticmethod
+    def preview_diagnostics(artifacts, view_key, view):
+        from packages.analysis.crowdturb_analysis.diagnostics import crowd_diagnostics
+
+        layout = view.get("layout") or (artifacts["scene"] if view_key == "baseline"
+                                        else artifacts.get("editable_scenes", {}).get(view_key))
+        if not layout or view["trajectory"]["source"] != "stddn":
+            raise ApiError(422, "diagnostics_unavailable", "这条记录缺少与轨迹对应的原生布局，无法做区域诊断。")
+        if not _diagnostics_slot.acquire(blocking=False):
+            raise ApiError(409, "diagnostics_busy", "正在分析另一条记录，请稍后重试。")
+        try:
+            return crowd_diagnostics(view["trajectory"], view["scene"], layout)
+        finally:
+            _diagnostics_slot.release()
 
     def _recover_interrupted_runs(self) -> None:
         for record in self.store.list_runs():

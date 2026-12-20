@@ -13,6 +13,7 @@
 - [derived-field.schema.json](derived-field.schema.json)：`0.3.0`，从轨迹聚合的密度 / 速度场；D CLI 可输出，工作台 viewer 直接从轨迹生成显示热力。
 - [analysis.schema.json](analysis.schema.json)：`0.3.0`，指标、时间序列和热点。
 - [comparison.schema.json](comparison.schema.json)：`0.1.0`，候选状态、可比性检查和比较结果。
+- [crowd-diagnostics.schema.json](crowd-diagnostics.schema.json)：工作台保存轨迹的逐人受阻、排队估计和区域统计响应。
 - [trajectory-analysis.md](trajectory-analysis.md)：轨迹、聚合与分析的语义约定。
 - [workbench-live.md](workbench-live.md)：双层实时会话的帧、出入场和跨层计数。
 

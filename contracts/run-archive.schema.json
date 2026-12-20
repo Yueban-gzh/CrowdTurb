@@ -13,6 +13,8 @@
         "source": {"const": "stddn"}, "status": {"const": "succeeded"},
         "baseline_run_id": {"type": "string", "minLength": 1},
         "candidate_revision": {"type": "integer", "minimum": 1},
+        "candidate_revisions": {"type": "array", "minItems": 2, "maxItems": 6, "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 1}},
         "reconstruction": {"$ref": "#/$defs/reconstruction"}
       }
     },

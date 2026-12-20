@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CrowdTurb saved-trajectory crowd diagnostics",
+  "type": "object",
+  "required": ["input_hash", "horizon_s", "population", "slow_speed_mps", "min_episode_s", "neighbor_m", "gate_approach_m", "regions", "people"],
+  "additionalProperties": false,
+  "properties": {
+    "input_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "horizon_s": {"$ref": "#/$defs/quantity"},
+    "population": {"$ref": "#/$defs/count"},
+    "slow_speed_mps": {"$ref": "#/$defs/quantity"},
+    "min_episode_s": {"$ref": "#/$defs/quantity"},
+    "neighbor_m": {"$ref": "#/$defs/quantity"},
+    "gate_approach_m": {"$ref": "#/$defs/quantity"},
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["area", "kind", "area_m2", "visitors", "peak_people", "mean_density", "waiting_people", "waiting_s", "peak_queue"],
+        "additionalProperties": false,
+        "properties": {
+          "area": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["floor", "passage", "stair", "gate"]},
+          "area_m2": {"type": "number", "exclusiveMinimum": 0},
+          "visitors": {"$ref": "#/$defs/count"},
+          "peak_people": {"$ref": "#/$defs/count"},
+          "mean_density": {"anyOf": [{"$ref": "#/$defs/quantity"}, {"type": "null"}]},
+          "waiting_people": {"$ref": "#/$defs/count"},
+          "waiting_s": {"$ref": "#/$defs/quantity"},
+          "peak_queue": {"$ref": "#/$defs/count"}
+        }
+      }
+    },
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["agent_id", "slow_s", "waiting_s", "longest_slow", "longest_wait", "wait_at_end"],
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {"type": "string", "minLength": 1},
+          "slow_s": {"$ref": "#/$defs/quantity"},
+          "waiting_s": {"$ref": "#/$defs/quantity"},
+          "longest_slow": {"$ref": "#/$defs/episode"},
+          "longest_wait": {"$ref": "#/$defs/episode"},
+          "wait_at_end": {"type": "boolean"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "quantity": {"type": "number", "minimum": 0},
+    "count": {"type": "integer", "minimum": 0},
+    "episode": {
+      "type": ["object", "null"],
+      "required": ["start_s", "end_s", "duration_s", "cell", "area"],
+      "additionalProperties": false,
+      "properties": {
+        "start_s": {"$ref": "#/$defs/quantity"},
+        "end_s": {"$ref": "#/$defs/quantity"},
+        "duration_s": {"$ref": "#/$defs/quantity"},
+        "cell": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/count"}},
+        "area": {"type": "string"}
+      }
+    }
+  }
+}

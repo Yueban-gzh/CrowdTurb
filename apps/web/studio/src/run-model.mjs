@@ -119,6 +119,8 @@ export function runStatus(job) {
 }
 
 function originalParameter(optimization) {
+  if (Array.isArray(optimization.combination))
+    return `组合试验 · ${optimization.combination.map(parameter => originalParameter({ parameter }).split(" · 参数试验")[0]).join("、")}`;
   const { type, target_id, floor_index } = optimization.parameter || {};
   const stair = type === "stair_width";
   const field = stair ? stairField : parameterSpecs[type];
@@ -141,6 +143,10 @@ export function taskInputSource(job) {
   const versioned = candidate || baseline != null;
   const invalid = versioned && (!Number.isSafeInteger(revision) || revision < 1);
   const original = baseline ? `原方案 V${baseline}` : "原方案快照";
+  if (Array.isArray(job.candidate_revisions)) {
+    const label = `候选布局 ${job.candidate_revisions.map(value => `V${value}`).join("、")}`;
+    return { revision: null, invalid: false, label, parameter: "", source: `${original} · ${label}`, action: "查看原方案输入" };
+  }
   const layout = candidate ? "候选布局" : "输入布局";
   const label = !versioned ? "保存的任务输入" : invalid ? `${layout}版本无效` : `${layout} V${revision}`;
   const parameter = !candidate && job.baseline_run_id && job.optimization ? originalParameter(job.optimization) : "";

@@ -16,7 +16,7 @@ from .building_workbench import BUILDING_VERSION
 FORMAT = "crowdturb-run-archive-1"
 RUN_FIELDS = (
     "run_id", "created_at", "updated_at", "source", "status", "scene_id", "scene_name",
-    "scene_revision", "confirmed_scene_revision", "baseline_run_id", "candidate_revision",
+    "scene_revision", "confirmed_scene_revision", "baseline_run_id", "candidate_revision", "candidate_revisions",
     "input_hash", "model_sha256", "baseline_only", "optimization", "problems", "reconstruction",
 )
 

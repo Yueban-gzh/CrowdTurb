@@ -3,10 +3,11 @@ import { ArrowRight, Box, FileArchive, LoaderCircle, Pause, Play, X } from "luci
 import SceneView from "./SceneView";
 import { countsAt, timing } from "./model.mjs";
 import { candidateLabels } from "./run-model.mjs";
+import type { ReviewOrigin } from "./paired-review";
 import "./archive-review.css";
 
 // Keep the review independent of the editor, local draft storage and the live run ID.
-export default function ArchiveReview({ onOpen, sample = false }: { onOpen?: () => void; sample?: boolean }) {
+export default function ArchiveReview({ onOpen, sample = false, source }: { onOpen?: () => void; sample?: boolean; source?: ReviewOrigin }) {
   const file = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController>(null);
   const [busy, setBusy] = useState(false);
@@ -30,11 +31,20 @@ export default function ArchiveReview({ onOpen, sample = false }: { onOpen?: () 
         if (!asset.ok) throw new Error("示例归档加载失败，请重试。");
         zip = new File([await asset.blob()], "two-floor-demo.zip", { type: "application/zip" });
       }
+      if (source) {
+        const bytes = await crypto.subtle.digest("SHA-256", await zip.arrayBuffer());
+        const digest = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
+        if (digest !== source.zip_sha256) throw new Error("ZIP 与报告记录的文件摘要不一致，请选择原始归档。");
+      }
       const response = await fetch("/api/workbench/archives/inspect", {
         method: "POST", body: zip, headers: { "Content-Type": "application/zip" }, signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message || "归档校验失败，请检查文件。");
+      if (source && (data.manifest.run.run_id !== source.run_id ||
+        data.views[source.view]?.trajectory.input_hash !== source.input_hash)) {
+        throw new Error("归档缺少报告所引用的运行或方案轨迹。");
+      }
       for (const [key, view] of Object.entries<any>(data.views)) {
         view.stats = timing(view.trajectory);
         view.native = view.layout;
@@ -58,8 +68,8 @@ export default function ArchiveReview({ onOpen, sample = false }: { onOpen?: () 
   </>;
   return <div className="archive-action review-open">
     <div>
-      <strong>只读回放 · 打开收到的 ZIP</strong>
-      <p>本地工作台会校验场景、轨迹和分析。支持标准归档与 Building 910 专项包，不写入项目或覆盖草稿。</p>
+      <strong>{source ? `回放 ${source.run_id} / ${source.view}` : "只读回放 · 打开收到的 ZIP"}</strong>
+      <p>{source ? `请选择原始 ZIP：${source.zip.split(/[\\/]/).at(-1)}` : "本地工作台会校验场景、轨迹和分析。支持标准归档与 Building 910 专项包，不写入项目或覆盖草稿。"}</p>
     </div>
     <input hidden ref={file} aria-label="选择运行归档 ZIP" type="file" accept=".zip,application/zip"
       onChange={e => { const zip = e.target.files?.[0]; e.target.value = ""; if (zip) void open(zip); }} />
@@ -69,14 +79,14 @@ export default function ArchiveReview({ onOpen, sample = false }: { onOpen?: () 
     {busy && <p role="status"><LoaderCircle size={14} className="spin" /> 正在核对各方案，较大的归档需要更多时间。
       <button onClick={() => request.current?.abort()}>停止等待</button></p>}
     {error && <p className="parameter-error" role="alert">{error}</p>}
-    {review && <Player review={review} onClose={() => setReview(null)} />}
+    {review && <Player review={review} initialKey={source?.view} onClose={() => setReview(null)} />}
   </div>;
 }
 
-function Player({ review, onClose }: { review: any; onClose: () => void }) {
+function Player({ review, onClose, initialKey = "baseline" }: { review: any; onClose: () => void; initialKey?: string }) {
   const { manifest, views, comparison } = review;
   const dialog = useRef<HTMLDialogElement>(null);
-  const [key, setKey] = useState("baseline");
+  const [key, setKey] = useState(initialKey);
   const [floor, setFloor] = useState(-1);
   const [dimension, setDimension] = useState("3d");
   const [heat, setHeat] = useState(false);

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+from copy import deepcopy
 import json
 import os
 import sys
@@ -17,12 +19,14 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PIL import Image, ImageDraw
+from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from apps.api.crowdturb.server import ApiServer
+from apps.api.crowdturb.archive_review import read_verified
 from apps.api.crowdturb.service import AppService
 from apps.api.crowdturb.store import Store
 
@@ -390,6 +394,75 @@ class ShellTests(unittest.TestCase):
 
 @unittest.skipUnless(MODEL_PATH.is_file(), "requires the local STDDN ONNX file")
 class OnnxWorkbenchTests(unittest.TestCase):
+    def test_batch_layout_comparison_combination_search_and_paired_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as cleanup:
+            api = ApiServerHarness(Path(directory) / "joint-layouts.sqlite3", MODEL_PATH)
+            cleanup.callback(api.close)
+            runs = "/api/workbench/runs"
+            confirmed = "/api/workbench/scene/confirmed"
+            source = api.request("GET", "/api/workbench/scene")[1]["building"]
+            for floor in source["floors"]:
+                floor["params"]["T"] = 3.2
+                floor["crowd"]["zones"] = floor["crowd"]["zones"][1:2]
+                floor["crowd"]["zones"][0]["count"] = 3
+
+            revisions = []
+            for stair_width, passage_width in ((1.4, 6), (2.8, 8)):
+                candidate = deepcopy(source)
+                candidate["stair"]["width_m"] = stair_width
+                candidate["floors"][0]["geometry"]["passages"][0]["width"] = passage_width
+                declaration = next(item for item in candidate["floors"][0]["variable_parameters"]
+                                   if item["type"] == "passage_width")
+                declaration.update(current_value=passage_width, scene_diff=[{"passage_id": "P1", "width": passage_width}])
+                status, body = api.request("POST", confirmed, {"scene": candidate})
+                self.assertEqual(status, 201, body)
+                revisions.append(body["building"]["meta"]["revision"])
+
+            def complete(endpoint, payload):
+                status, body = api.request("POST", endpoint, payload)
+                self.assertEqual(status, 202, body)
+                run = api.wait_for_run(body["run"]["run_id"])
+                self.assertEqual(run["status"], "succeeded", run)
+                return run
+
+            batches = []
+            for shift in (0, 0.8, 1.6):
+                scene = deepcopy(source)
+                for point in scene["floors"][0]["crowd"]["zones"][0]["polygon"]:
+                    point[0] += shift
+                baseline = complete(runs, {"scene": scene, "baseline_only": True})
+                compare = f"{runs}/{baseline['run_id']}/compare"
+                self.assertEqual(api.request("POST", compare, {"candidate_revisions": [revisions[0]] * 2})[0], 400)
+                batch = complete(compare, {"candidate_revisions": revisions})
+                self.assertEqual(batch["views"], ["baseline", "V0001", "V0002"], batch)
+                self.assertEqual([row["candidate_revision"] for row in batch["comparison"]["candidates"]], revisions)
+                batches.append(batch["run_id"])
+            status, report = api.request("POST", "/api/workbench/paired-review", {"run_ids": batches})
+            self.assertEqual(status, 200, report)
+            self.assertEqual((report["parameter"]["type"], report["minimum_starts"], report["time_margin_s"]), ("layout", 3, 1))
+            self.assertEqual([row["matched_starts"] for row in report["candidates"]], [3, 3])
+            self.assertEqual(len({group["initial_state_hash"] for group in report["groups"]}), 3)
+
+            options = {"combination": [{"type": "stair_width"}, {"type": "passage_width", "floor_index": 0, "target_id": "P1"}],
+                       "max_runs": 2}
+            combination = complete(compare, {"optimization": options})
+            evaluated = [row for row in combination["comparison"]["candidates"] if row["metrics"] is not None]
+            self.assertEqual(len(evaluated), 2, combination)
+            self.assertTrue(all(row["geometry_key"] and len(row["changes"]) == 2 for row in evaluated))
+            self.assertTrue(any(row["metrics"] is None for row in combination["comparison"]["candidates"]))
+            for run_id in (batches[0], combination["run_id"]):
+                with urlopen(f"{api.url}{runs}/{run_id}/archive", timeout=15) as response:
+                    manifest, verified, _ = read_verified(BytesIO(response.read()))
+                self.assertEqual(manifest["run"]["run_id"], run_id)
+                self.assertEqual(len(verified), 3)
+
+            status, diagnostics = api.request("GET", f"{runs}/{batches[0]}/views/V0001/diagnostics")
+            self.assertEqual(status, 200, diagnostics)
+            schema = json.loads((ROOT / "contracts/crowd-diagnostics.schema.json").read_text(encoding="utf-8"))
+            Draft202012Validator(schema).validate(diagnostics)
+            self.assertEqual(len(diagnostics["people"]), diagnostics["population"])
+            self.assertTrue(any(region["area"] == "一层通道 P1" for region in diagnostics["regions"]))
+
     def test_floor_parameter_evaluation_keeps_population_and_exposes_lazy_field(self):
         with tempfile.TemporaryDirectory() as directory:
             api = ApiServerHarness(Path(directory) / "parameters.sqlite3", MODEL_PATH)
@@ -409,11 +482,17 @@ class OnnxWorkbenchTests(unittest.TestCase):
                 self.assertGreater(len(run["views"]), 1)
                 prefix = f"/api/workbench/runs/{run['run_id']}/views/"
                 baseline = api.request("GET", prefix + "baseline/trajectory")[1]
+                status, summary = api.request("GET", f"/api/workbench/runs/{run['run_id']}/exit-times")
+                self.assertEqual(status, 200)
+                self.assertEqual(set(summary["completion_s"]), set(run["views"]))
                 for view in run["views"]:
                     manifest = api.request("GET", prefix + view)[1]
                     trajectory = api.request("GET", manifest["artifacts"]["trajectory"])[1]
                     self.assertEqual(manifest["scene_revision"], 7)
                     self.assertEqual(trajectory["scene_revision"], 7)
+                    exits = trajectory["exit_events"]
+                    expected = max(event["time_s"] for event in exits) if exits and not trajectory["frames"][-1]["agents"] else None
+                    self.assertEqual(summary["completion_s"][view], expected)
                     status, field = api.request("GET", manifest["artifacts"]["field"])
                     self.assertEqual(status, 200)
                     self.assertEqual(len(field["frames"]), len(trajectory["frames"]))

@@ -1,6 +1,7 @@
 """D's double-floor search adapter. Geometry stays in A; execution stays in E/C."""
 
 from copy import deepcopy
+from itertools import product
 import math
 from jsonschema import ValidationError
 
@@ -19,6 +20,18 @@ SUPPORTED = {"exit_width", "passage_width", "facility_center_x", "facility_cente
 
 def optimization_settings(scene, options=None, *, archived_baseline=False):
     options = {} if options is None else options
+    if isinstance(options, dict) and "combination" in options:
+        parameters = options["combination"]
+        if (set(options) - {"combination", "max_runs", "limits"} or not isinstance(parameters, list)
+                or not 2 <= len(parameters) <= 3):
+            raise ValueError("组合试验请选择 2 至 3 个不同的可调参数。")
+        configs = [optimization_settings(scene, {"parameter": parameter, "max_runs": options.get("max_runs", 6),
+                                                  "limits": options.get("limits", DEFAULT_LIMITS)})
+                   for parameter in parameters]
+        if any(config["parameter"] in parameters[:index] for index, config in enumerate(configs)):
+            raise ValueError("组合试验不能重复选择同一参数。")
+        return {"combination": [config["parameter"] for config in configs],
+                "max_runs": configs[0]["max_runs"], "limits": configs[0]["limits"]}
     if not isinstance(options, dict) or set(options) - {"parameter", "max_runs", "limits", "target_value", "target_values"}:
         raise ValueError("比较设置只接受参数、候选数量、修改额度与目标值。")
     if "target_value" in options and "target_values" in options:
@@ -75,6 +88,8 @@ def optimization_settings(scene, options=None, *, archived_baseline=False):
 
 
 def building_candidates(scene, options):
+    if "combination" in options:
+        return combination_candidates(scene, options)
     parameter = options["parameter"]
     targets = [options["target_value"]] if "target_value" in options else options.get("target_values")
     if parameter["type"] == "stair_width":
@@ -125,6 +140,70 @@ def building_candidates(scene, options):
                      "costs": {**modification_costs(item), "stair_expansion_m": 0.0},
                      "status": state, "reasons": reasons})
     return rows
+
+
+def combination_candidates(scene, options):
+    parameters = options["combination"]
+    rasters = {}
+    axes = []
+    for parameter in parameters:
+        if parameter["type"] == "stair_width":
+            width = scene["stair"]["width_m"]
+            values = {1.0, 4.0, round((1 + width) / 2, 3), round((4 + width) / 2, 3)}
+            axes.append(sorted(values - {width}))
+        else:
+            index = parameter["floor_index"]
+            floor = scene["floors"][index]
+            binding = {key: parameter[key] for key in ("type", "target_id")}
+            declaration = next(d for d in variable_parameters(floor)
+                               if all(d[key] == value for key, value in binding.items()))
+            current = declaration["current_value"]
+            values = sample_parameters(floor, [binding])[0]["values"]
+            if index not in rasters:
+                rasters[index] = rasterize(floor)
+            axes.append([value for value in values if value != current])
+    if any(not values for values in axes):
+        raise ValueError("至少一个已选参数没有可用的不同取值。")
+
+    # Visit far-apart grid points first so a small solve budget covers each axis.
+    pending = list(product(*(range(len(values)) for values in axes)))
+    scales = [max(1, len(values) - 1) for values in axes]
+    ordered = [pending.pop(0)]
+    while pending:
+        index = max(range(len(pending)), key=lambda i: min(
+            sum(((a - b) / scale) ** 2 for a, b, scale in zip(pending[i], chosen, scales))
+            for chosen in ordered))
+        ordered.append(pending.pop(index))
+
+    candidates = []
+    for number, point in enumerate(ordered, 1):
+        layout = deepcopy(scene)
+        costs = dict.fromkeys(BUILDING_COSTS, 0.0)
+        changes, reasons = [], []
+        floor_bindings = {index: [] for index in rasters}
+        for parameter, samples, index in zip(parameters, axes, point):
+            value = samples[index]
+            if parameter["type"] == "stair_width":
+                layout["stair"]["width_m"] = value
+                changes.append({"stair_width_m": value})
+                costs["stair_expansion_m"] = max(0.0, value - scene["stair"]["width_m"])
+            else:
+                floor_bindings[parameter["floor_index"]].append((parameter, value))
+        for index, bindings in floor_bindings.items():
+            floor = scene["floors"][index]
+            specs, values = zip(*bindings)
+            edits = parameter_changes(floor, specs, values)
+            item = evaluate_layout(floor, edits, base_raster=rasters[index])
+            changes.extend({"floor_index": index, **change} for change in item["changes"])
+            if item["input_hash"] is None:
+                reasons.extend(problem["msg"] for problem in item["problems"])
+                continue
+            layout["floors"][index] = apply_layout(floor, edits)
+            for key, value in modification_costs(item).items():
+                costs[key] += value
+        candidates.append({"candidate_id": f"C{number:04d}", "scene": layout, "changes": changes, "costs": costs,
+                           "status": "invalid" if reasons else "pending", "reasons": reasons})
+    return candidates
 
 
 def over_budget(row, options):
@@ -186,5 +265,5 @@ def compare_building(views, plans, options, threshold, basis):
             "time_range_s": analysis["time_range_s"],
             "density_estimator": analysis["density_estimator"],
             "recommendation_scope": ("已保存布局按实际计算的指标比较。"
-                                     if "candidate_revision" in options else
+                                     if "candidate_revision" in options or "candidate_revisions" in options else
                                      "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。")}

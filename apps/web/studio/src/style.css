@@ -1758,20 +1758,67 @@ small {
   margin-top: 6px;
   display: block;
 }
-.candidate-overview { padding: 12px 20px; border-bottom: 1px solid var(--line); }
-.candidate-overview h3 { margin: 0 0 6px; font-size: 14px; }
-.candidate-baseline { color: #50677e; font-size: 12px; margin: 0 0 10px; }
-.candidate-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.candidate-cards > li { border: 1px solid #d9e2ef; border-radius: 7px; overflow: hidden; }
-.candidate-cards > li.selected { border-color: #728abd; background: #f1f5fb; }
-.candidate-card-details { display: grid; gap: 5px; width: 100%; border: 0; background: transparent; color: #304760; padding: 10px; text-align: left; font-size: 12px; cursor: pointer; }
-.candidate-card-heading { display: flex; gap: 6px; justify-content: space-between; align-items: center; }
-.candidate-card-heading svg { flex-shrink: 0; }
-.candidate-card-outcome { color: #4a6179; }
-.candidate-card-reasons { margin: 0 10px 6px; color: #875531; font-size: 12px; overflow-wrap: anywhere; }
-.candidate-card-reasons p { margin: 3px 0; }
-.candidate-retry { margin: 0 10px 8px; }
+.candidate-overview { flex: 0 0 auto; min-width: 0; padding: 6px clamp(8px, 1.4vw, 20px); border-bottom: 1px solid var(--line); }
+.candidate-overview > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.candidate-overview > header h2 { margin: 0; font-size: 14px; }
+.candidate-overview > header p { margin: 3px 0 0; color: #50677e; font-size: 11px; }
+.comparison-table-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.candidate-overview > .comparison-table-scroll { max-height: clamp(118px, 24vh, 214px); }
+.comparison-table { width: 100%; min-width: 530px; border-spacing: 0; text-align: left; font-size: 12px; color: #304760; }
+.comparison-table th, .comparison-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.comparison-table th { font-weight: 600; }
+.comparison-table thead th { position: sticky; top: 0; z-index: 1; background: #f6f8fc; }
+.comparison-table tr:last-child td, .comparison-table tbody tr:last-child th { border-bottom: 0; }
+.comparison-table td:nth-child(2), .comparison-table td:nth-child(3), .comparison-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+.candidate-overview > .comparison-table-scroll td:is(:nth-child(2), :nth-child(3), :nth-child(4)) { white-space: nowrap; }
+.comparison-table .selected { background: #edf3fe; }
+.comparison-table .selected th { box-shadow: inset 3px 0 #627db2; }
+.comparison-table small, .comparison-table th span span, .comparison-table th > span { display: block; color: #50677e; font-size: 11px; font-weight: 400; }
+.comparison-table td p { margin: 3px 0 0; color: #775233; overflow-wrap: anywhere; }
+.candidate-card-details { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; border: 0; background: transparent; color: inherit; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+.candidate-card-details svg { flex-shrink: 0; }
+.candidate-card-details:hover, .candidate-card-details[aria-pressed="true"] { color: #2359a8; }
+.archive-player.paired-review[open] { height: fit-content; max-height: min(850px, 94dvh); grid-template-rows: auto minmax(0, 1fr); }
+.paired-review-body { min-width: 0; overflow: auto; padding: 12px 18px 18px; }
+.paired-review-body p { font-size: 12px; }
+.paired-run-anchor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12px; }
+.paired-run-anchor select { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--line); border-radius: 5px; text-overflow: ellipsis; }
+.paired-run-options { min-width: 0; margin: 10px 0; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }
+.paired-run-options label { display: flex; align-items: baseline; gap: 7px; margin: 4px 0; overflow-wrap: anywhere; }
+.paired-run-options label span, .paired-labels label { display: grid; min-width: 0; gap: 4px; }
+.paired-run-options small, .paired-labels small, .paired-group-list summary small { color: #50677e; font-weight: 400; overflow-wrap: anywhere; }
+.paired-labels label { max-width: 520px; margin: 8px 0; font-size: 12px; }
+.paired-labels input { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; }
+.paired-review-import { margin: 12px 0; font-size: 12px; }
+.paired-review-import > button { margin-top: 8px; }
+.paired-result { padding-top: 4px; }
+.paired-result h3, .paired-result h4 { margin: 4px 0 8px; }
+.paired-result h4 { margin-top: 14px; }
+.paired-conditions { margin: 2px 0 12px; color: #50677e; }
+.paired-baseline { background: #f6f8fc; }
+.paired-conclusion ul { margin: 8px 0; padding-left: 18px; font-size: 12px; }
+.paired-conclusion li { margin: 5px 0; line-height: 1.6; }
+.paired-group-list > .paired-review-group { margin-left: 12px; }
+@media (max-width: 600px) {
+  .paired-summary-scroll { overflow: visible; border: 0; }
+  .paired-summary-table { display: block; min-width: 0; }
+  .paired-summary-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .paired-summary-table > tbody { display: grid; gap: 8px; }
+  .paired-summary-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .paired-summary-table th { grid-column: 1 / -1; background: #f6f8fc; }
+  .paired-summary-table td { display: block; min-width: 0; overflow-wrap: anywhere; }
+  .paired-summary-table td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: #50677e; }
+}
+.paired-review-group { margin: 8px 0; }
+.paired-review-group > summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
+.evidence-source { text-align: left; overflow-wrap: anywhere; }
 .comparison-method { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.crowd-diagnostics { min-width: 0; }
+.crowd-diagnostics details { margin-top: 10px; }
+.crowd-diagnostics .comparison-table-scroll { max-height: 330px; margin-top: 8px; }
+.crowd-diagnostics .comparison-table { min-width: 440px; }
+.crowd-diagnostics .hotspot-filters > * { flex: 1; min-width: 0; }
+.crowd-diagnostics .text-action { text-align: left; }
 .comparison-changes p { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; margin: 6px 0; font-size: 12px; }
 .comparison-changes p span { color: #50677e; }
 .comparison-summary {
