@@ -174,7 +174,7 @@ def _put_json(z, name, data, files):
     files[name] = {"sha256": digest.hexdigest(), "bytes": z.getinfo(name).file_size}
 
 
-def _write(z, record, artifacts):
+def _write(z, record, artifacts, *, current_recommendation):
     views = artifacts["views"]
     require("baseline" in views and set(record.get("views", views)) == set(views),
             "运行清单缺少对应的方案产物。")
@@ -188,6 +188,12 @@ def _write(z, record, artifacts):
     original = artifacts.get("baseline_execution") if record.get("baseline_run_id") else execution
     files, entries, notes = {}, {}, []
     comparison = record.get("comparison")
+    if current_recommendation and comparison:
+        from packages.analysis.crowdturb_analysis.recommendation import LEGACY_COMPARISON, upgrade_comparison
+
+        if comparison.get("format") == LEGACY_COMPARISON:
+            comparison = upgrade_comparison(comparison, views)
+            notes.append("方案建议按当前规则复核。轨迹和指标沿用该次运行的保存结果。")
     candidates = {row["candidate_id"]: row for row in comparison["candidates"]} if comparison is not None else {}
     require(set(views) - {"baseline"} <= candidates.keys(), "已计算的方案缺少比较记录。")
     if not execution or not original:
@@ -225,12 +231,12 @@ def _write(z, record, artifacts):
         stream.write(json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8"))
 
 
-def write_archive(target, run_id, record, artifacts):
+def write_archive(target, run_id, record, artifacts, *, current_recommendation=False):
     """The caller owns the binary file and publishes it only after successful completion."""
     try:
         require(record["run_id"] == run_id, "运行编号与记录不一致。")
         with ZipFile(target, "w", compression=ZIP_DEFLATED, compresslevel=3) as z:
-            _write(z, record, artifacts)
+            _write(z, record, artifacts, current_recommendation=current_recommendation)
     except ArchiveError:
         raise
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError) as exc:

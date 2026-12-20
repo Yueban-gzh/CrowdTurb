@@ -9,6 +9,7 @@ from .sampling import sample_parameters
 from .candidates import parameter_changes
 from .comparison import COST_KEYS, comparability_errors, modification_costs
 from .core import analyze, validate_trajectory
+from .recommendation import BUILDING_COMPARISON, LEGACY_COMPARISON, recommend
 from layout_eval import apply_layout, evaluate_layout
 from scene_io import rasterize, variable_parameters
 
@@ -219,7 +220,9 @@ def _validate_view(view):
         raise ValueError("轨迹与该方案实际几何不一致。")
 
 
-def compare_building(views, plans, options, threshold, basis):
+def compare_building(views, plans, options, threshold, basis, *, comparison_format=BUILDING_COMPARISON):
+    if comparison_format not in (BUILDING_COMPARISON, LEGACY_COMPARISON):
+        raise ValueError("不支持的双层比较格式。")
     baseline = views["baseline"]
     _validate_view(baseline)
     _, analysis = analyze(baseline["trajectory"], threshold, basis, include_field=False)
@@ -244,23 +247,31 @@ def compare_building(views, plans, options, threshold, basis):
                     _, result = analyze(views[cid]["trajectory"], threshold, basis, include_field=False)
                     compared = result["metrics"]
                     deltas = {key: compared[key]["value"] - value["value"] for key, value in metrics.items()}
-                    changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]
-                    better = any(delta < -1e-9 for delta in changes)
-                    worse = any(delta > 1e-9 for delta in changes)
-                    state = "tradeoff" if better and worse else "worsened" if worse else "improved" if better else "unchanged"
-                    row.update(status=state, metrics=compared, deltas=deltas,
-                               result_id=views[cid]["trajectory"]["result_id"])
-                    if state == "improved":
-                        eligible.append(row)
+                    row.update(metrics=compared, deltas=deltas, result_id=views[cid]["trajectory"]["result_id"])
+                    if comparison_format == LEGACY_COMPARISON:
+                        changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]
+                        better = any(delta < -1e-9 for delta in changes)
+                        worse = any(delta > 1e-9 for delta in changes)
+                        row["status"] = ("tradeoff" if better and worse else "worsened" if worse
+                                         else "improved" if better else "unchanged")
+                        if row["status"] == "improved":
+                            eligible.append(row)
             except (ValueError, KeyError, ValidationError) as error:
                 row.update(status="incomparable", reasons=[str(error)])
         rows.append(row)
-    eligible.sort(key=lambda r: (r["metrics"]["remaining_at_end"]["value"],
-                                 r["metrics"]["congestion_area_time"]["value"], r["candidate_id"]))
-    for rank, row in enumerate(eligible, 1):
-        row["rank"] = rank
-    return {"format": "crowdturb-building-comparison-1", "baseline_metrics": metrics,
-            "candidates": rows, "recommendation": eligible[0]["candidate_id"] if eligible else "baseline",
+    if comparison_format == LEGACY_COMPARISON:
+        eligible.sort(key=lambda r: (r["metrics"]["remaining_at_end"]["value"],
+                                     r["metrics"]["congestion_area_time"]["value"], r["candidate_id"]))
+        for rank, row in enumerate(eligible, 1):
+            row["rank"] = rank
+        recommendation = eligible[0]["candidate_id"] if eligible else "baseline"
+    else:
+        recommendation = recommend(views, metrics, rows)
+        for row in rows:
+            if row["metrics"] is not None:
+                row["status"] = recommendation["outcomes"][row["candidate_id"]]
+    return {"format": comparison_format, "baseline_metrics": metrics,
+            "candidates": rows, "recommendation": recommendation,
             "policy": options, "threshold": analysis["threshold"],
             "time_range_s": analysis["time_range_s"],
             "density_estimator": analysis["density_estimator"],

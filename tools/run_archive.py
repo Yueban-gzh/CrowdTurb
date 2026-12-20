@@ -66,7 +66,7 @@ def export_runs(db, out_dir, run_ids):
                 ).fetchone()
                 require(row is not None, f"找不到运行 {run_id}")
                 with (Path(scratch) / path.name).open("xb") as stream:
-                    write_archive(stream, run_id, json.loads(row[0]), json.loads(row[1]))
+                    write_archive(stream, run_id, json.loads(row[0]), json.loads(row[1]), current_recommendation=True)
         # Publish complete files only. A concurrent export cannot overwrite an existing ZIP.
         for path in targets:
             os.link(Path(scratch) / path.name, path)

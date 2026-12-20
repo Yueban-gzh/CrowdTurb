@@ -451,10 +451,21 @@ class OnnxWorkbenchTests(unittest.TestCase):
             self.assertTrue(all(row["geometry_key"] and len(row["changes"]) == 2 for row in evaluated))
             self.assertTrue(any(row["metrics"] is None for row in combination["comparison"]["candidates"]))
             for run_id in (batches[0], combination["run_id"]):
+                status, match = api.request("GET", f"{runs}/{run_id}/recommendation")
+                self.assertEqual(status, 200, match)
+                status, saved = api.request("GET", f"{runs}/{run_id}")
+                self.assertEqual(status, 200, saved)
+                self.assertEqual(saved["run"]["comparison"]["recommendation"], match["recommendation"])
                 with urlopen(f"{api.url}{runs}/{run_id}/archive", timeout=15) as response:
-                    manifest, verified, _ = read_verified(BytesIO(response.read()))
+                    zip_bytes = response.read()
+                manifest, verified, comparison = read_verified(BytesIO(zip_bytes))
                 self.assertEqual(manifest["run"]["run_id"], run_id)
                 self.assertEqual(len(verified), 3)
+                self.assertEqual(comparison["recommendation"], match["recommendation"])
+                request = Request(f"{api.url}/api/workbench/archives/inspect", data=zip_bytes, method="POST",
+                                  headers={"Content-Type": "application/zip"})
+                with urlopen(request, timeout=15) as response:
+                    self.assertEqual(json.load(response)["recommendation"], match["recommendation"])
 
             status, diagnostics = api.request("GET", f"{runs}/{batches[0]}/views/V0001/diagnostics")
             self.assertEqual(status, 200, diagnostics)
@@ -462,6 +473,33 @@ class OnnxWorkbenchTests(unittest.TestCase):
             Draft202012Validator(schema).validate(diagnostics)
             self.assertEqual(len(diagnostics["people"]), diagnostics["population"])
             self.assertTrue(any(region["area"] == "一层通道 P1" for region in diagnostics["regions"]))
+
+            # A local replay record may have full native views and no editable copies.
+            store = api.server.service.store
+            record, artifacts = store.get_run(batches[0])
+            archived_id = "saved-layout-history"
+            artifacts["editable_scenes"] = {}
+            del artifacts["views"]["V0002"]["layout"]
+            store.save_run({**record, "run_id": archived_id, "applicable_candidates": []}, artifacts)
+            path = f"{runs}/{archived_id}"
+            status, historical = api.request("GET", path)
+            self.assertEqual(status, 200, historical)
+            self.assertEqual(historical["run"]["applicable_candidates"], ["V0001"])
+            status, applied = api.request("POST", path + "/views/V0001/apply", {})
+            self.assertEqual(status, 201, applied)
+            self.assertEqual(applied["building"]["applied_from"], {"run_id": archived_id, "candidate_id": "V0001"})
+            self.assertEqual(applied["building"]["floors"][0]["geometry"]["passages"][0]["width"], 6)
+            self.assertEqual(api.request("POST", path + "/views/V0002/apply", {})[0], 409)
+            self.assertEqual(store.get_run(archived_id)[0]["applicable_candidates"], [])
+
+            # The view still names the right feature, but its original input identity has changed.
+            bad_id = "saved-layout-wrong-input"
+            geometry = artifacts["views"]["V0001"]["layout"]["floors"][0]["geometry"]
+            geometry["passages"][0]["center"][1] += 0.3
+            store.save_run({**record, "run_id": bad_id, "applicable_candidates": []}, artifacts)
+            status, rejected = api.request("POST", f"{runs}/{bad_id}/views/V0001/apply", {})
+            self.assertEqual(status, 422, rejected)
+            self.assertEqual(store.latest_confirmed_building(), applied["building"])
 
     def test_floor_parameter_evaluation_keeps_population_and_exposes_lazy_field(self):
         with tempfile.TemporaryDirectory() as directory:

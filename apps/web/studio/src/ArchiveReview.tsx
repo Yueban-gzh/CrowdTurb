@@ -3,6 +3,7 @@ import { ArrowRight, Box, FileArchive, LoaderCircle, Pause, Play, X } from "luci
 import SceneView from "./SceneView";
 import { countsAt, timing } from "./model.mjs";
 import { candidateLabels } from "./run-model.mjs";
+import { BUILDING_COMPARISON, type BuildingRecommendation } from "./building-recommendation";
 import type { ReviewOrigin } from "./paired-review";
 import "./archive-review.css";
 
@@ -85,6 +86,7 @@ export default function ArchiveReview({ onOpen, sample = false, source }: { onOp
 
 function Player({ review, onClose, initialKey = "baseline" }: { review: any; onClose: () => void; initialKey?: string }) {
   const { manifest, views, comparison } = review;
+  const assessment: BuildingRecommendation | null = review.recommendation ?? null;
   const dialog = useRef<HTMLDialogElement>(null);
   const [key, setKey] = useState(initialKey);
   const [floor, setFloor] = useState(-1);
@@ -96,6 +98,11 @@ function Player({ review, onClose, initialKey = "baseline" }: { review: any; onC
   const counts = countsAt(view.trajectory, view.scene, time);
   const origin = manifest.run.reconstruction;
   const row = comparison?.candidates?.find((c: any) => c.candidate_id === key);
+  const status = assessment?.outcomes[key] ?? row?.status;
+  const label = (id: string) => {
+    const layout = comparison?.candidates?.find((candidate: any) => candidate.candidate_id === id);
+    return id === "baseline" ? "原方案" : layout?.candidate_revision ? `布局 V${layout.candidate_revision}` : id;
+  };
 
   useEffect(() => {
     const element = dialog.current!;
@@ -138,7 +145,7 @@ function Player({ review, onClose, initialKey = "baseline" }: { review: any; onC
       {["2d", "3d"].map(d => <button key={d} aria-pressed={dimension === d}
         onClick={() => setDimension(d)}>{d.toUpperCase()}</button>)}
       <button aria-pressed={heat} onClick={() => setHeat(!heat)}>热力图</button>
-      <span>{row && candidateLabels[row.status]}　初始 {initial} 人 · 末帧剩余 {remaining} 人 · {complete == null ? "未全部离场" : "全部离场 " + complete.toFixed(2) + " s"}</span>
+      <span>{status && candidateLabels[status]}　初始 {initial} 人 · 末帧剩余 {remaining} 人 · {complete == null ? "未全部离场" : "全部离场 " + complete.toFixed(2) + " s"}</span>
     </div>
     <div className="review-viewport">
       <SceneView view={view} native={view.native} time={time} floor={floor} selected="" onSelect={() => {}}
@@ -157,6 +164,13 @@ function Player({ review, onClose, initialKey = "baseline" }: { review: any; onC
     <footer>
       <strong>全场在场 {counts.present} 人 · 已离场 {counts.exited} 人</strong>
       <span>位置与热力取自 {counts.sampleTime.toFixed(2)} s 保存帧，人数按离场事件更新。</span>
+      {assessment && Object.keys(assessment.outcomes).length > 0 && <div className="archive-assessment" aria-label="归档建议摘要">
+        <strong>{assessment.preferred.length ? `本次建议 ${assessment.preferred.map(label).join("、")}` : "没有符合综合改善条件的候选"}</strong>
+        {assessment.fastest.length > 0 && <span>清空最快 {assessment.fastest.map(label).join("、")}</span>}
+        {assessment.fewest_remaining.length > 0 && <span>剩余最少 {assessment.fewest_remaining.map(label).join("、")}</span>}
+        {assessment.lowest_congestion.length > 0 && <span>拥堵最低 {assessment.lowest_congestion.map(label).join("、")}</span>}
+        {comparison?.format !== BUILDING_COMPARISON && <small>按当前规则复核历史记录</small>}
+      </div>}
       {origin && <span>原始运行 {origin.source_runs[key]} · 网格、分析与比较由本地重建。</span>}
       <details><summary>复核信息与文件摘要</summary>
         <p>输入 SHA-256　{view.trajectory.input_hash}</p>

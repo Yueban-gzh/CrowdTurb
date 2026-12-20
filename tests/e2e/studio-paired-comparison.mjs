@@ -30,7 +30,7 @@ const checkViews = (candidate, time, floor) => page.waitForFunction(({ candidate
 
 try {
   let omitTimingOnce = true;
-  await page.route(`**/runs/${encodeURIComponent(run)}/exit-times`, route => {
+  await page.route(`**/runs/${encodeURIComponent(run)}/recommendation`, route => {
     if (!omitTimingOnce) return route.continue();
     omitTimingOnce = false;
     return route.fulfill({ status: 503, json: { error: { message: "摘要故障演练" } } });
@@ -38,7 +38,7 @@ try {
   await page.goto(url);
   await page.getByTestId("scene-canvas").waitFor();
   await page.getByRole("button", { name: "对比", exact: true }).click();
-  const retry = page.getByRole("button", { name: "重试读取离场时间" });
+  const retry = page.getByRole("button", { name: "重试读取方案建议" });
   await retry.waitFor();
   await retry.click();
   await row("D0003").getByText(/75\.20 s/).waitFor();
@@ -56,6 +56,11 @@ try {
   await checkViews("D0003", 24, 0);
   await row("D0002").locator(".candidate-card-details").click();
   await checkViews("D0002", 24, 0);
+  const openProperties = page.getByRole("button", { name: "打开属性面板", exact: true });
+  if (await openProperties.isVisible()) await openProperties.click();
+  const chooseCandidate = page.getByRole("button", { name: "选择修改方案 B" });
+  await chooseCandidate.click();
+  assert.equal(await chooseCandidate.getAttribute("aria-pressed"), "true");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await table.evaluate(el => el.parentElement.clientWidth < el.scrollWidth && el.parentElement.clientWidth <= 390),
     "the table should scroll within the mobile workbench");
@@ -130,7 +135,22 @@ try {
   await archive.setInputFiles(zip);
   await replay.getByTestId("scene-canvas").waitFor({ timeout: 110000 });
   assert.equal(await replay.getByLabel("归档方案").inputValue(), "D0003");
+  const advice = replay.getByLabel("归档建议摘要");
+  await advice.getByText("本次建议 D0002", { exact: true }).waitFor();
+  await advice.getByText("清空最快 D0003", { exact: true }).waitFor();
+  await advice.getByText("按当前规则复核历史记录", { exact: true }).waitFor();
   await replay.getByRole("button", { name: "关闭归档回放" }).click();
+  const refreshedArchive = await page.request.get(`/api/workbench/runs/${encodeURIComponent(run)}/archive`, { timeout: 90000 });
+  assert.ok(refreshedArchive.ok());
+  const refreshedReview = await page.request.post("/api/workbench/archives/inspect", {
+    data: await refreshedArchive.body(), headers: { "Content-Type": "application/zip" }, timeout: 110000,
+  });
+  assert.ok(refreshedReview.ok());
+  const refreshed = await refreshedReview.json();
+  assert.equal(refreshed.comparison.format, "crowdturb-building-comparison-2");
+  assert.deepEqual(refreshed.comparison.recommendation, refreshed.recommendation);
+  assert.deepEqual(refreshed.recommendation.preferred, ["D0002"]);
+  assert.deepEqual(refreshed.recommendation.fastest, ["D0003"]);
   if (process.env.STUDIO_STAIR_PAIRED_REPORT) {
     await editRecords();
     await file.setInputFiles(process.env.STUDIO_STAIR_PAIRED_REPORT);
@@ -162,9 +182,13 @@ try {
       { candidate_id: "failed", status: "failed", reasons: ["求解器异常结束"] });
     await route.fulfill({ response, json: data });
   });
-  await page.route(`**/runs/${encodeURIComponent(run)}/exit-times`, route => route.fulfill({
-    json: { completion_s: { baseline: 85.28, D0002: 85.2, D0003: null } },
-  }));
+  await page.route(`**/runs/${encodeURIComponent(run)}/recommendation`, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.recommendation.completion_s.D0003 = null;
+    data.recommendation.fastest = ["D0002", "baseline"];
+    await route.fulfill({ response, json: data });
+  });
   await page.reload();
   await row("D0003").getByText("未全部离场").waitFor();
   assert.match(await row("D0003").innerText(), /19 人/);
@@ -172,7 +196,7 @@ try {
   assert.match(await row("failed").innerText(), /计算失败\s+求解器异常结束/);
   assert.deepEqual(await records(), storedBefore);
   assert.deepEqual(errors, []);
-  console.log("PASS three STDDN schemes, time summary retry, on-demand playback, responsive table, paired evidence and archive replay");
+  console.log("PASS stored STDDN schemes, recommendation retry, shared archive advice, paired evidence and archive replay");
 } finally {
   await browser.close();
 }

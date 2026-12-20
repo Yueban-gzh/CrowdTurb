@@ -81,7 +81,7 @@ class BuildingSearchTests(unittest.TestCase):
                   "costs": dict.fromkeys(BUILDING_COSTS, 0)} for key in ("A", "B")]
         report = compare_building({"baseline": baseline, "A": candidate}, plans, options, 1.5, "unit test")
         self.assertEqual([r["status"] for r in report["candidates"]], ["unchanged", "pending"])
-        self.assertEqual(report["recommendation"], "baseline")
+        self.assertEqual(report["recommendation"]["preferred"], [])
         candidate["scene"]["walkable"][0][0] = not candidate["scene"]["walkable"][0][0]
         report = compare_building({"baseline": baseline, "A": candidate}, plans, options, 1.5, "unit test")
         self.assertEqual(report["candidates"][0]["status"], "incomparable")

@@ -42,7 +42,11 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 
 候选保留 invalid/duplicate/over_budget/pending/failed/incomparable/improved/worsened/unchanged/tradeoff。几何重复、超过预算、超过实际执行次数均不伪装成求解结果。固定同一批初始人员、模型、种子、时长与算法设置，重新应用每个候选的完整双层几何。
 
-双层工作台比较使用独立标记 `format: crowdturb-building-comparison-1`，不冒充现有单层 comparison 0.1.0：包含 baseline_metrics、candidates、recommendation、policy、threshold、density_estimator、time_range_s；候选包含编号、带 floor_index 的修改或 stair_width_m、五类 costs、状态、原因及已求解指标。至少一项效果改善且另一不变差才进入推荐，按残留人数、拥堵量、ID 排序；未评价不等于无改善。
+双层工作台新运行比较使用 `format: crowdturb-building-comparison-2`。包含 `baseline_metrics`、`candidates`、`recommendation`、`policy`、`threshold`、`density_estimator`、`time_range_s`。候选保留编号、修改、代价、状态、原因和已求解指标。
+
+`recommendation` 采用 [建议 Schema](building-recommendation.schema.json)，原方案键为 `baseline`。在已求解且可比的方案中，比较剩余人数、累计拥堵量和全员离场时间。双方均清空才比较时间差，差在 1 秒以内按接近处理。候选至少一项改善且其余指标无退化时可进入建议。如另一个合格候选在三项中没有任何损失且至少一项有明确改善，则只保留后者。多个各有优点的方案可以并列。最快、剩余最少和拥堵最低分别记录，同项全部持平时省略该项领先者。尚未清空或空人群的完成时间为 `null`。不可比、非法、重复、超预算、失败和未执行的方案不参加评价。
+
+`GET /api/workbench/runs/{run_id}/recommendation` 返回 `{recommendation}`。已有 `crowdturb-building-comparison-1` 仍用原有双指标字段和排名验证历史归档。读取历史运行建议时，从保存指标和离场事件按当前规则复核。新运行随比较保存结构化建议，Studio 与只读归档回放读取同一口径。多站位复核仍单独核对起点覆盖和拥堵口径。
 
 ## 产物与显示
 

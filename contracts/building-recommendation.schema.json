@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CrowdTurb recommendation for a single comparable batch",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["time_margin_s", "completion_s", "outcomes", "preferred", "fewest_remaining", "fastest", "lowest_congestion"],
+  "properties": {
+    "time_margin_s": {"type": "number", "const": 1},
+    "completion_s": {
+      "type": "object",
+      "required": ["baseline"],
+      "propertyNames": {"$ref": "#/$defs/plan"},
+      "additionalProperties": {"type": ["number", "null"], "minimum": 0}
+    },
+    "outcomes": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/candidate"},
+      "additionalProperties": {"enum": ["improved", "unchanged", "tradeoff", "worsened"]}
+    },
+    "preferred": {
+      "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/candidate"}
+    },
+    "fewest_remaining": {"$ref": "#/$defs/plans"},
+    "fastest": {"$ref": "#/$defs/plans"},
+    "lowest_congestion": {"$ref": "#/$defs/plans"}
+  },
+  "$defs": {
+    "plan": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,80}$"},
+    "candidate": {"allOf": [{"$ref": "#/$defs/plan"}, {"not": {"const": "baseline"}}]},
+    "plans": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/plan"}}
+  }
+}

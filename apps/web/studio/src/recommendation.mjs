@@ -1,16 +1,16 @@
-// The empty key identifies the original plan. Each group holds the same metrics
-// for its measured plans, without scores or weights across different units.
+// Display selection for multi-start reports. Eligibility already comes from
+// the report's cross-start and density checks.
 const EPS = 1e-9;
 export const ORIGINAL_PLAN = "";
 export const COMPLETION_MARGIN_S = 1;
 
-function improves(groups, left, right, timeMargin, allowTimeTie) {
+function improves(groups, left, right, timeMargin) {
   let better = false;
   for (const group of groups) {
     if (!Object.hasOwn(group, left) || !Object.hasOwn(group, right)) return false;
     const a = group[left], b = group[right];
     const time = a.complete != null && b.complete != null ? a.complete - b.complete : 0;
-    if (a.remaining > b.remaining || a.congestion - b.congestion > EPS || time > (allowTimeTie ? timeMargin : 0) + EPS) return false;
+    if (a.remaining > b.remaining || a.congestion - b.congestion > EPS || time > EPS) return false;
     better ||= a.remaining < b.remaining || b.congestion - a.congestion > EPS || time < -timeMargin - EPS;
   }
   return better;
@@ -29,16 +29,14 @@ function leaders(groups, keys, metric, margin) {
 
 /**
  * @param {Record<string, {remaining: number, congestion: number, complete?: number | null}>[]} groups
- * @param {{eligible?: string[], timeMargin?: number, timingReady?: boolean}} options
+ * @param {{eligible: string[], timeMargin?: number}} options
  */
-export function compareObjectives(groups, { eligible, timeMargin = COMPLETION_MARGIN_S, timingReady = true } = {}) {
+export function compareObjectives(groups, { eligible, timeMargin = COMPLETION_MARGIN_S }) {
   const keys = Object.keys(groups[0] ?? {});
-  const qualified = eligible ?? (timingReady
-    ? keys.filter(key => key !== ORIGINAL_PLAN && improves(groups, key, ORIGINAL_PLAN, timeMargin, true)) : []);
   return {
-    preferred: qualified.filter(key => !qualified.some(other => other !== key && improves(groups, other, key, timeMargin, false))),
+    preferred: eligible.filter(key => !eligible.some(other => other !== key && improves(groups, other, key, timeMargin))),
     fewestRemaining: leaders(groups, keys, "remaining", 0),
-    fastest: timingReady ? leaders(groups, keys, "complete", timeMargin) : [],
+    fastest: leaders(groups, keys, "complete", timeMargin),
     lowestCongestion: leaders(groups, keys, "congestion", 0),
   };
 }

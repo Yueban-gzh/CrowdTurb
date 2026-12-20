@@ -9,6 +9,7 @@ export default function DecisionPanel({ bundle, candidate, decision, error, disa
   const [choice, setChoice] = useState(related ? decision.selected_view : "");
   const [note, setNote] = useState(related ? decision.note : "");
   const [working, setWorking] = useState(false), [failure, setFailure] = useState("");
+  const canRetainCandidate = bundle.run.applicable_candidates?.includes(candidate);
   const current = related && decision.storage === "current_browser" && decision.selected_view === choice && decision.note === note.trim();
   async function record() {
     setWorking(true); setFailure("");
@@ -19,8 +20,9 @@ export default function DecisionPanel({ bundle, candidate, decision, error, disa
   return <div className="property-section decision-panel">
     <h3>选用哪个方案</h3>
     <p className="property-note">先选择，再保留所选布局的新版本并记录判断。修改不会覆盖本次计算。</p>
-    <button className={"outlined full " + (choice === "baseline" ? "chosen" : "")} disabled={disabled || working} onClick={() => setChoice("baseline")}>保留原方案 A{choice === "baseline" && <Check size={14} />}</button>
-    <button className={"outlined full " + (choice === candidate ? "chosen" : "")} disabled={disabled || working || !bundle.run.applicable_candidates?.includes(candidate)} onClick={() => setChoice(candidate)}>选择修改方案 B{choice === candidate && <Check size={14} />}</button>
+    <button className={"outlined full " + (choice === "baseline" ? "chosen" : "")} aria-pressed={choice === "baseline"} disabled={disabled || working} onClick={() => setChoice("baseline")}>保留原方案 A{choice === "baseline" && <Check size={14} />}</button>
+    <button className={"outlined full " + (choice === candidate ? "chosen" : "")} aria-pressed={choice === candidate} disabled={disabled || working || !canRetainCandidate} onClick={() => setChoice(candidate)}>选择修改方案 B{choice === candidate && <Check size={14} />}</button>
+    {!canRetainCandidate && <p className="property-note">此记录的修改方案可回放。要保留它，请用可编辑布局重新计算一条对比。</p>}
     <label className="decision-note">选择理由（可选）<textarea aria-label="方案选择理由" rows={3} maxLength={2000} disabled={disabled || working} placeholder="例如：更重视全部人员离场时间，因此保留原方案。" value={note} onChange={(e) => setNote(e.target.value)} /></label>
     <button className="outlined full decision-record" disabled={disabled || working || !choice || current} onClick={record}>{working ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}{working ? "正在保留布局…" : current ? `已记录 · 布局 V${decision.saved_revision}` : "保留布局并记录选择"}</button>
     {(failure || error) && <p className="parameter-error" role="alert">{failure || error}</p>}

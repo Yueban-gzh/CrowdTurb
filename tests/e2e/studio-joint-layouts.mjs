@@ -111,6 +111,20 @@ try {
   await openRun(combined.run_id, "compare");
   await table.getByRole("rowheader", { name: /组合 C0001/ }).waitFor();
   assert.match(await table.innerText(), /未执行/);
+  assert.equal(combined.comparison.format, "crowdturb-building-comparison-2");
+  assert.equal(await table.getByText("本次建议", { exact: true }).count(), combined.comparison.recommendation.preferred.length);
+  const zip = await page.request.get(`${endpoint}/${combined.run_id}/archive`);
+  assert.ok(zip.ok());
+  await page.getByRole("button", { name: "查看运行记录", exact: true }).click();
+  const project = page.getByRole("dialog", { name: "项目与运行记录" });
+  await project.getByLabel("选择运行归档 ZIP").setInputFiles({
+    name: "组合验收.zip", mimeType: "application/zip", buffer: await zip.body(),
+  });
+  const archive = page.getByRole("dialog", { name: "归档只读回放" });
+  await archive.getByLabel("归档建议摘要").waitFor();
+  const preferred = combined.comparison.recommendation.preferred;
+  await archive.getByText(preferred.length ? `本次建议 ${preferred.join("、")}` : "没有符合综合改善条件的候选", { exact: true }).waitFor();
+  assert.equal(await archive.getByText("按当前规则复核历史记录", { exact: true }).count(), 0);
 
   await openRun(original, "analysis");
   await page.getByRole("button", { name: "查看受阻与排队" }).click();

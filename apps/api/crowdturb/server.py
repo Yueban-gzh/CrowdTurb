@@ -213,6 +213,11 @@ def make_handler(service: AppService):
                     if record["status"] != "succeeded" or record.get("source") != "stddn":
                         raise ApiError(409, "preview_unavailable", "这次评估还没有可读取的离场记录。")
                     return {"completion_s": service.preview_exit_times(artifacts)}, HTTPStatus.OK
+                if len(parts) == 5 and parts[4] == "recommendation":
+                    comparison = record.get("comparison")
+                    if record["status"] != "succeeded" or record.get("source") != "stddn" or not comparison:
+                        raise ApiError(409, "recommendation_unavailable", "这次运行没有可供比较的方案结果。")
+                    return {"recommendation": service.preview_recommendation(comparison, artifacts)}, HTTPStatus.OK
                 if len(parts) in (6, 7) and parts[4] == "views":
                     if record["status"] != "succeeded":
                         raise ApiError(409, "preview_unavailable", "这次评估还没有可播放的结果。")

@@ -1,0 +1,9 @@
+{
+  "time_margin_s": 1,
+  "completion_s": {"baseline": 50, "S0001": 50.5, "S0002": 45},
+  "outcomes": {"S0001": "improved", "S0002": "tradeoff"},
+  "preferred": ["S0001"],
+  "fewest_remaining": [],
+  "fastest": ["S0002"],
+  "lowest_congestion": ["S0001"]
+}

@@ -19,7 +19,9 @@
 
 从「打开项目」或已有结果的「数据与版本」选择「打开运行归档」。支持本页的标准 ZIP 和下面的 Building 910 专项包。校验由浏览器当前连接的工作台 API 执行。默认地址为本机，使用外部 API 时请先确认该服务可接收项目资料。
 
-`POST /api/workbench/archives/inspect` 请求体为 ZIP 原始字节，类型为 `application/zip`。成功返回 HTTP 200 JSON，含 `manifest`、按方案键索引的 `views` 和可为空的 `comparison`。每个可回放视图含 `layout`、`scene`（计算网格）、`trajectory`、`analysis`。清单中 `native_scene=false` 的历史候选仍列出，禁用其回放。此接口不创建运行、不应用候选、不写入项目库，不调用模型。关闭窗口后再次打开需重新选包。
+`POST /api/workbench/archives/inspect` 请求体为 ZIP 原始字节，类型为 `application/zip`。成功返回 HTTP 200 JSON，含 `manifest`、按方案键索引的 `views`、可为空的 `comparison` 和 `recommendation`。每个可回放视图含 `layout`、`scene`（计算网格）、`trajectory`、`analysis`。清单中 `native_scene=false` 的历史候选仍列出，禁用其回放。此接口不创建运行、不应用候选、不写入项目库，不调用模型。关闭窗口后再次打开需重新选包。
+
+新导出的 `comparison.json` 使用双层比较 v2，记录与 Studio 相同的 [结构化建议](building-recommendation.schema.json)。重新导出旧运行时，沿用原轨迹和指标并按当前规则写入建议，清单标明此次复核。校验时核对保存建议、单项领先者和各方案的全员离场时间。打开已有 v1 ZIP 时，先核对历史比较和排名，再按当前规则另算只读建议。专项包适配工具继续保留可复现的历史输出。
 
 两种包共用下文的几何与分析复核。专项包按原始轨迹重建分析和比较，保留原编号，复核编号不能用于查询本机运行。响应一次包含已验证的可回放方案，数据库历史记录另走按需读取。校验超过当前模块能力时保留原文件，按当时的版本复核。
 

@@ -18,7 +18,7 @@ from jsonschema import Draft7Validator
 from .building_workbench import BUILDING_VERSION
 from .floorplans import MAX_IMAGE_BYTES, PARSER_VERSION, inspect_image, parse_orthogonal_lines
 from .ifc_preview import IfcPreviewError, preview_ifc
-from .run_archive import ArchiveError, filename, write_archive
+from .run_archive import ArchiveError, check_candidate, filename, view_entry, write_archive
 from .run_context import execution_context
 from .store import Store, database_lease
 from .workbench import _run_workbench_worker, initial_building, run_live_layout, run_preview
@@ -42,6 +42,19 @@ def utc_now() -> str:
 
 def _is_workbench(record: dict) -> bool:
     return record.get("kind") in (None, "workbench")
+
+
+def _archived_layout_options(record, artifacts):
+    """Find local saved comparisons whose candidate contains its original native layout."""
+    if record.get("status") != "succeeded" or record.get("source") != "stddn" or record.get("reconstruction"):
+        return {}
+    views = artifacts["views"]
+    if "baseline" not in views:
+        return {}
+    return {row["candidate_id"]: row for row in (record.get("comparison") or {}).get("candidates", ())
+            if row["candidate_id"] != "baseline" and row.get("metrics") is not None
+            and row["status"] in ("improved", "unchanged", "tradeoff", "worsened")
+            and views.get(row["candidate_id"], {}).get("layout")}
 
 
 def _summary(record: dict) -> dict:
@@ -196,7 +209,8 @@ class AppService:
         job["updated_at"] = utc_now()
         self.store.update_floorplan_parse(job, "running")
 
-    def confirm_building(self, scene: dict, *, source_run=None, source_candidate=None, saved_sources=None) -> dict:
+    def confirm_building(self, scene: dict, *, source_run=None, source_candidate=None, saved_sources=None,
+                         recorded_start=None) -> dict:
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if not isinstance(scene, dict) or scene.get("version") != BUILDING_VERSION:
@@ -211,7 +225,9 @@ class AppService:
             plan = meta.get("floorplan")
             if plan is not None and (not isinstance(plan, dict) or not plan.get("calibration")):
                 raise ApiError(422, "unconfirmed_scale", "请先完成楼层平面图的比例尺标定。")
-        normalized = self.validate_scene(scene)["scene"]
+        validated = (self.validate_scene(scene) if recorded_start is None
+                     else self.validate_scene(scene, recorded_start=recorded_start))
+        normalized = validated["scene"]
         meta = scene.get("meta")
         if isinstance(meta, dict) and isinstance(meta.get("name"), str) and meta["name"].strip():
             normalized["meta"]["name"] = meta["name"]
@@ -223,14 +239,37 @@ class AppService:
     def apply_candidate(self, run_id: str, candidate_id: str) -> dict:
         record, artifacts = self.get_preview(run_id)
         scene = artifacts.get("editable_scenes", {}).get(candidate_id)
-        if record["status"] != "succeeded" or scene is None:
+        if record["status"] != "succeeded":
             raise ApiError(409, "candidate_unavailable", "此方案没有可以应用的已评估场景。")
-        row = next((row for row in record["comparison"]["candidates"] if row["candidate_id"] == candidate_id), {})
-        base_revision = row.get("candidate_revision") or record.get("confirmed_scene_revision")
+        rows = (record.get("comparison") or {}).get("candidates", ())
+        row = next((row for row in rows if row["candidate_id"] == candidate_id), {})
+        recorded_start = None
+        if scene is None:
+            if candidate_id not in _archived_layout_options(record, artifacts):
+                raise ApiError(409, "candidate_unavailable", "此记录没有可保存的修改布局。")
+            from packages.analysis.crowdturb_analysis.comparison import comparability_errors
+
+            view = artifacts["views"][candidate_id]
+            scene, trace = view["layout"], view["trajectory"]
+            try:
+                check_candidate(scene, row)
+                view_entry(candidate_id, view, scene)
+                if (row["metrics"] != view["analysis"]["metrics"]
+                        or comparability_errors(artifacts["views"]["baseline"]["trajectory"], trace)):
+                    raise ValueError("修改方案的指标或计算条件与原记录不一致。")
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                raise ApiError(422, "candidate_not_verified", f"保存前无法核对修改方案：{exc}") from exc
+            recorded_start = {"input_hash": trace["input_hash"], "agents": trace["frames"][0]["agents"]}
+        # A historical version number can be from a different database. Resolve
+        # archived floorplan sources by their own hashes in confirm_building.
+        base_revision = None
+        if recorded_start is None:
+            base_revision = row.get("candidate_revision") or record.get("confirmed_scene_revision")
         original = self.store.get_confirmed_building(base_revision) if base_revision else None
         return self.confirm_building(
             scene, source_run=run_id, source_candidate=candidate_id,
             saved_sources=original.get("floorplan_sources", []) if original else None,
+            recorded_start=recorded_start,
         )
 
     def _floorplan_sources(self, scene: dict) -> list[dict]:
@@ -260,13 +299,16 @@ class AppService:
             raise ApiError(404, "building_not_found", "未找到该双层场景版本。")
         return building
 
-    def validate_scene(self, scene):
+    def validate_scene(self, scene, *, recorded_start=None):
         if self.team_fixtures is None:
             raise ApiError(503, "team_modules_unavailable", "请配置团队模块目录。")
         if not isinstance(scene, dict):
             raise ApiError(400, "invalid_scene", "请提供完整双层场景。")
         try:
-            return _run_workbench_worker(self.team_fixtures, scene, ["--validate-scene"])
+            if recorded_start is None:
+                return _run_workbench_worker(self.team_fixtures, scene, ["--validate-scene"])
+            return _run_workbench_worker(self.team_fixtures, {"scene": scene, "recorded_start": recorded_start},
+                                         ["--validate-saved-candidate"])
         except ResourceBudgetExceeded as error:
             raise ApiError(422, "resource_budget_exceeded", str(error)) from error
         except TimeoutError as error:
@@ -519,6 +561,9 @@ class AppService:
             raise ApiError(410, "legacy_run_removed", "该运行来自已移除的单层流程，请重新评估双层布局。")
         summary = _summary(record)
         summary.setdefault("baseline_stair_width_m", artifacts["scene"].get("stair", {}).get("width_m"))
+        archived = _archived_layout_options(record, artifacts)
+        if archived:
+            summary["applicable_candidates"] = list(dict.fromkeys([*summary.get("applicable_candidates", ()), *archived]))
         return summary, artifacts
 
     def export_preview(self, run_id, target):
@@ -527,7 +572,7 @@ class AppService:
             if record["status"] != "succeeded" or record.get("source") != "stddn":
                 raise ApiError(409, "archive_unavailable", "只能导出已完成的 STDDN 运行。")
             name = filename(run_id)
-            write_archive(target, run_id, record, artifacts)
+            write_archive(target, run_id, record, artifacts, current_recommendation=True)
             return name
         except ArchiveError as exc:
             raise ApiError(422, "invalid_archive", str(exc)) from exc
@@ -539,16 +584,20 @@ class AppService:
     @staticmethod
     def preview_exit_times(artifacts):
         """Summarize saved exit events without transferring every view's frames."""
-        completion = {}
-        for key, view in artifacts["views"].items():
-            trace = view["trajectory"]
-            frames, events = trace.get("frames"), trace.get("exit_events")
-            if trace.get("population_mode") != "fixed_closed" or not frames or not isinstance(events, list):
-                continue
-            initial = len(frames[0]["agents"])
-            if len(events) + len(frames[-1]["agents"]) == initial:
-                completion[key] = max(event["time_s"] for event in events) if events and len(events) == initial else None
-        return completion
+        from packages.analysis.crowdturb_analysis.recommendation import completion_times
+
+        return completion_times(artifacts["views"])
+
+    @staticmethod
+    def preview_recommendation(comparison, artifacts):
+        from packages.analysis.crowdturb_analysis.recommendation import BUILDING_COMPARISON, recommend
+
+        if comparison["format"] == BUILDING_COMPARISON:
+            return comparison["recommendation"]
+        try:
+            return recommend(artifacts["views"], comparison["baseline_metrics"], comparison["candidates"])
+        except (ValueError, TypeError, KeyError) as error:
+            raise ApiError(422, "recommendation_unavailable", "保存记录缺少有效的方案指标或离场事件。") from error
 
     @staticmethod
     def preview_diagnostics(artifacts, view_key, view):

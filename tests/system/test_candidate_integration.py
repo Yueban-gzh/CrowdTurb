@@ -128,7 +128,7 @@ class CandidateIntegrationTests(unittest.TestCase):
         self.assertEqual(scene, before)
         self.assertEqual(len(requests), 3)
         baseline = requests[0]
-        self.assertEqual(preview["comparison"]["recommendation"], "baseline")
+        self.assertEqual(preview["comparison"]["recommendation"]["preferred"], [])
         self.assertEqual([r["status"] for r in preview["comparison"]["candidates"]],
                          ["unchanged", "duplicate", "unchanged"])
         for request in requests[1:]:
@@ -160,7 +160,7 @@ class CandidateIntegrationTests(unittest.TestCase):
                          ["failed", "duplicate", "pending"])
         self.assertTrue(all(r["metrics"] is None for r in preview["comparison"]["candidates"]))
         self.assertEqual(preview["editable_scenes"], {})
-        self.assertEqual(preview["comparison"]["recommendation"], "baseline")
+        self.assertEqual(preview["comparison"]["recommendation"]["preferred"], [])
 
     def test_only_identical_banks_are_duplicates_even_with_same_grid(self):
         scene = upper_scene()
