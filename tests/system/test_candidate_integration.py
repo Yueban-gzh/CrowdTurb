@@ -58,9 +58,11 @@ class CandidateIntegrationTests(unittest.TestCase):
     def test_previous_planner_requires_a_new_baseline(self):
         first = build_building_preview(upper_scene(), load_layout, stationary_mock, baseline_only=True)
         saved = first["views"]["baseline"]
-        saved["trajectory"]["simulation_settings"]["planner_version"] = "grid-visible-turn-3"
-        with self.assertRaisesRegex(ValueError, "重新运行原方案"):
-            build_building_preview(first["scene"], load_layout, self.fail, options(), saved_baseline=saved)
+        for version in ("grid-visible-turn-3", "grid-visible-turn-4"):
+            with self.subTest(version=version):
+                saved["trajectory"]["simulation_settings"]["planner_version"] = version
+                with self.assertRaisesRegex(ValueError, "旧版路径算法，请重新运行原方案"):
+                    build_building_preview(first["scene"], load_layout, self.fail, options(), saved_baseline=saved)
 
     def test_baseline_only_runs_once_and_exact_comparison_reuses_it(self):
         requests, progress = [], []

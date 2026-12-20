@@ -383,9 +383,11 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
     else:
         trajectory = saved_baseline["trajectory"]
-        if (trajectory.get("simulation_settings", {}).get("collision_version") == "local-separation-2"
-                or trajectory.get("simulation_settings", {}).get("planner_version") == "grid-visible-turn-3"
-                or trajectory["input_hash"] != identity(baseline, rasters)[1]
+        settings = trajectory.get("simulation_settings", {})
+        if (settings.get("collision_version") == "local-separation-2"
+                or settings.get("planner_version") in ("grid-visible-turn-3", "grid-visible-turn-4")):
+            raise ValueError("原结果使用旧版路径算法，请重新运行原方案。")
+        if (trajectory["input_hash"] != identity(baseline, rasters)[1]
                 or trajectory["scene_revision"] != scene["meta"]["revision"]
                 or trajectory["frames"][-1]["time_s"] != params["T"]):
             raise ValueError("原结果与保存的布局或观察时长不一致，请重新运行原方案。")

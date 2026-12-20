@@ -15,6 +15,7 @@ from .resources import check_population_workspace, check_output_budget, runtime_
 
 DT = 0.08
 OBSERVE_EVERY = 5
+PLANNER_VERSION = "grid-visible-turn-5"
 # This constant belongs to the separate continuous realtime admission path.
 MAX_PEOPLE = 120
 DETOUR_ANGLES = np.deg2rad([0, 35, -35, 65, -65, 85, -85])
@@ -46,13 +47,14 @@ def _crosses_opening(start, end, rects):
 
 
 class Navigation:
-    def __init__(self, walkable, grid, exits, connections, opening_rects=()):
+    def __init__(self, walkable, grid, exits, connections, opening_rects=(), *, recover_blocked_center=True):
         self.walkable = walkable
         self.ny, self.nx = len(walkable), len(walkable[0])
         self.dx, self.dy = grid["dx"], grid["dy"]
         self.ox, self.oy = grid["origin"]
         self.connections = connections
         self.opening_rects = opening_rects
+        self.recover_blocked_center = recover_blocked_center
         # Raster centres are double precision. Round boundary coordinates
         # toward the free side when storing them in the model's float32 state.
         self._xs = self._axis_centres(self.nx, self.ox, self.dx, 0)
@@ -135,13 +137,28 @@ class Navigation:
             ax, ay = bx, by
         return True
 
+    def _return_to_route(self, position, cell):
+        center = self.center(cell)
+        if not self.recover_blocked_center or not self.opening_rects or self.permits(position, center):
+            return center
+        # A continuous barrier can split a walkable raster cell: the person
+        # and its centre may legally sit on opposite sides of a thin bank.
+        x, y = cell
+        visible = []
+        for neighbor in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if neighbor in self.next_cell:
+                point = self.center(neighbor)
+                if self.permits(position, point):
+                    visible.append(point)
+        return min(visible, key=lambda point: float(np.linalg.norm(point - position)), default=center)
+
     def goal(self, position, lane_offset=0.0):
         cell = self.cell(position)
         following = self.next_cell.get(cell)
         if following is None:
             return self.center(cell) if cell in self.exits else position
         if self.connections.get(cell) == following:
-            return self.center(cell)
+            return self._return_to_route(position, cell)
         # Extend an axis-aligned segment so the model aims beyond the next cell.
         dx, dy = following[0] - cell[0], following[1] - cell[1]
         target = following
@@ -152,7 +169,7 @@ class Navigation:
             target = candidate
         goal = self.center(target)
         if not self.permits(position, self.center(following)):
-            return self.center(cell)
+            return self._return_to_route(position, cell)
         if self.opening_rects:
             # Avoid aiming through a bank from an off-centre position. Near a
             # turn, use the first visible downstream cell instead of steering
@@ -354,7 +371,8 @@ class TrajectorySolver:
                 banks = tuple((b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"])
                               for p in request.scene["geometry"]["passages"] for b in passage_banks(p))
             rects = tuple(rects) + tuple(banks)
-        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections, rects)
+        navigation = Navigation(request.walkable, grid, request.exit_cells, request.connections, rects,
+                                recover_blocked_center=not legacy)
         initial = sorted(request.initial_agents, key=lambda agent: agent["agent_id"])
         speed = float(request.scene["params"]["walk_speed"])
         radius = agent_radius(grid["dx"], grid["dy"])
@@ -397,7 +415,7 @@ class TrajectorySolver:
                                       "speed_policy": "id-hash-0.9-1.1"}),
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
-                                    "planner_version": "grid-four-neighbor-2-lane" if legacy else "grid-visible-turn-4",
+                                    "planner_version": "grid-four-neighbor-2-lane" if legacy else PLANNER_VERSION,
                                     "collision_version": "local-separation-2" if legacy else "local-separation-3-banks"},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,
