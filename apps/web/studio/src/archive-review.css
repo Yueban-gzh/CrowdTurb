@@ -43,6 +43,7 @@
 .review-timeline input { flex: 1; min-width: 85px; accent-color: var(--accent); }
 .archive-player footer { color: #536a83; background: #f5f8fd; overflow-wrap: anywhere; }
 .archive-player footer strong { color: var(--ink); }
+.archive-assessment { display: flex; flex-wrap: wrap; gap: 6px 14px; flex-basis: 100%; }
 .archive-player details { flex-basis: 100%; }
 .archive-player summary { color: var(--accent); cursor: pointer; }
 .history-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }

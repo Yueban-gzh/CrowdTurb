@@ -51,7 +51,10 @@ class ContractTests(unittest.TestCase):
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
         validator.validate({"parameter": {"type": "passage_width", "floor_index": 1, "target_id": "P1"}, "max_runs": 2})
+        combination = [{"type": "stair_width"}, {"type": "passage_width", "floor_index": 1, "target_id": "P1"}]
+        validator.validate({"combination": combination, "max_runs": 2})
         for request in ({"parameter": {"type": "exit_width", "target_id": "E1"}},
+                        {"combination": combination, "target_value": 2}, {"combination": combination[:1]},
                         {"max_runs": True}, {"max_runs": 7}, {"limits": {}}, {"unexpected": 1}):
             with self.subTest(request=request), self.assertRaises(ValidationError):
                 validator.validate(request)

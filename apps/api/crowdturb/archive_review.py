@@ -1,5 +1,7 @@
 """Shared offline and Studio checks for previously exported runs."""
 import hashlib
+import json
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
@@ -7,7 +9,7 @@ from threading import BoundedSemaphore
 from zipfile import BadZipFile, ZipFile
 import zlib
 
-from jsonschema import ValidationError
+from jsonschema import Draft202012Validator, ValidationError
 
 from apps.api.crowdturb.building_workbench import building_identity, prepare_building
 from apps.api.crowdturb.run_archive import (
@@ -16,11 +18,18 @@ from apps.api.crowdturb.run_archive import (
 from apps.api.crowdturb.workbench import load_layout, set_team_paths
 from packages.analysis.crowdturb_analysis import analyze
 from packages.analysis.crowdturb_analysis.building import compare_building
+from packages.analysis.crowdturb_analysis.recommendation import BUILDING_COMPARISON, LEGACY_COMPARISON, recommend
 from packages.solver.resources import ResourceBudgetExceeded, check_analysis_workspace
 
 
 ROOT = Path(__file__).resolve().parents[3]
 _review = BoundedSemaphore(1)
+
+
+@lru_cache(maxsize=1)
+def _recommendation_validator():
+    schema = ROOT / "contracts/building-recommendation.schema.json"
+    return Draft202012Validator(json.loads(schema.read_bytes()))
 
 
 def _verify_view(key, entry, read):
@@ -58,6 +67,11 @@ def _verify_view(key, entry, read):
 
 
 def _verify_comparison(comparison, views):
+    comparison_format = comparison.get("format")
+    require(comparison_format in (BUILDING_COMPARISON, LEGACY_COMPARISON), "不支持的双层比较格式。")
+    if comparison_format == BUILDING_COMPARISON:
+        require(_recommendation_validator().is_valid(comparison.get("recommendation")),
+                "归档中的方案建议格式无效。")
     baseline = views["baseline"]["analysis"]
     rows = comparison["candidates"]
     candidates = {row["candidate_id"]: row for row in rows}
@@ -81,7 +95,8 @@ def _verify_comparison(comparison, views):
         # Do not feed archived outcomes (rank, deltas, status) back into the evaluator.
         plans.append({"candidate_id": key, "status": "pending", "costs": row["costs"]})
     threshold = baseline["threshold"]
-    rebuilt = compare_building(views, plans, comparison["policy"], threshold["value"], threshold["basis"])
+    rebuilt = compare_building(views, plans, comparison["policy"], threshold["value"], threshold["basis"],
+                               comparison_format=comparison_format)
     for field in ("format", "threshold", "time_range_s", "density_estimator", "baseline_metrics", "recommendation"):
         require(comparison[field] == rebuilt[field], f"比较记录 {field} 与重算结果不一致。")
     for expected in rebuilt["candidates"]:
@@ -162,9 +177,13 @@ def inspect_archive(raw):
         raise ApiError(503, "archive_busy", "正在校验另一份归档，请稍后重试。")
     try:
         manifest, views, comparison = read_verified(BytesIO(raw), for_studio=True)
+        recommendation = None
+        if comparison is not None:
+            recommendation = (comparison["recommendation"] if comparison["format"] == BUILDING_COMPARISON
+                              else recommend(views, comparison["baseline_metrics"], comparison["candidates"]))
         # Never substitute the current editor or baseline for an unknown historical layout.
         return {
-            "manifest": manifest, "comparison": comparison,
+            "manifest": manifest, "comparison": comparison, "recommendation": recommendation,
             "views": {key: view for key, view in views.items() if view["layout"] is not None},
         }
     except ResourceBudgetExceeded as error:

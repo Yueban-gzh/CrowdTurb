@@ -33,6 +33,22 @@ class BuildingSearchTests(unittest.TestCase):
         self.assertEqual(widened["costs"]["stair_expansion_m"], 1)
         self.assertEqual(over_budget(widened, options), ["stair_expansion_m"])
 
+    def test_combination_generates_joint_edits_and_preserves_baseline(self):
+        combination = [{"type": "stair_width"}, {"type": "passage_width", "floor_index": 1, "target_id": "P1"}]
+        before = copy.deepcopy(self.scene)
+        options = optimization_settings(self.scene, {"combination": combination, "max_runs": 2})
+        rows = building_candidates(self.scene, options)
+        self.assertEqual(self.scene, before)
+        self.assertGreater(len(rows), 2)
+        layouts = [row for row in rows if row["status"] == "pending"]
+        self.assertTrue(layouts)
+        for row in layouts:
+            self.assertNotEqual(row["scene"]["stair"]["width_m"], 2)
+            self.assertNotEqual(row["scene"]["floors"][1]["geometry"]["passages"][0]["width"], 4)
+            self.assertEqual(row["scene"]["floors"][0], before["floors"][0])
+        with self.assertRaisesRegex(ValueError, "重复"):
+            optimization_settings(self.scene, {"combination": combination[:1] * 2})
+
     def test_upper_floor_without_external_exits_can_sample_passage_width(self):
         upper = self.scene["floors"][1]
         upper["exits"] = []
@@ -65,7 +81,7 @@ class BuildingSearchTests(unittest.TestCase):
                   "costs": dict.fromkeys(BUILDING_COSTS, 0)} for key in ("A", "B")]
         report = compare_building({"baseline": baseline, "A": candidate}, plans, options, 1.5, "unit test")
         self.assertEqual([r["status"] for r in report["candidates"]], ["unchanged", "pending"])
-        self.assertEqual(report["recommendation"], "baseline")
+        self.assertEqual(report["recommendation"]["preferred"], [])
         candidate["scene"]["walkable"][0][0] = not candidate["scene"]["walkable"][0][0]
         report = compare_building({"baseline": baseline, "A": candidate}, plans, options, 1.5, "unit test")
         self.assertEqual(report["candidates"][0]["status"], "incomparable")

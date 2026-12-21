@@ -1,6 +1,7 @@
 """D's double-floor search adapter. Geometry stays in A; execution stays in E/C."""
 
 from copy import deepcopy
+from itertools import product
 import math
 from jsonschema import ValidationError
 
@@ -8,6 +9,7 @@ from .sampling import sample_parameters
 from .candidates import parameter_changes
 from .comparison import COST_KEYS, comparability_errors, modification_costs
 from .core import analyze, validate_trajectory
+from .recommendation import BUILDING_COMPARISON, LEGACY_COMPARISON, recommend
 from layout_eval import apply_layout, evaluate_layout
 from scene_io import rasterize, variable_parameters
 
@@ -19,6 +21,18 @@ SUPPORTED = {"exit_width", "passage_width", "facility_center_x", "facility_cente
 
 def optimization_settings(scene, options=None, *, archived_baseline=False):
     options = {} if options is None else options
+    if isinstance(options, dict) and "combination" in options:
+        parameters = options["combination"]
+        if (set(options) - {"combination", "max_runs", "limits"} or not isinstance(parameters, list)
+                or not 2 <= len(parameters) <= 3):
+            raise ValueError("组合试验请选择 2 至 3 个不同的可调参数。")
+        configs = [optimization_settings(scene, {"parameter": parameter, "max_runs": options.get("max_runs", 6),
+                                                  "limits": options.get("limits", DEFAULT_LIMITS)})
+                   for parameter in parameters]
+        if any(config["parameter"] in parameters[:index] for index, config in enumerate(configs)):
+            raise ValueError("组合试验不能重复选择同一参数。")
+        return {"combination": [config["parameter"] for config in configs],
+                "max_runs": configs[0]["max_runs"], "limits": configs[0]["limits"]}
     if not isinstance(options, dict) or set(options) - {"parameter", "max_runs", "limits", "target_value", "target_values"}:
         raise ValueError("比较设置只接受参数、候选数量、修改额度与目标值。")
     if "target_value" in options and "target_values" in options:
@@ -75,6 +89,8 @@ def optimization_settings(scene, options=None, *, archived_baseline=False):
 
 
 def building_candidates(scene, options):
+    if "combination" in options:
+        return combination_candidates(scene, options)
     parameter = options["parameter"]
     targets = [options["target_value"]] if "target_value" in options else options.get("target_values")
     if parameter["type"] == "stair_width":
@@ -127,6 +143,70 @@ def building_candidates(scene, options):
     return rows
 
 
+def combination_candidates(scene, options):
+    parameters = options["combination"]
+    rasters = {}
+    axes = []
+    for parameter in parameters:
+        if parameter["type"] == "stair_width":
+            width = scene["stair"]["width_m"]
+            values = {1.0, 4.0, round((1 + width) / 2, 3), round((4 + width) / 2, 3)}
+            axes.append(sorted(values - {width}))
+        else:
+            index = parameter["floor_index"]
+            floor = scene["floors"][index]
+            binding = {key: parameter[key] for key in ("type", "target_id")}
+            declaration = next(d for d in variable_parameters(floor)
+                               if all(d[key] == value for key, value in binding.items()))
+            current = declaration["current_value"]
+            values = sample_parameters(floor, [binding])[0]["values"]
+            if index not in rasters:
+                rasters[index] = rasterize(floor)
+            axes.append([value for value in values if value != current])
+    if any(not values for values in axes):
+        raise ValueError("至少一个已选参数没有可用的不同取值。")
+
+    # Visit far-apart grid points first so a small solve budget covers each axis.
+    pending = list(product(*(range(len(values)) for values in axes)))
+    scales = [max(1, len(values) - 1) for values in axes]
+    ordered = [pending.pop(0)]
+    while pending:
+        index = max(range(len(pending)), key=lambda i: min(
+            sum(((a - b) / scale) ** 2 for a, b, scale in zip(pending[i], chosen, scales))
+            for chosen in ordered))
+        ordered.append(pending.pop(index))
+
+    candidates = []
+    for number, point in enumerate(ordered, 1):
+        layout = deepcopy(scene)
+        costs = dict.fromkeys(BUILDING_COSTS, 0.0)
+        changes, reasons = [], []
+        floor_bindings = {index: [] for index in rasters}
+        for parameter, samples, index in zip(parameters, axes, point):
+            value = samples[index]
+            if parameter["type"] == "stair_width":
+                layout["stair"]["width_m"] = value
+                changes.append({"stair_width_m": value})
+                costs["stair_expansion_m"] = max(0.0, value - scene["stair"]["width_m"])
+            else:
+                floor_bindings[parameter["floor_index"]].append((parameter, value))
+        for index, bindings in floor_bindings.items():
+            floor = scene["floors"][index]
+            specs, values = zip(*bindings)
+            edits = parameter_changes(floor, specs, values)
+            item = evaluate_layout(floor, edits, base_raster=rasters[index])
+            changes.extend({"floor_index": index, **change} for change in item["changes"])
+            if item["input_hash"] is None:
+                reasons.extend(problem["msg"] for problem in item["problems"])
+                continue
+            layout["floors"][index] = apply_layout(floor, edits)
+            for key, value in modification_costs(item).items():
+                costs[key] += value
+        candidates.append({"candidate_id": f"C{number:04d}", "scene": layout, "changes": changes, "costs": costs,
+                           "status": "invalid" if reasons else "pending", "reasons": reasons})
+    return candidates
+
+
 def over_budget(row, options):
     return [key for key, cost in row["costs"].items() if cost > options["limits"][key] + 1e-9]
 
@@ -140,7 +220,9 @@ def _validate_view(view):
         raise ValueError("轨迹与该方案实际几何不一致。")
 
 
-def compare_building(views, plans, options, threshold, basis):
+def compare_building(views, plans, options, threshold, basis, *, comparison_format=BUILDING_COMPARISON):
+    if comparison_format not in (BUILDING_COMPARISON, LEGACY_COMPARISON):
+        raise ValueError("不支持的双层比较格式。")
     baseline = views["baseline"]
     _validate_view(baseline)
     _, analysis = analyze(baseline["trajectory"], threshold, basis, include_field=False)
@@ -165,26 +247,34 @@ def compare_building(views, plans, options, threshold, basis):
                     _, result = analyze(views[cid]["trajectory"], threshold, basis, include_field=False)
                     compared = result["metrics"]
                     deltas = {key: compared[key]["value"] - value["value"] for key, value in metrics.items()}
-                    changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]
-                    better = any(delta < -1e-9 for delta in changes)
-                    worse = any(delta > 1e-9 for delta in changes)
-                    state = "tradeoff" if better and worse else "worsened" if worse else "improved" if better else "unchanged"
-                    row.update(status=state, metrics=compared, deltas=deltas,
-                               result_id=views[cid]["trajectory"]["result_id"])
-                    if state == "improved":
-                        eligible.append(row)
+                    row.update(metrics=compared, deltas=deltas, result_id=views[cid]["trajectory"]["result_id"])
+                    if comparison_format == LEGACY_COMPARISON:
+                        changes = [deltas[key] for key in ("remaining_at_end", "congestion_area_time")]
+                        better = any(delta < -1e-9 for delta in changes)
+                        worse = any(delta > 1e-9 for delta in changes)
+                        row["status"] = ("tradeoff" if better and worse else "worsened" if worse
+                                         else "improved" if better else "unchanged")
+                        if row["status"] == "improved":
+                            eligible.append(row)
             except (ValueError, KeyError, ValidationError) as error:
                 row.update(status="incomparable", reasons=[str(error)])
         rows.append(row)
-    eligible.sort(key=lambda r: (r["metrics"]["remaining_at_end"]["value"],
-                                 r["metrics"]["congestion_area_time"]["value"], r["candidate_id"]))
-    for rank, row in enumerate(eligible, 1):
-        row["rank"] = rank
-    return {"format": "crowdturb-building-comparison-1", "baseline_metrics": metrics,
-            "candidates": rows, "recommendation": eligible[0]["candidate_id"] if eligible else "baseline",
+    if comparison_format == LEGACY_COMPARISON:
+        eligible.sort(key=lambda r: (r["metrics"]["remaining_at_end"]["value"],
+                                     r["metrics"]["congestion_area_time"]["value"], r["candidate_id"]))
+        for rank, row in enumerate(eligible, 1):
+            row["rank"] = rank
+        recommendation = eligible[0]["candidate_id"] if eligible else "baseline"
+    else:
+        recommendation = recommend(views, metrics, rows)
+        for row in rows:
+            if row["metrics"] is not None:
+                row["status"] = recommendation["outcomes"][row["candidate_id"]]
+    return {"format": comparison_format, "baseline_metrics": metrics,
+            "candidates": rows, "recommendation": recommendation,
             "policy": options, "threshold": analysis["threshold"],
             "time_range_s": analysis["time_range_s"],
             "density_estimator": analysis["density_estimator"],
             "recommendation_scope": ("已保存布局按实际计算的指标比较。"
-                                     if "candidate_revision" in options else
+                                     if "candidate_revision" in options or "candidate_revisions" in options else
                                      "仅限预算内已实际求解且可比较的方案；未评价不等于无改善。")}

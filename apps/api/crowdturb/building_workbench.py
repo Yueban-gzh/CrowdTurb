@@ -17,6 +17,25 @@ def _hash(data):
     return sha256(json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
+def building_geometry(scene):
+    return {"stair": scene["stair"], "floors": [{key: floor[key] for key in ("geometry", "exits")}
+                                              for floor in scene["floors"]]}
+
+
+def changed_components(baseline, candidate):
+    result = ["楼梯"] if baseline["stair"] != candidate["stair"] else []
+    for index, (old, new) in enumerate(zip(baseline["floors"], candidate["floors"]), 1):
+        prefix = "一层" if index == 1 else "二层"
+        for key, label in (("exits", "出口"), ("passages", "通道"), ("facilities", "设施"), ("openings", "洞口")):
+            before = {item["id"]: item for item in (old if key == "exits" else old["geometry"]).get(key, [])}
+            after = {item["id"]: item for item in (new if key == "exits" else new["geometry"]).get(key, [])}
+            result.extend(f"{prefix}{label} {identifier}" for identifier in sorted(before.keys() | after.keys())
+                          if before.get(identifier) != after.get(identifier))
+        if any(old["geometry"].get(key) != new["geometry"].get(key) for key in ("walls", "obstacles", "size", "resolution")):
+            result.append(prefix + "墙体或楼板")
+    return result
+
+
 def default_building(floor):
     width, depth = floor["geometry"]["size"]
     lower = deepcopy(floor)
@@ -235,9 +254,13 @@ def building_initial_agents(scene, rasters, layout):
     return agents
 
 
-def preview_initial_population(scene, load_layout):
+def preview_initial_population(scene, load_layout, *, recorded_start=None):
     from packages.solver.population import placement_version, agent_radius
     normalized, rasters, layout, problems = prepare_building(scene, load_layout)
+    if recorded_start is not None:
+        if building_identity(layout, rasters)[1] != recorded_start["input_hash"]:
+            raise ValueError("当前版本生成的计算输入与历史轨迹不一致，请重新计算修改方案后再保留。")
+        check_building_agents(recorded_start["agents"], normalized, rasters, layout)
     agents = building_initial_agents(normalized, rasters, layout)
     floors = []
     for index, raster in enumerate(rasters):
@@ -270,13 +293,18 @@ def building_identity(layout, floor_rasters, *, version=None, legacy_banks=False
 
 
 def build_building_preview(scene, load_layout, simulate, optimization=None, *, on_progress=None,
-                           baseline_only=False, saved_baseline=None, candidate=None, replay_grid_only_banks=False):
+                           baseline_only=False, saved_baseline=None, candidate=None, replay_grid_only_banks=False,
+                           comparison_format=None):
     from packages.solver.population import placement_version
     from crowdturb_analysis.building import optimization_settings, building_candidates, over_budget, compare_building
     from crowdturb_analysis.core import analyze
+    from crowdturb_analysis.recommendation import BUILDING_COMPARISON
 
     scene, rasters, baseline, problems = prepare_building(scene, load_layout)
-    if candidate is not None:
+    if isinstance(candidate, list):
+        options = {"candidate_revisions": [layout["meta"]["revision"] for layout in candidate],
+                   "max_runs": len(candidate), "limits": {}}
+    elif candidate is not None:
         options = {"candidate_revision": candidate["meta"]["revision"], "max_runs": 1, "limits": {}}
     else:
         options = None if baseline_only else optimization_settings(
@@ -355,9 +383,11 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
         views["baseline"] = artifacts(scene, rasters, baseline, "baseline")
     else:
         trajectory = saved_baseline["trajectory"]
-        if (trajectory.get("simulation_settings", {}).get("collision_version") == "local-separation-2"
-                or trajectory.get("simulation_settings", {}).get("planner_version") == "grid-visible-turn-3"
-                or trajectory["input_hash"] != identity(baseline, rasters)[1]
+        settings = trajectory.get("simulation_settings", {})
+        if (settings.get("collision_version") == "local-separation-2"
+                or settings.get("planner_version") in ("grid-visible-turn-3", "grid-visible-turn-4")):
+            raise ValueError("原结果使用旧版路径算法，请重新运行原方案。")
+        if (trajectory["input_hash"] != identity(baseline, rasters)[1]
                 or trajectory["scene_revision"] != scene["meta"]["revision"]
                 or trajectory["frames"][-1]["time_s"] != params["T"]):
             raise ValueError("原结果与保存的布局或观察时长不一致，请重新运行原方案。")
@@ -371,8 +401,15 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     if candidate is None:
         plans = building_candidates(scene, options)
     else:
-        plans = [{"candidate_id": "V0001", "scene": candidate, "candidate_revision": options["candidate_revision"],
-                  "changes": [], "costs": {}, "status": "pending", "reasons": []}]
+        plans = [{"candidate_id": f"V{index:04d}", "scene": layout, "candidate_revision": layout["meta"]["revision"],
+                  "layout_changes": changed_components(scene, layout), "changes": [], "costs": {},
+                  "status": "pending", "reasons": []}
+                 for index, layout in enumerate(candidate if isinstance(candidate, list) else [candidate], 1)]
+    complete_layouts = candidate is not None or "combination" in options
+    if complete_layouts:
+        for plan in plans:
+            if plan["status"] == "pending":
+                plan["geometry_key"] = _hash(building_geometry(plan["scene"]))
     report("candidates")
     seen = {identity(baseline, rasters)[1]}
     for plan in plans:
@@ -402,14 +439,17 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
             report("candidates", plan["candidate_id"])
             views[plan["candidate_id"]] = artifacts(raw, candidate_rasters, candidate_layout, plan["candidate_id"])
             editable_scenes[plan["candidate_id"]] = raw
-            if candidate is not None:
+            if complete_layouts:
                 views[plan["candidate_id"]]["layout"] = raw
         except (RuntimeError, ValueError, ValidationError) as error:
             plan.update(status="failed" if started else "invalid", reasons=[str(error)])
         finally:
             report("candidates")
     report("comparing")
-    comparison = compare_building(views, plans, options, threshold, basis)
+    comparison = compare_building(views, plans, options, threshold, basis,
+                                  comparison_format=comparison_format if comparison_format is not None else BUILDING_COMPARISON)
+    if complete_layouts:
+        comparison["baseline_geometry_key"] = _hash(building_geometry(scene))
     plans = comparison["candidates"]
     report("complete")
     applied = {row["candidate_id"]: editable_scenes[row["candidate_id"]]

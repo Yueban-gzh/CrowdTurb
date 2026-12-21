@@ -150,10 +150,11 @@ if __name__ == "__main__":
         request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         scene = request.get("scene", request)
         team_root = Path(sys.argv[1])
-        if sys.argv[2:] == ["--validate-scene"]:
+        if sys.argv[2:] in (["--validate-scene"], ["--validate-saved-candidate"]):
             from .building_workbench import preview_initial_population
             set_team_paths(team_root)
-            preview = preview_initial_population(scene, load_layout)
+            recorded_start = request["recorded_start"] if sys.argv[2] == "--validate-saved-candidate" else None
+            preview = preview_initial_population(scene, load_layout, recorded_start=recorded_start)
         elif sys.argv[2:] == ["--live-layout"]:
             set_team_paths(team_root)
             preview = prepare_live_layout(scene, load_layout)

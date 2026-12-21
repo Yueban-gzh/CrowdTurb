@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Focus, Grip, Info, X } from "lucide-react";
 import { analysisOverview, filterHotspots, cellDensitySeries, savedSeries, valueAt, frameDescription, stationaryLocations } from "./analysis-model.mjs";
 import { densityStops } from "./visuals.mjs";
+import CrowdDiagnostics from "./CrowdDiagnostics";
 
 const fmt = (n: number) => Number.isFinite(n) ? n.toFixed(2) : "—";
 function StepChart({ points, time, label, unit, threshold, interval, onTime }: {
@@ -25,7 +26,8 @@ function StepChart({ points, time, label, unit, threshold, interval, onTime }: {
   </svg></div>;
 }
 
-export default function AnalysisPanel({ view, time, heat, selected, onHeat, onLocate, onClear, onTime, views, viewKey, onView, onCompare, onNewComparison, busy }: {
+export default function AnalysisPanel({ runId, view, time, heat, selected, onHeat, onLocate, onClear, onTime, views, viewKey, onView, onCompare, onNewComparison, busy }: {
+  runId: string;
   view: any; time: number; heat: boolean; selected: any; onHeat: () => void;
   onLocate: (hotspot: any) => void; onClear: () => void; onTime: (n: number) => void;
   views: string[]; viewKey: string; onView: (key: string) => void; onCompare: () => void;
@@ -47,6 +49,7 @@ export default function AnalysisPanel({ view, time, heat, selected, onHeat, onLo
       {viewKey === "baseline" && <button className="outlined full" disabled={busy} onClick={() => onNewComparison(false)}>基于本次结果新建对比</button>}
       <dl><dt>超门槛面积累计</dt><dd>{fmt(overview.areaTime)} m²·s</dd><dt>有记录的网格</dt><dd>{overview.error ? "无法核对" : `${overview.cells} 格`}</dd><dt>最长单段记录</dt><dd>{overview.error ? "—" : `${fmt(overview.longest)} s`}</dd></dl>
       <p className="property-note">累计量把每一帧超门槛的面积乘持续时间后相加；不是人数或疏散完成时间。下方筛选仅改变热点列表，不改变全场指标。</p></div>
+    <CrowdDiagnostics runId={runId} viewKey={viewKey} view={view} onLocate={onLocate} />
     <div className="property-section"><h3>当前帧密度</h3><button className={"outlined full " + (heat ? "chosen" : "")} onClick={onHeat}><Grip size={14} />{heat ? "关闭密度图" : "显示密度图"}</button>
       <div className="analysis-color-scale"><i style={{ background: `linear-gradient(90deg,${densityStops.join(",")})` }} /><span>0 · 不着色</span><span>1</span><span>2+ 人/m²</span></div>
       <p className="analysis-sample">图层使用 {fmt(sample.sampleTime)} s 保存帧<br />回放时刻 {fmt(time)} s；当前帧图不是历史累计图。</p>
@@ -59,11 +62,13 @@ export default function AnalysisPanel({ view, time, heat, selected, onHeat, onLo
         <div className="hotspot-list">{items.slice(0, limit).map((h) => <button key={h.id} data-hotspot={h.id} aria-pressed={selected?.id === h.id} onClick={() => onLocate(h)}><strong>{h.label} · 网格 {h.ix}, {h.iy}<Focus size={13} /></strong><span>{fmt(h.start_time_s)}–{fmt(h.end_time_s)} s · {h.observed_duration_s ? `${fmt(h.observed_duration_s)} s` : "仅单帧观测"}</span><small>峰值 {fmt(h.peak_density)} 人/m² · 定位到起点</small></button>)}</div>
         {items.length > limit && <button className="text-action" onClick={() => setLimit((n) => n + 12)}>再显示 12 条（共 {items.length} 条）</button>}</>}
     </div>
-    {selected && <div ref={detail} className="property-section selected-hotspot" data-testid="selected-hotspot"><h3>{selected.stationary ? "末段停留最集中的网格" : "选中网格的过程"}<button className="icon-button" aria-label="取消热点定位" onClick={onClear}><X size={13} /></button></h3><p>{selected.label} · 平面中心 X {fmt(selected.x)} / Y {fmt(selected.localY)} m</p>{selected.stationary ? <p>结束时此格有 {selected.people} 人符合末段停留条件。</p> : <p>保存片段 {fmt(selected.start_time_s)}–{fmt(selected.end_time_s)} s，观测持续 {fmt(selected.observed_duration_s)} s。</p>}<p>当前保存帧的格内密度：<b data-testid="selected-cell-density">{fmt(valueAt(density, time))} 人/m²</b></p>
+    {selected && <div ref={detail} className="property-section selected-hotspot" data-testid="selected-hotspot"><h3>{selected.diagnostic ? "人员片段起点" : selected.stationary ? "末段停留最集中的网格" : "选中网格的过程"}<button className="icon-button" aria-label="取消热点定位" onClick={onClear}><X size={13} /></button></h3><p>{selected.label} · 平面中心 X {fmt(selected.x)} / Y {fmt(selected.localY)} m</p>{selected.stationary ? <p>结束时此格有 {selected.people} 人符合末段停留条件。</p> : <p>保存片段 {fmt(selected.start_time_s)}–{fmt(selected.end_time_s)} s，观测持续 {fmt(selected.observed_duration_s)} s。</p>}<p>当前保存帧的格内密度：<b data-testid="selected-cell-density">{fmt(valueAt(density, time))} 人/m²</b></p>
       <button className="outlined full" onClick={() => onLocate(selected)}><Focus size={13} />{selected.stationary ? "回到观察结束时" : "回到这段记录起点"}</button>
       {viewKey === "baseline" && <button className="text-action" disabled={busy} onClick={() => onNewComparison(true)}>从此热点新建对比</button>}
-      <StepChart points={density} time={time} label="选中网格密度" unit="人/m²" threshold={cellMethod ? overview.threshold : undefined} interval={selected.stationary ? undefined : [selected.start_time_s, selected.end_time_s]} onTime={onTime} />
-      {!selected.stationary && <p className="property-note">曲线取保存帧逐格计数，阶梯保持到下一帧；浅色区为所选片段。{cellMethod ? "虚线为保存的研究门槛。" : "此曲线与保存热点的估计方法不同。"}离开该片段后指示框仍只标记位置，不表示当前仍超限。</p>}
+      <StepChart points={density} time={time} label="选中网格密度" unit="人/m²" threshold={cellMethod ? overview.threshold : undefined}
+        interval={selected.stationary || selected.diagnostic ? undefined : [selected.start_time_s, selected.end_time_s]} onTime={onTime} />
+      {selected.diagnostic ? <p className="property-note">指示框标记人员片段的起点。播放可查看其后续移动。</p>
+        : !selected.stationary && <p className="property-note">曲线取保存帧逐格计数，阶梯保持到下一帧；浅色区为所选片段。{cellMethod ? "虚线为保存的研究门槛。" : "此曲线与保存热点的估计方法不同。"}离开该片段后指示框仍只标记位置，不表示当前仍超限。</p>}
     </div>}
     <div className="property-section"><StepChart points={area} time={time} label="全场超门槛面积" unit="m²" onTime={onTime} /><p className="property-note">曲线直接读取保存分析；不是当前楼层独立指标，也不把各时刻人数叠加成密度。</p></div>
     {views.length > 1 && <div className="property-section"><h3>结果视图</h3><select className="full-select" aria-label="结果方案" value={viewKey} onChange={(e) => onView(e.target.value)}>{views.map((key) => <option key={key} value={key}>{key === "baseline" ? "原方案 A" : `修改方案 ${key}`}</option>)}</select><button className="text-action" onClick={onCompare}><Info size={14} />进入方案比较</button></div>}

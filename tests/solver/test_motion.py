@@ -48,6 +48,30 @@ class NavigationTests(unittest.TestCase):
         point = nav.center((1, 1))
         np.testing.assert_array_equal(nav.goal(point, .3), nav.center((0, 0)))
 
+    def test_walkers_recover_on_both_inside_edges_of_subcell_banks(self):
+        grid = {"dx": .6, "dy": .6, "origin": [0, 0]}
+        walkable = [[True] * 9 for _ in range(10)]
+        banks = [(0.9, 1.2, 1.15, 4.8), (3.65, 1.2, 3.9, 4.8)]
+        nav = Navigation(walkable, grid, {"E": [(4, 0)]}, {}, banks)
+        legacy = Navigation(walkable, grid, {"E": [(4, 0)]}, {}, banks, recover_blocked_center=False)
+        for x, target_x in ((1.1502, 1.5), (3.6498, 3.3)):
+            with self.subTest(x=x):
+                start = np.array([x, 3.3], dtype=np.float32)
+                cell = nav.cell(start)
+                center = nav.center(cell)
+                self.assertFalse(nav.permits(start, center))
+                self.assertFalse(nav.permits(start, nav.center(nav.next_cell[cell])))
+                np.testing.assert_array_equal(legacy.goal(start), center)
+                goal = nav.goal(start)
+                np.testing.assert_allclose(goal, [target_x, 3.3])
+                self.assertTrue(nav.permits(start, goal))
+                motion = CrowdMotion(ZeroModel(), {0: nav}, radius=0.16)
+                motion.admit("walker", start, [0, 0], 0, 1.2)
+                motion.advance(.08, .08)
+                end = motion.state[0, :2]
+                self.assertTrue(nav.permits(start, end))
+                self.assertLess(abs(end[0] - target_x), abs(start[0] - target_x))
+
     def test_blocked_or_out_of_grid_destination_never_seeds_a_route(self):
         for target in ((1, 0), (-1, 0), (0, 1)):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, "E1.*不可通行"):

@@ -7,18 +7,23 @@ import { objectsFor } from "./model.mjs";
 import { objectCenter } from "./layout-editor.mjs";
 
 export default function RunSetup({ setup, phase, error, uncertain, onHistory, onClose, onStart, onPeople, settings, onSettings, onProblems, onObject }: {
-  setup: any; phase: string; error: string; uncertain: boolean; onHistory: () => void; onClose: () => void; onStart: (options: any, revision?: number) => void; onPeople: () => void; settings: any; onSettings: (settings: any) => void; onProblems: () => void;
+  setup: any; phase: string; error: string; uncertain: boolean; onHistory: () => void; onClose: () => void; onStart: (options: any, revisions?: number[]) => void; onPeople: () => void; settings: any; onSettings: (settings: any) => void; onProblems: () => void;
   onObject: (id: string) => void;
 }) {
   const isComparison = !!setup.sourceRun;
   const versionMode = isComparison && !!settings.versionMode;
+  const combinationMode = isComparison && !!settings.combinationMode;
   const [versions, setVersions] = useState<any[]>([]);
   const [older, setOlder] = useState<number | null>(null);
   const [versionLoading, setVersionLoading] = useState(false);
   const [versionError, setVersionError] = useState("");
-  const selectedVersion = versions.find((version) => version.meta.revision === settings.candidateRevision);
+  const revisions: number[] = settings.candidateRevisions ?? [0];
+  const combination: string[] = settings.combination ?? [];
   const { objectId, selected, targets = [""], scan, maxRuns, limits } = settings;
   const available = isComparison ? runParameters(setup.scene, { manualExit: !scan }) : [];
+  const combinationFields = available.filter(item => !item.manual && item.max > item.min);
+  const combined = combinationFields.filter(item => combination.includes(item.id));
+  const combinedBudgets = [...new Map(combined.map(item => [item.budget[0], item.budget])).values()];
   const parameters = available.filter((p) => p.objectId === objectId);
   const objects = isComparison ? objectsFor(setup.scene).filter((o) => ["exit", "passage", "facility", "stair"].includes(o.kind)) : [];
   if (setup.focus) {
@@ -61,7 +66,14 @@ export default function RunSetup({ setup, phase, error, uncertain, onHistory, on
   function submit(e: any) {
     e.preventDefault(); setInputError("");
     if (versionMode) {
-      if (selectedVersion) onStart(null, selectedVersion.meta.revision);
+      if (revisions.every(revision => revision > 0)) onStart(null, revisions);
+      return;
+    }
+    if (combinationMode) {
+      try {
+        const { max_runs, limits: budget } = optimizationRequest(setup.scene, combined[0].id, maxRuns, limits);
+        onStart({ combination: combined.map(item => item.parameter), max_runs, limits: budget });
+      } catch (e: any) { setInputError(e.message); }
       return;
     }
     try { onStart(isComparison ? optimizationRequest(setup.scene, selected, scan ? maxRuns : targets.length, limits, scan ? undefined : targets) : null); }
@@ -79,24 +91,48 @@ export default function RunSetup({ setup, phase, error, uncertain, onHistory, on
     {changes.length > 0 && <details className="run-changes"><summary>相对打开的方案，主要修改 {changes.length} 项</summary>{changes.map((c, i) => <p key={i}>{c.label}<span>{c.before} → {c.after} {c.unit}</span></p>)}</details>}
     <form noValidate onSubmit={submit}>
       {isComparison && !setup.retry && <div className="comparison-method" role="group" aria-label="改动来源">
-        <button className={`outlined ${!versionMode ? "chosen" : ""}`} aria-pressed={!versionMode} type="button" disabled={locked} onClick={() => { onSettings({ ...settings, versionMode: false }); setInputError(""); }}>调整一个参数</button>
-        <button className={`outlined ${versionMode ? "chosen" : ""}`} aria-pressed={versionMode} type="button" disabled={locked} onClick={() => { onSettings({ ...settings, versionMode: true, scan: false }); setInputError(""); }}>选择已保存布局</button>
+        <button className={`outlined ${!versionMode && !combinationMode ? "chosen" : ""}`} aria-pressed={!versionMode && !combinationMode} type="button" disabled={locked} onClick={() => { onSettings({ ...settings, versionMode: false, combinationMode: false }); setInputError(""); }}>调整一个参数</button>
+        <button className={`outlined ${versionMode ? "chosen" : ""}`} aria-pressed={versionMode} type="button" disabled={locked} onClick={() => { onSettings({ ...settings, versionMode: true, combinationMode: false, scan: false }); setInputError(""); }}>选择已保存布局</button>
+        <button className={`outlined ${combinationMode ? "chosen" : ""}`} aria-pressed={combinationMode} type="button" disabled={locked} onClick={() => { onSettings({ ...settings, versionMode: false, combinationMode: true, scan: false, maxRuns: "6" }); setInputError(""); }}>搜索组合改动</button>
       </div>}
       {versionMode && <div className="saved-comparison-input">
-        <label className="run-field">对比布局<select aria-label="对比布局" value={settings.candidateRevision || ""} disabled={locked || versionLoading} onChange={(event) => { onSettings({ ...settings, candidateRevision: Number(event.target.value) }); setInputError(""); }}>
-          <option value="">{versionLoading ? "正在读取布局版本…" : "请选择布局版本"}</option>
-          {versions.filter((version) => version.meta.revision !== setup.confirmedRevision).map((version) => <option value={version.meta.revision} key={version.meta.revision}>V{version.meta.revision} · {version.meta.name}</option>)}
-        </select></label>
+        {revisions.map((revision, index) => <div className="run-target" key={index}>
+          <label className="run-field">对比布局{revisions.length > 1 && ` ${index + 1}`}<select aria-label={index === 0 ? "对比布局" : `对比布局 ${index + 1}`} value={revision || ""} disabled={locked || versionLoading}
+            onChange={event => { onSettings({ ...settings, candidateRevisions: revisions.map((value, slot) => slot === index ? Number(event.target.value) : value) }); setInputError(""); }}>
+            <option value="">{versionLoading ? "正在读取布局版本…" : "请选择布局版本"}</option>
+            {versions.filter(version => version.meta.revision !== setup.confirmedRevision
+              && (version.meta.revision === revision || !revisions.includes(version.meta.revision)))
+              .map(version => <option value={version.meta.revision} key={version.meta.revision}>V{version.meta.revision} · {version.meta.name}</option>)}
+          </select></label>
+          {revisions.length > 1 && <button type="button" className="icon-button" aria-label={`移除布局 ${index + 1}`} disabled={locked}
+            onClick={() => onSettings({ ...settings, candidateRevisions: revisions.filter((_, slot) => slot !== index) })}><X size={14} /></button>}
+        </div>)}
+        <button className="text-action" type="button" disabled={locked || revisions.length >= 6 || revisions.includes(0)}
+          onClick={() => onSettings({ ...settings, candidateRevisions: [...revisions, 0] })}><Plus size={15} />再选一个布局</button>
         {!versionLoading && older != null && <button className="text-action" type="button" disabled={locked} onClick={() => readVersions(older)}>加载更早版本</button>}
         {versionError && <p className="parameter-error" role="alert">{versionError}</p>}
         {!versionLoading && !versionError && !versions.some((version) => version.meta.revision !== setup.confirmedRevision) && <p className="property-note">暂无其他版本。先在建筑页修改布局，再点「保存场景」。</p>}
         <p className="property-note">先保存修改过的建筑版本。对比沿用原方案的人群设置、起点及观察时长。</p>
-        {selectedVersion && <div className="comparison-changes">
+        {versions.filter(version => revisions.includes(version.meta.revision)).map(selectedVersion => <div className="comparison-changes" key={selectedVersion.meta.revision}>
           <strong>V{selectedVersion.meta.revision} 的改动</strong>
           {sceneChanges(setup.scene, selectedVersion).map((change, index) => <p key={index}>{change.label}<span>{change.before} → {change.after} {change.unit}</span></p>)}
-        </div>}
+        </div>)}
       </div>}
-      {isComparison && !versionMode && <>
+      {combinationMode && <div className="saved-comparison-input">
+        <p>选 2 至 3 个参数。系统在允许范围内组合取值，按计算次数和修改额度筛选后逐个仿真。</p>
+        <fieldset className="paired-run-options" disabled={locked}><legend>一起调整的参数</legend>
+          {combinationFields.map(item => <label key={item.id}><input type="checkbox" checked={combination.includes(item.id)}
+            disabled={combination.length >= 3 && !combination.includes(item.id)} onChange={event => onSettings({ ...settings,
+              combination: event.target.checked ? [...combination, item.id] : combination.filter(id => id !== item.id) })} />
+            <span>{item.label} · {item.min}–{item.max} {item.unit}</span></label>)}
+        </fieldset>
+        <div className="run-settings-grid">
+          <label className="run-field">候选最多执行数量<input type="number" min={1} max={6} step={1} value={maxRuns} disabled={locked} onChange={e => setMaxRuns(e.target.value)} /></label>
+          {combinedBudgets.map(([key, label, unit]) => <label className="run-field" key={key}>{label}<div><input type="number" min={0} step="any" value={limits[key]}
+            disabled={locked} onChange={event => onSettings({ ...settings, limits: { ...limits, [key]: event.target.value } })} /><span>{unit}</span></div></label>)}
+        </div>
+      </div>}
+      {isComparison && !versionMode && !combinationMode && <>
         {setup.focus && <p className="run-parameter-range">{setup.focus.label} · {Number(setup.focus.start_time_s).toFixed(2)} s · 附近构件优先显示</p>}
         <label className="run-field">选择构件<select aria-label="选择构件" value={objectId} disabled={locked} onChange={(e) => {
           const id = e.target.value;
@@ -146,7 +182,7 @@ export default function RunSetup({ setup, phase, error, uncertain, onHistory, on
       {(inputError || error) && <div className="parameter-error" role="alert">{inputError || error}<button type="button" className="outlined full" onClick={onProblems}>查看问题清单与修改位置</button></div>}
       {uncertain && <button type="button" className="outlined full" onClick={onHistory}>先查看计算记录</button>}
       {phase && <p className="run-starting" role="status"><LoaderCircle size={14} className="spin" />{phase}</p>}
-      <div className="run-setup-actions"><button className="outlined" type="button" disabled={locked} onClick={onClose}>返回调整<ChevronRight size={13} /></button><button className="run-button" type="submit" disabled={locked || (isComparison && (versionMode ? !selectedVersion : !parameter)) || limitsProblems.length > 0}><Play size={14} />{isComparison ? "开始方案对比" : "检查并开始计算"}</button></div>
+      <div className="run-setup-actions"><button className="outlined" type="button" disabled={locked} onClick={onClose}>返回调整<ChevronRight size={13} /></button><button className="run-button" type="submit" disabled={locked || (isComparison && (versionMode ? revisions.includes(0) : combinationMode ? combined.length < 2 : !parameter)) || limitsProblems.length > 0}><Play size={14} />{isComparison ? "开始方案对比" : "检查并开始计算"}</button></div>
       {!isComparison && <p className="property-note">开始后检查几何、人群和楼层通路。校验失败时保留当前布局；计算开始后可刷新重新连接。</p>}
     </form>
   </section></div>;

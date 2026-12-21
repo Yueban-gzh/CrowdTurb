@@ -34,11 +34,19 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 
 同一路径也接收 `{"candidate_revision": 12}`，与 `optimization` 互斥。服务读取已保存布局的完整快照，由 A 检查几何及通路，并在同一计算网格沿用基准帧的实际起点。保存版本需沿用基准人群配置及运行参数。任务及该候选行返回 `candidate_revision`，已计算候选的清单另提供完整保存布局 `layout`。手动配置的布局按实算指标比较，组合修改成本当前不估算。
 
+批量对比使用 `{"candidate_revisions":[12,15]}`，接受 2～6 个不同版本，与单版本或参数试验互斥。每组使用该次原方案的人群配置、运行参数和实际起点，将所选版本的几何作为候选。楼层计算网格须一致。任务与归档清单保留 `candidate_revisions`，每行各自记录 `candidate_revision`。重试使用原版本清单。
+
+自动组合试验使用 `{"optimization":{"combination":[{"type":"stair_width"},{"type":"passage_width","floor_index":0,"target_id":"P1"}],"max_runs":6}}`。用户选择 2～3 个不同的已声明参数。D 生成有限取值网格，每个计划组合同时改动所选参数，按取值间距优先安排分布较广的候选，再检查修改额度、排除重复输入并实际求解。未评价、不可行、超预算及失败保留在结果里。多个保存版本与自动组合的比较行保留建筑几何摘要；多站位报告逐组核对完整几何、人员实际起点、模型和观察窗。
+
 `max_runs` 为 1–6，仅计基准之外的候选执行尝试。`limits` 必须完整提供五项非负有限预算：出口拓宽 m、通道新增面积 m²、设施移动 m、设施旋转度、楼梯拓宽 m。缺省分别为 1、8、14、0、1。楼梯范围沿用现有 1–4 m。缩窄不消耗“拓宽”预算，不能把该预算解释为完整施工造价。
 
 候选保留 invalid/duplicate/over_budget/pending/failed/incomparable/improved/worsened/unchanged/tradeoff。几何重复、超过预算、超过实际执行次数均不伪装成求解结果。固定同一批初始人员、模型、种子、时长与算法设置，重新应用每个候选的完整双层几何。
 
-双层工作台比较使用独立标记 `format: crowdturb-building-comparison-1`，不冒充现有单层 comparison 0.1.0：包含 baseline_metrics、candidates、recommendation、policy、threshold、density_estimator、time_range_s；候选包含编号、带 floor_index 的修改或 stair_width_m、五类 costs、状态、原因及已求解指标。至少一项效果改善且另一不变差才进入推荐，按残留人数、拥堵量、ID 排序；未评价不等于无改善。
+双层工作台新运行比较使用 `format: crowdturb-building-comparison-2`。包含 `baseline_metrics`、`candidates`、`recommendation`、`policy`、`threshold`、`density_estimator`、`time_range_s`。候选保留编号、修改、代价、状态、原因和已求解指标。
+
+`recommendation` 采用 [建议 Schema](building-recommendation.schema.json)，原方案键为 `baseline`。在已求解且可比的方案中，比较剩余人数、累计拥堵量和全员离场时间。双方均清空才比较时间差，差在 1 秒以内按接近处理。候选至少一项改善且其余指标无退化时可进入建议。如另一个合格候选在三项中没有任何损失且至少一项有明确改善，则只保留后者。多个各有优点的方案可以并列。最快、剩余最少和拥堵最低分别记录，同项全部持平时省略该项领先者。尚未清空或空人群的完成时间为 `null`。不可比、非法、重复、超预算、失败和未执行的方案不参加评价。
+
+`GET /api/workbench/runs/{run_id}/recommendation` 返回 `{recommendation}`。已有 `crowdturb-building-comparison-1` 仍用原有双指标字段和排名验证历史归档。读取历史运行建议时，从保存指标和离场事件按当前规则复核。新运行随比较保存结构化建议，Studio 与只读归档回放读取同一口径。多站位复核仍单独核对起点覆盖和拥堵口径。
 
 ## 产物与显示
 
@@ -51,6 +59,8 @@ Issue #12，状态：由 D 主导恢复实现，待 A/B/C/E 非作者评审。�
 编辑场景保存在运行快照；每个方案的清单提供实际计算几何、C 轨迹、D 分析及按需 D 聚合场。清单记录该方案的 input_hash、场景引用与模型哈希，不能用基准哈希标记候选。
 
 `GET /api/workbench/runs/{run}/views/{view}/field` 使用保存轨迹和分析阈值按 D 的 cell 方法生成 derived-field 0.3.0，不在数据库里重复存大数组；读取不触发仿真。B 默认仍从轨迹生成显示热力，可显式加载 field 复核；显示平滑/降采样不替代 D 指标。加载器核对几何、轨迹、分析和可选 field 的 input_hash 与 derived_from。实时会话仍是持续入场模式，不套用固定人群推荐。
+
+`GET /api/workbench/runs/{run}/views/{view}/diagnostics` 在对应保存布局和 STDDN 固定人群轨迹上复算区域与逐人诊断。响应见 [诊断 Schema](crowd-diagnostics.schema.json)。逐人受阻为低速（≤0.30 m/s）且 1 m 内有人、持续至少 2 秒的估计；排队估计要求出口或楼梯口沿可走网格 2 m 内有另一位同样低速、归于同一入口的人员。重叠入口按走格距离分配。等待积分按保存帧并在已知离场事件或观察结束截断。统计区域包括楼层、楼梯、楼梯口、外部出口和已声明通道。区域有重叠，各自独立统计。读取不会重新求解或修改分析、推荐。
 
 ## 评审分工
 

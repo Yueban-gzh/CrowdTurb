@@ -16,6 +16,7 @@ from test_system_api import MODEL_PATH, ROOT
 from apps.api.crowdturb.run_archive import ArchiveError, filename
 from apps.api.crowdturb.store import Store
 from apps.api.crowdturb.workbench import build_preview
+from packages.analysis.crowdturb_analysis.recommendation import BUILDING_COMPARISON, LEGACY_COMPARISON
 from packages.solver.stddn import StddnModel
 from packages.solver.trajectory import TrajectorySolver
 from tools.run_archive import export_runs, main, verify
@@ -95,7 +96,7 @@ class RealArchiveCliTests(unittest.TestCase):
         with ZipFile(path) as archive:
             original = {name: archive.read(name) for name in archive.namelist()}
         for damage in ("missing", "extra", "hash", "entry", "layout", "density", "analysis", "comparison",
-                       "changes", "status", "deltas", "rank", "recommendation"):
+                       "changes", "status", "deltas", "rank", "recommendation", "completion", "time-margin"):
             with self.subTest(damage=damage):
                 files = original.copy()
                 manifest = json.loads(files["manifest.json"])
@@ -135,7 +136,12 @@ class RealArchiveCliTests(unittest.TestCase):
                         elif damage == "rank":
                             candidate["rank"] = 99
                         elif damage == "recommendation":
-                            content["recommendation"] = "S0001" if content["recommendation"] == "baseline" else "baseline"
+                            selected = content["recommendation"]["preferred"]
+                            content["recommendation"]["preferred"] = [] if selected else ["S0001"]
+                        elif damage == "completion":
+                            content["recommendation"]["completion_s"]["baseline"] = 0.125
+                        elif damage == "time-margin":
+                            content["recommendation"]["time_margin_s"] = True
                     raw = files[key] = json.dumps(content).encode()
                     manifest["files"][key] = {"sha256": sha256(raw).hexdigest(), "bytes": len(raw)}
                 files["manifest.json"] = json.dumps(manifest).encode()
@@ -154,6 +160,7 @@ class RealArchiveCliTests(unittest.TestCase):
             data.pop("behavior_hash")
         self.preview["editable_scenes"].clear()
         comparison = self.preview["comparison"]
+        comparison["format"] = LEGACY_COMPARISON
         comparison["recommendation"] = "baseline"
         row = comparison["candidates"][0]
         for field in ("result_id", "rank", "deltas"):
@@ -165,3 +172,8 @@ class RealArchiveCliTests(unittest.TestCase):
         self.assertFalse(entry["native_scene"])
         self.assertIsNone(entry["behavior_hash"])
         self.assertGreater(entry["frame_count"], 1)
+        with ZipFile(path) as archive:
+            exported = json.loads(archive.read("comparison.json"))
+        self.assertEqual(exported["format"], BUILDING_COMPARISON)
+        self.assertEqual(exported["recommendation"]["preferred"], [])
+        self.assertEqual(self.store.get_run("legacy")[0]["comparison"]["format"], LEGACY_COMPARISON)

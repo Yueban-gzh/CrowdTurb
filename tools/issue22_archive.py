@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from apps.api.crowdturb.run_archive import archive_json, archive_scene, require
 from apps.api.crowdturb.workbench import build_preview
+from packages.analysis.crowdturb_analysis.recommendation import LEGACY_COMPARISON
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = {
@@ -80,7 +81,8 @@ def reconstruct(path):
                 f"{request.result_id} 当前代码重建的输入与历史轨迹不符。")
         return trace
 
-    result = build_preview(ROOT, scenes["baseline"], recorded, candidate=scenes["V0001"], replay_grid_only_banks=True)
+    result = build_preview(ROOT, scenes["baseline"], recorded, candidate=scenes["V0001"],
+                           replay_grid_only_banks=True, comparison_format=LEGACY_COMPARISON)
     views, comparison = result["views"], result["comparison"]
     row, = comparison["candidates"]
     require(set(views) == set(traces) and row["metrics"] is not None,

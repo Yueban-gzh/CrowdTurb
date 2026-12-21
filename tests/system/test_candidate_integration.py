@@ -58,9 +58,11 @@ class CandidateIntegrationTests(unittest.TestCase):
     def test_previous_planner_requires_a_new_baseline(self):
         first = build_building_preview(upper_scene(), load_layout, stationary_mock, baseline_only=True)
         saved = first["views"]["baseline"]
-        saved["trajectory"]["simulation_settings"]["planner_version"] = "grid-visible-turn-3"
-        with self.assertRaisesRegex(ValueError, "重新运行原方案"):
-            build_building_preview(first["scene"], load_layout, self.fail, options(), saved_baseline=saved)
+        for version in ("grid-visible-turn-3", "grid-visible-turn-4"):
+            with self.subTest(version=version):
+                saved["trajectory"]["simulation_settings"]["planner_version"] = version
+                with self.assertRaisesRegex(ValueError, "旧版路径算法，请重新运行原方案"):
+                    build_building_preview(first["scene"], load_layout, self.fail, options(), saved_baseline=saved)
 
     def test_baseline_only_runs_once_and_exact_comparison_reuses_it(self):
         requests, progress = [], []
@@ -128,7 +130,7 @@ class CandidateIntegrationTests(unittest.TestCase):
         self.assertEqual(scene, before)
         self.assertEqual(len(requests), 3)
         baseline = requests[0]
-        self.assertEqual(preview["comparison"]["recommendation"], "baseline")
+        self.assertEqual(preview["comparison"]["recommendation"]["preferred"], [])
         self.assertEqual([r["status"] for r in preview["comparison"]["candidates"]],
                          ["unchanged", "duplicate", "unchanged"])
         for request in requests[1:]:
@@ -160,7 +162,7 @@ class CandidateIntegrationTests(unittest.TestCase):
                          ["failed", "duplicate", "pending"])
         self.assertTrue(all(r["metrics"] is None for r in preview["comparison"]["candidates"]))
         self.assertEqual(preview["editable_scenes"], {})
-        self.assertEqual(preview["comparison"]["recommendation"], "baseline")
+        self.assertEqual(preview["comparison"]["recommendation"]["preferred"], [])
 
     def test_only_identical_banks_are_duplicates_even_with_same_grid(self):
         scene = upper_scene()

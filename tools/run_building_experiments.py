@@ -24,6 +24,7 @@ from apps.api.crowdturb.building_workbench import default_building
 set_team_paths(ROOT)
 from crowdturb_analysis.building import building_candidates, compare_building, DEFAULT_LIMITS
 from crowdturb_analysis.core import analyze, validate_trajectory
+from crowdturb_analysis.recommendation import LEGACY_COMPARISON
 
 PARAMETERS = {
     "exit": {"type": "exit_width", "floor_index": 0, "target_id": "E1"},
@@ -123,7 +124,8 @@ def budget_recheck(preview):
         if row["metrics"] is None:
             plan.update(status=row["status"], reasons=row["reasons"])
     report = compare_building(preview["views"], plans, options,
-                              original["threshold"]["value"], original["threshold"]["basis"])
+                              original["threshold"]["value"], original["threshold"]["basis"],
+                              comparison_format=original["format"])
     unchanged = all(row["metrics"] == original_rows[row["candidate_id"]]["metrics"]
                     for row in report["candidates"] if row["metrics"] is not None)
     if not unchanged:
@@ -303,7 +305,8 @@ def run_suite(model_path, directory, populations, parameters, repeats, horizon, 
                 print(f"START {case['id']} repeat {repeat}/{repeats}", flush=True)
                 start = perf_counter()
                 try:
-                    preview = build_preview(ROOT, deepcopy(scene), simulate, deepcopy(options))
+                    preview = build_preview(ROOT, deepcopy(scene), simulate, deepcopy(options),
+                                            comparison_format=LEGACY_COMPARISON)
                     before_audit = len(calls)
                     audit = budget_recheck(preview)
                     if len(calls) != before_audit:
