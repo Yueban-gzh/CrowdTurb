@@ -55,6 +55,13 @@ def stationary_mock(request):
 
 
 class CandidateIntegrationTests(unittest.TestCase):
+    def test_pre_recovery_collision_version_requires_new_baseline(self):
+        first = build_building_preview(upper_scene(), load_layout, stationary_mock, baseline_only=True)
+        saved = first["views"]["baseline"]
+        saved["trajectory"]["simulation_settings"]["collision_version"] = "local-separation-3-banks"
+        with self.assertRaisesRegex(ValueError, "重新运行原方案"):
+            build_building_preview(first["scene"], load_layout, self.fail, options(), saved_baseline=saved)
+
     def test_previous_planner_requires_a_new_baseline(self):
         first = build_building_preview(upper_scene(), load_layout, stationary_mock, baseline_only=True)
         saved = first["views"]["baseline"]

@@ -82,7 +82,7 @@ class BuildingOpeningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "重新运行原方案"):
             build_preview(ROOT, scene, self.fail, saved_baseline=saved, baseline_only=True)
         current = build_preview(ROOT, scene, solver, baseline_only=True)["views"]["baseline"]["trajectory"]
-        self.assertEqual(current["simulation_settings"]["collision_version"], "local-separation-3-banks")
+        self.assertEqual(current["simulation_settings"]["collision_version"], "local-separation-4-stall")
         self.assertNotEqual(current["input_hash"], saved["trajectory"]["input_hash"])
 
     def test_restore_only_upper_landing_without_changing_original_floor_or_spawn_support(self):

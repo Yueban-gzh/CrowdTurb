@@ -29,7 +29,7 @@ def request(people=1, horizon=300):
 class ResourceTests(unittest.TestCase):
     def test_long_observation_with_remaining_people_is_a_complete_trace(self):
         # A forced blocked-step fixture tests observation semantics, not model accuracy.
-        with patch("packages.solver.trajectory.CrowdMotion._accepted_step", side_effect=lambda route, start, *args: start):
+        with patch("packages.solver.trajectory.CrowdMotion._accepted_step", side_effect=lambda route, start, *args, **kwargs: start):
             trace = TrajectorySolver(StationaryModel())(request())
         self.assertEqual(trace["frames"][-1]["time_s"], 300)
         self.assertEqual(len(trace["frames"][-1]["agents"]), 1)
