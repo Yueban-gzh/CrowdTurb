@@ -114,6 +114,71 @@ class NavigationTests(unittest.TestCase):
 
 
 class CrowdMotionTests(unittest.TestCase):
+    def test_910_corner_recovery_waits_and_respects_neighbors(self):
+        # Four positions from the shifted Building 910 queue, in metres.
+        grid = {"dx": .6, "dy": .6, "origin": [0, 0]}
+        route = Navigation([[True] * 15 for _ in range(30)], grid, {"E": [(0, 27)]}, {},
+                           [(5.5, 10.5, 5.9, 16.5), (7.1, 10.5, 7.5, 16.5)])
+        start = np.array([6.3751893, 16.640572], dtype=np.float32)
+        neighbors = np.array([[6.364623, 16.286936], [6.102900, 16.471268],
+                              [6.620457, 16.847971]], dtype=np.float32)
+        goal = np.array([1.5, 16.727], dtype=np.float32)
+        results = []
+        for _ in range(2):
+            motion = CrowdMotion(ZeroModel(), {0: route}, .16, recovery_seed=0)
+            args = (route, start, goal, .0983, neighbors)
+            np.testing.assert_array_equal(motion._accepted_step(route, start, start, goal, .0983, neighbors), start)
+            for time in (28., 29.4):
+                np.testing.assert_array_equal(motion._recover("F1-0232", time, *args), start)
+            end = motion._recover("F1-0232", 31.1, *args)
+            self.assertGreater(np.linalg.norm(end - start), .001)
+            self.assertTrue(route.permits(start, end))
+            self.assertGreaterEqual(np.linalg.norm(neighbors - end, axis=1).min(), .32)
+            results.append(end)
+        np.testing.assert_array_equal(*results)
+
+    def test_recovery_cannot_force_a_step_through_a_closed_queue(self):
+        route = straight_corridor()
+        motion = CrowdMotion(ZeroModel(), {0: route}, .16, recovery_seed=7)
+        start = np.array([1.2, 1.5], dtype=np.float32)
+        neighbors = start + np.array([[.32, 0], [-.32, 0], [0, .32], [0, -.32]], dtype=np.float32)
+        for time in (0., 4., 8.):
+            end = motion._recover("A", time, route, start, start + [1., 0.], .096, neighbors)
+            np.testing.assert_array_equal(end, start)
+
+    def test_advance_only_retries_a_continuously_blocked_fixed_agent(self):
+        class BlockNormalSteps(CrowdMotion):
+            def _accepted_step(self, route, start, proposed, goal, step_limit, neighbors, **kwargs):
+                if "rotations" not in kwargs:
+                    return start
+                return super()._accepted_step(route, start, proposed, goal, step_limit, neighbors, **kwargs)
+
+        for seed in (None, 0):
+            with self.subTest(seed=seed):
+                motion = BlockNormalSteps(ZeroModel(), {0: straight_corridor()}, .16, recovery_seed=seed)
+                motion.admit("agent", [1.2, 1.5], [0, 0], 0, 1.2)
+                start = motion.state[0, :2].copy()
+                moved_at = None
+                for tick in range(1, 42):
+                    motion.advance(.08, tick * .08)
+                    if not np.array_equal(motion.state[0, :2], start):
+                        moved_at = (tick - 1) * .08
+                        break
+                if seed is None:
+                    self.assertIsNone(moved_at)
+                else:
+                    self.assertIsNotNone(moved_at)
+                    self.assertTrue(1.5 <= moved_at <= 3.08)
+                self.assertEqual(motion.blocked_since, {})
+
+    def test_blocked_timer_resets_after_normal_motion(self):
+        route = straight_corridor()
+        motion = CrowdMotion(ZeroModel(), {0: route}, .16, recovery_seed=0)
+        motion.admit("A", [1.2, 1.5], [0, 0], 0, 1.2)
+        motion.blocked_since["A"] = 0
+        motion.advance(.08, 4.)
+        self.assertNotIn("A", motion.blocked_since)
+
     def test_walkers_with_opposite_lane_preferences_do_not_collapse_to_one_line(self):
         route = straight_corridor()
         motion = CrowdMotion(ZeroModel(), {0: route}, radius=0.16)

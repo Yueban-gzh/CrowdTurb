@@ -384,7 +384,7 @@ def build_building_preview(scene, load_layout, simulate, optimization=None, *, o
     else:
         trajectory = saved_baseline["trajectory"]
         settings = trajectory.get("simulation_settings", {})
-        if (settings.get("collision_version") == "local-separation-2"
+        if (settings.get("collision_version") in ("local-separation-2", "local-separation-3-banks")
                 or settings.get("planner_version") in ("grid-visible-turn-3", "grid-visible-turn-4")):
             raise ValueError("原结果使用旧版路径算法，请重新运行原方案。")
         if (trajectory["input_hash"] != identity(baseline, rasters)[1]

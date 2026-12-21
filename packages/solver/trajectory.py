@@ -221,10 +221,19 @@ def _stable_unit(identifier):
     return int.from_bytes(digest[:4], "big") / 0xFFFFFFFF
 
 
+# Try the midpoints of wide gaps first, then fill the remaining 5-degree
+# headings through 90 degrees. Keep the usual steering order unchanged.
+_RECOVERY_ANGLES = np.deg2rad([50, 15, 75, 25, 45, 55, 5, 60, 20, 30, 40, 70, 80, 10, 90])
+_RECOVERY = tuple(zip(np.cos(_RECOVERY_ANGLES), np.sin(_RECOVERY_ANGLES)))
+COLLISION_VERSION = "local-separation-4-stall"
+
+
 class CrowdMotion:
     """Advance a working population over one or more destination routing maps."""
 
-    def __init__(self, model, routes, radius):
+    def __init__(self, model, routes, radius, *, recovery_seed=None):
+        self.recovery_seed = recovery_seed
+        self.blocked_since = {}
         self.model = model
         self.routes = routes
         self.radius = radius
@@ -255,7 +264,7 @@ class CrowdMotion:
             for identifier, row in zip(self.ids, self.state)
         ]}
 
-    def _accepted_step(self, route, start, proposed, goal, step_limit, neighbors):
+    def _accepted_step(self, route, start, proposed, goal, step_limit, neighbors, *, rotations=DETOUR_ROTATIONS):
         minimum_spacing = np.minimum(self.radius * 2, np.linalg.norm(neighbors - start, axis=1))
 
         def clear(end):
@@ -271,11 +280,26 @@ class CrowdMotion:
             forward = delta * (min(distance, step_limit) / distance)
             sideways = np.array([-forward[1], forward[0]])
             for scale in ((1.0, 0.5, 0.25, 0.125) if route.opening_rects else (1.0, 0.5)):
-                for along, across in DETOUR_ROTATIONS:
+                for along, across in rotations:
                     end = start + scale * (along * forward + across * sideways)
                     if clear(end):
                         return end
         return start
+
+    def _recover(self, identifier, time, route, start, goal, limit, neighbors):
+        # Key by agent, not array position: other agents may leave at any tick.
+        since = self.blocked_since.setdefault(identifier, time)
+        if time - since < 1.5:
+            return start
+        key = f"{self.recovery_seed}:{identifier}"
+        if time - since < 1.5 + 1.5 * _stable_unit(key):
+            return start
+        # Prefer a different side per agent and attempt. Never bypass geometry
+        # or separation, even if there is no way out of the current queue.
+        self.blocked_since[identifier] = time
+        side = 1 if _stable_unit(f"{key}:{time}") < .5 else -1
+        rotations = [(x, sign * y) for x, y in _RECOVERY for sign in (side, -side)]
+        return self._accepted_step(route, start, start, goal, limit, neighbors, rotations=rotations)
 
     def advance(self, elapsed, time):
         if not self.ids:
@@ -319,17 +343,27 @@ class CrowdMotion:
             accepted[local_index] = self._accepted_step(
                 route, start, end, goal, elapsed * self.speeds[local_index], neighbors,
             )
+            identifier = self.ids[local_index]
+            if (self.recovery_seed is not None and goal_distance > 1e-6
+                    and np.array_equal(accepted[local_index], start)):
+                accepted[local_index] = self._recover(
+                    identifier, time, route, start, goal, elapsed * self.speeds[local_index], neighbors)
             point = accepted[local_index]
             destination = route.transition(point)
             if destination is not None and np.all(np.linalg.norm(neighbors - destination, axis=1) >= self.radius * 2):
                 transfers.append((point.tolist(), destination.tolist()))
                 accepted[local_index] = destination
+                self.blocked_since.pop(identifier, None)
                 jumped[local_index] = True
                 continue
             cell = route.cell(point)
             if cell in route.exits:
                 events.append({"agent_id": self.ids[local_index], "exit_id": route.exits[cell], "time_s": time})
                 live[local_index] = False
+            if identifier in self.blocked_since and (
+                    not live[local_index] or goal_distance <= 1e-6
+                    or not np.array_equal(point, start)):
+                self.blocked_since.pop(identifier)
         actual_velocity = (accepted - points) / elapsed
         actual_velocity[jumped] = 0
         rows[:, 4:6] = ((actual_velocity - rows[:, 2:4]) / elapsed).clip(-3, 3)
@@ -377,7 +411,7 @@ class TrajectorySolver:
         speed = float(request.scene["params"]["walk_speed"])
         radius = agent_radius(grid["dx"], grid["dy"])
         validate_initial_agents(initial, request.walkable, grid, reachable=navigation.next_cell)
-        crowd = CrowdMotion(self.model, {0: navigation}, radius)
+        crowd = CrowdMotion(self.model, {0: navigation}, radius, recovery_seed=None if legacy else request.seed)
         for agent in initial:
             position = agent["position_m"]
             if request.connections and navigation.cell(position) not in navigation.next_cell:
@@ -416,7 +450,7 @@ class TrajectorySolver:
             "reproducibility_record": "packages/solver/README.md#stddn-workbench",
             "simulation_settings": {"dt_s": DT, "seed": request.seed, "integrator": "stddn-euler-1",
                                     "planner_version": "grid-four-neighbor-2-lane" if legacy else PLANNER_VERSION,
-                                    "collision_version": "local-separation-2" if legacy else "local-separation-3-banks"},
+                                    "collision_version": "local-separation-2" if legacy else COLLISION_VERSION},
             "grid": grid, "walkable": request.walkable, "exit_ids": list(request.exit_ids),
             "frames": frames, "exit_events": events,
         }
